@@ -310,7 +310,8 @@
             <div class="nms-cell-sub skel skel-sub" id="sc-cam-on"></div>
             <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-cam-total-bar" style="width:0%"></div></div>
         </div>
-        <div class="nms-cell" style="--cell-accent:#059669;--cell-bg:#ecfdf5" onclick="openKpiModal('bts')">
+        {{-- BTS cell — disabled
+<div class="nms-cell" style="--cell-accent:#059669;--cell-bg:#ecfdf5" onclick="openKpiModal('bts')">
             <div class="nms-cell-top">
                 <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-router-line"></i></div><div class="nms-cell-lbl">BTS<span style="display:block;font-weight:600;font-size:9px;text-transform:none;letter-spacing:0;color:var(--muted);margin-top:1px">Base Transceiver Station</span></div></div>
                 <i class="ri-arrow-right-s-line nms-cell-arrow"></i>
@@ -319,6 +320,7 @@
             <div class="nms-cell-sub skel skel-sub" id="sc-bts-on"></div>
             <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-bts-total-bar" style="width:0%"></div></div>
         </div>
+--}}
         <div class="nms-cell" style="--cell-accent:#0891b2;--cell-bg:#ecfeff" onclick="openKpiModal('cpe')">
             <div class="nms-cell-top">
                 <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-wifi-line"></i></div><div class="nms-cell-lbl">CPE<span style="display:block;font-weight:600;font-size:9px;text-transform:none;letter-spacing:0;color:var(--muted);margin-top:1px">Customer Premises Equipment</span></div></div>
@@ -337,7 +339,8 @@
             <div class="nms-cell-sub skel skel-sub" id="sc-ws-on"></div>
             <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-ws-total-bar" style="width:0%"></div></div>
         </div>
-        <div class="nms-cell" style="--cell-accent:#d97706;--cell-bg:#fffbeb" onclick="openKpiModal('epc')">
+        {{-- Embedded PC cell — disabled
+<div class="nms-cell" style="--cell-accent:#d97706;--cell-bg:#fffbeb" onclick="openKpiModal('epc')">
             <div class="nms-cell-top">
                 <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-computer-line"></i></div><div class="nms-cell-lbl">Embedded PC</div></div>
                 <i class="ri-arrow-right-s-line nms-cell-arrow"></i>
@@ -346,6 +349,7 @@
             <div class="nms-cell-sub skel skel-sub" id="sc-epc-on"></div>
             <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-epc-total-bar" style="width:0%"></div></div>
         </div>
+--}}
         <div class="nms-cell" style="--cell-accent:#dc2626;--cell-bg:#fef2f2" onclick="openKpiModal('co2')">
             <div class="nms-cell-top">
                 <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-temp-cold-line"></i></div><div class="nms-cell-lbl">CO₂ Sensors</div></div>
@@ -1074,7 +1078,7 @@ function renderDevicesTile(data, stripData) {
         };
 
         const camRow = { type:'Camera', total:data.cameraTotal||0, online:data.cameraOnline||0 };
-        const merged = [...types];
+        const merged = types.filter(t=>t.type!=='Embedded PC' && t.type!=='EPC'); // Embedded PC hidden
         if (!merged.find(t=>t.type==='Camera')) merged.unshift(camRow);
 
         const tbody = document.getElementById('devTypeTableBody');
@@ -1576,13 +1580,13 @@ function openKpiModal(key) {
     if (key==='regions') {
         const wh=s.warehouses||0, whH=s.wh_healthy||0, whD=s.wh_down||0, whO=Math.max(0,wh-whH-whD);
         const hp=pct(whH,wh);
-        const allOn  = (s.nvr_online||0)+(s.cam_online||0)+(s.bts_online||0)+(s.epc_online||0)+(s.ws_online||0);
-        const allOff = (s.nvr_offline||0)+(s.cam_offline||0)+(s.bts_offline||0)+(s.epc_offline||0)+(s.ws_offline||0);
+        const allOn  = (s.nvr_online||0)+(s.cam_online||0)+(s.bts_online||0)/*+(s.epc_online||0)*/+(s.ws_online||0);
+        const allOff = (s.nvr_offline||0)+(s.cam_offline||0)+(s.bts_offline||0)/*+(s.epc_offline||0)*/+(s.ws_offline||0);
         sumRow.innerHTML = sumPill('Regions',fmt(s.regions??0),null)+sumPill('Warehouses',fmt(wh),null)+sumPill('NVR offline',fmt(s.nvr_offline||0),null)+sumPill('BTS offline',fmt(s.bts_offline||0),null);
         body.innerHTML = `
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
             ${donut('_km1',['Healthy','Down','Partial'],[whH,whD,whO],['#22c55e','#ef4444','#d1d5db'],'Warehouse health')}
-            ${donut('_km2',['NVR','Camera','BTS','Embedded PC','Workstation'],[s.nvr_total||0,s.cam_total||0,s.bts_total||0,s.epc_total||0,s.ws_total||0],['#3b82f6','#6366f1','#10b981','#f59e0b','#a855f7'],'Devices by type')}
+            ${donut('_km2',['NVR','Camera','BTS',/*'Embedded PC',*/'Workstation'],[s.nvr_total||0,s.cam_total||0,s.bts_total||0,/*s.epc_total||0,*/s.ws_total||0],['#3b82f6','#6366f1','#10b981',/*'#f59e0b',*/'#a855f7'],'Devices by type')}
         </div>
         <div style="font-size:10.5px;color:#94a3b8;margin:-6px 0 14px;line-height:1.5">"Partial" = warehouses that are neither fully healthy nor fully down (some devices online, some offline). Total devices online across all types: ${fmt(allOn)} · offline: ${fmt(allOff)}.</div>
         ${locCard('Offline devices by region','_kmList')}`;
