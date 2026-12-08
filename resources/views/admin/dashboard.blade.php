@@ -247,7 +247,7 @@
 {{-- SUMMARY KPI STRIP --}}
 <style>
 .nms-strip{margin-bottom:18px}
-.nms-strip-cells{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.nms-strip-cells{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .nms-cell{background:linear-gradient(135deg,#ffffff 0%,var(--cell-bg,#f1f5f9) 100%);border:1.5px solid var(--cell-accent,#cbd5e1);border-opacity:.3;border-radius:12px;padding:16px 17px;position:relative;cursor:pointer;transition:transform .15s,box-shadow .15s;display:flex;flex-direction:column;box-shadow:0 1px 3px rgba(0,0,0,.04);min-width:0}
 .nms-cell:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.09);background:linear-gradient(135deg,#ffffff 0%,var(--cell-bg,#f1f5f9) 60%)}
 .nms-cell-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:12px;gap:6px}
@@ -267,7 +267,7 @@
 .skel{display:inline-block;border-radius:4px;background:linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%);background-size:400px 100%;animation:shimmer 1.4s infinite;color:transparent!important}
 .skel-num{height:26px;width:52px}
 .skel-sub{height:10px;width:90px;margin-bottom:10px}
-@media(max-width:1100px){.nms-strip-cells{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:1100px){.nms-strip-cells{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:680px){.nms-strip-cells{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:420px){.nms-strip-cells{grid-template-columns:1fr}}
 </style>
