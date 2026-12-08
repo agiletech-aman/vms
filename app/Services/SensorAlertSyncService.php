@@ -124,7 +124,6 @@ class SensorAlertSyncService
                 'nms_id'           => $reading['nms_id'],
                 'device_label'     => $reading['device_label'],
                 'start_time'       => $reading['at'],
-                'start_reading'    => $reading['value'],
                 'max_reading'      => $reading['value'],
                 'max_reading_at'   => $reading['at'],
                 'last_reading'     => $reading['value'],

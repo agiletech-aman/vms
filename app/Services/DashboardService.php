@@ -107,6 +107,8 @@ class DashboardService
         $fireLastSeen     = null;
         $smokeLastSeen    = null;
         $rodentLastSeen   = null;
+        $detectionFrom    = null;
+        $detectionTo      = null;
 
         $co2Severe        = 0;
         $co2Critical      = 0;
@@ -155,12 +157,18 @@ class DashboardService
         try {
             if ($this->isOk($responses['alertDashboard'])) {
                 $payload   = $responses['alertDashboard']->json();
-                $overall   = $payload['overall']      ?? [];
-                $locations = $payload['locationWise'] ?? [];
+                // Current API format: data.totals + data.by_warehouse.
+                // Old format (overall + locationWise) is kept as a fallback.
+                $overall   = $payload['data']['totals']       ?? $payload['overall']      ?? [];
+                $locations = $payload['data']['by_warehouse'] ?? $payload['locationWise'] ?? [];
 
-                $fireDetected   = (int) ($overall['totalFire']   ?? 0);
-                $smokeDetected  = (int) ($overall['totalSmoke']  ?? 0);
-                $rodentDetected = (int) ($overall['totalRodent'] ?? 0);
+                // Period the counts cover, as reported by the API (currently a rolling last 24 h).
+                $detectionFrom = $payload['filters']['from_date'] ?? null;
+                $detectionTo   = $payload['filters']['to_date']   ?? null;
+
+                $fireDetected   = (int) ($overall['fire']   ?? $overall['totalFire']   ?? 0);
+                $smokeDetected  = (int) ($overall['smoke']  ?? $overall['totalSmoke']  ?? 0);
+                $rodentDetected = (int) ($overall['rodent'] ?? $overall['totalRodent'] ?? 0);
 
                 $fireWarehouses   = collect($locations)->filter(fn ($l) => ($l['fire']   ?? 0) > 0)->count();
                 $smokeWarehouses  = collect($locations)->filter(fn ($l) => ($l['smoke']  ?? 0) > 0)->count();
@@ -176,8 +184,8 @@ class DashboardService
                     ->filter(fn ($l) => ($l['fire'] ?? 0) > 0)
                     ->sortByDesc('fire')->take(4)->values()
                     ->map(fn ($l) => [
-                        'name'  => $l['locationName'] ?? 'Unknown',
-                        'state' => $l['state'] ?? '',
+                        'name'  => $l['warehouse_name'] ?? $l['locationName'] ?? 'Unknown',
+                        'state' => $l['state'] ?? $l['warehouse_code'] ?? '',
                         'count' => (int) ($l['fire'] ?? 0),
                     ])->all();
 
@@ -185,8 +193,8 @@ class DashboardService
                     ->filter(fn ($l) => ($l['smoke'] ?? 0) > 0)
                     ->sortByDesc('smoke')->take(4)->values()
                     ->map(fn ($l) => [
-                        'name'  => $l['locationName'] ?? 'Unknown',
-                        'state' => $l['state'] ?? '',
+                        'name'  => $l['warehouse_name'] ?? $l['locationName'] ?? 'Unknown',
+                        'state' => $l['state'] ?? $l['warehouse_code'] ?? '',
                         'count' => (int) ($l['smoke'] ?? 0),
                     ])->all();
 
@@ -194,14 +202,14 @@ class DashboardService
                     ->filter(fn ($l) => ($l['rodent'] ?? 0) > 0)
                     ->sortByDesc('rodent')->take(4)->values()
                     ->map(fn ($l) => [
-                        'name'  => $l['locationName'] ?? 'Unknown',
-                        'state' => $l['state'] ?? '',
+                        'name'  => $l['warehouse_name'] ?? $l['locationName'] ?? 'Unknown',
+                        'state' => $l['state'] ?? $l['warehouse_code'] ?? '',
                         'count' => (int) ($l['rodent'] ?? 0),
                     ])->all();
 
                 $locationWise = collect($locations)->map(fn ($l) => [
-                    'locationName' => $l['locationName'] ?? '',
-                    'state'        => $l['state']        ?? '',
+                    'locationName' => $l['warehouse_name'] ?? $l['locationName'] ?? '',
+                    'state'        => $l['state'] ?? $l['warehouse_code'] ?? '',
                     'fire'         => (int) ($l['fire']   ?? 0),
                     'smoke'        => (int) ($l['smoke']  ?? 0),
                     'rodent'       => (int) ($l['rodent'] ?? 0),
@@ -321,6 +329,8 @@ class DashboardService
             'topSmokeWarehouses',
             'topRodentWarehouses',
             'locationWise',
+            'detectionFrom',
+            'detectionTo',
 
             // CO2 / PH3 — scalar KPI values
             'co2Severe',

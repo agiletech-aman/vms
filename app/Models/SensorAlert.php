@@ -21,7 +21,6 @@ class SensorAlert extends Model
 
     protected $casts = [
         'start_time'      => 'datetime',
-        'start_reading'   => 'float',
         'max_reading'     => 'float',
         'max_reading_at'  => 'datetime',
         'last_reading'    => 'float',
