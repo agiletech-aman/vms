@@ -70,6 +70,34 @@
 
     <script src="{{ asset('backends/assets/js/app.js') }}"></script>
 @include('partials.chatbot')
+
+    <!-- Auto refresh every 5 minutes (postponed while the user is typing) -->
+    <script>
+        (function () {
+            var REFRESH_MS = 5 * 60 * 1000;
+            var lastTyped = 0;
+            document.addEventListener('input', function () { lastTyped = Date.now(); });
+
+            function isBusy() {
+                var el = document.activeElement;
+                var typingField = el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || (el && el.isContentEditable);
+                var recentlyTyped = Date.now() - lastTyped < 60 * 1000;
+                var modalOpen = document.querySelector('.modal.show');
+                var optedOut = document.querySelector('[data-no-autorefresh]'); // e.g. long forms
+                return typingField || recentlyTyped || modalOpen || optedOut;
+            }
+
+            function tryRefresh() {
+                if (isBusy()) {
+                    setTimeout(tryRefresh, 30 * 1000); // check again in 30s
+                } else {
+                    window.location.reload();
+                }
+            }
+
+            setTimeout(tryRefresh, REFRESH_MS);
+        })();
+    </script>
 </body>
 </html>
 

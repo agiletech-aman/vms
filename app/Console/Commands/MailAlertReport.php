@@ -7,21 +7,18 @@ use Illuminate\Console\Command;
 
 class MailAlertReport extends Command
 {
-    protected $signature = 'alerts:mail-report {--at= : HH:MM report time the window ends at (window starts at the previous report time); default: latest report time already passed}';
+    protected $signature = 'alerts:mail-report {--slot= : 10 (yesterday 15:00-today 10:00) or 15 (today 10:00-15:00); default from current time}';
     protected $description = 'E-mail the Excel alert report (fire, smoke, rodent, CO2, PH3, unknown faces)';
 
     public function handle(AlertMailService $mail): int
     {
-        $at = $this->option('at');
-        if ($at !== null) {
-            if (!preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $at)) {
-                $this->error('--at must be HH:MM');
-                return self::INVALID;
-            }
-            $at = sprintf('%05s', $at);
+        $slot = $this->option('slot');
+        if ($slot !== null && !in_array($slot, ['10', '15'], true)) {
+            $this->error('--slot must be 10 or 15');
+            return self::INVALID;
         }
 
-        $counts = $mail->sendAlertReport($at);
+        $counts = $mail->sendAlertReport($slot);
         if ($counts === []) {
             $this->warn('Report not sent (check alert mail settings, recipients and storage/logs/laravel.log)');
             return self::FAILURE;

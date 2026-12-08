@@ -11,17 +11,24 @@
     $isWarehouseOfficer   = $user->hasRole('warehouse_officer');
     $isRegionOfficer      = $user->hasRole('region_officer');
 
-    $currentRoute = request()->route()->getName() ?? '';
+    $currentRoute = optional(request()->route())->getName() ?? '';
     $nmsActive    = str_starts_with($currentRoute, 'nms.pages.');
+    $usersActive  = str_starts_with($currentRoute, 'users.');
 
-    $roRegionId   = $isRegionOfficer ? (session('ro_region_id') ?? $user->region_id) : null;
+    // CO2 and Ph3 share one route; tell them apart by the device type in the URL
+    $gasType   = (string) request()->query('deviceTypeId', '');
+    $co2Active = $currentRoute === 'gas.alerts.index' && $gasType === '30000';
+    $ph3Active = $currentRoute === 'gas.alerts.index' && $gasType === '30001';
+
+    // Filled in by the warehouse.officer middleware (NMS ids, not local table ids)
+    $roRegionId   = $isRegionOfficer ? session('ro_region_id') : null;
     $roRegionName = session('ro_region_name');
 
     $woWarehouseId = null;
     $woStateId     = null;
     $woLocationId  = null;
     if ($isWarehouseOfficer) {
-        $woWarehouseId = $user->warehouse_id ?? session('wo_warehouse_id') ?? session('wo_nms_id');
+        $woWarehouseId = session('wo_warehouse_id') ?? session('wo_nms_id');
         $woStateId     = session('wo_state_id');
         $woLocationId  = session('wo_location_id');
     }
@@ -69,7 +76,7 @@
                 {{-- ══ WO MENU ══ --}}
                 <li class="menu-title">My Warehouse</li>
                 <li class="{{ $currentRoute === 'nms.pages.warehouse.detail' ? 'mm-active' : '' }}">
-                    <a href="{{ route('nms.pages.warehouse.detail', $woWarehouseId) }}" class="waves-effect">
+                    <a href="{{ $woWarehouseId ? route('nms.pages.warehouse.detail', $woWarehouseId) : 'javascript:void(0);' }}" class="waves-effect">
                         <i class="ri-building-2-line text-primary"></i>
                         <span>Dashboard</span>
                     </a>
@@ -130,13 +137,13 @@
                 @endif
 
                 <li class="menu-title">IoT Reports</li>
-                <li class="{{ $isActive('gas.alerts.index') ? 'sb-active' : '' }}">
+                <li class="{{ $co2Active ? 'sb-active' : '' }}">
                     <a href="{{ $co2Url }}" class="waves-effect">
                         <i class="ri-cloud-line text-info"></i>
                         <span>CO2 Sensors</span>
                     </a>
                 </li>
-                <li class="{{ $isActive('gas.alerts.index') ? 'sb-active' : '' }}">
+                <li class="{{ $ph3Active ? 'sb-active' : '' }}">
                     <a href="{{ $ph3Url }}" class="waves-effect">
                         <i class="ri-flask-line text-purple"></i>
                         <span>Ph3 Sensors</span>
@@ -158,7 +165,7 @@
                 {{-- ══ RO MENU ══ --}}
                 <li class="menu-title">My Region</li>
                 <li class="{{ str_starts_with($currentRoute,'nms.pages.region') ? 'mm-active' : '' }}">
-                    <a href="{{ route('nms.pages.region.detail', $roRegionName ?? $roRegionId) }}" class="waves-effect">
+                    <a href="{{ ($roRegionName ?? $roRegionId) ? route('nms.pages.region.detail', $roRegionName ?? $roRegionId) : 'javascript:void(0);' }}" class="waves-effect">
                         <i class="ri-map-pin-2-line text-primary"></i>
                         <span>{{ $roRegionName ?? 'My Region' }}</span>
                     </a>
@@ -217,13 +224,13 @@
                 </li><hr style="width:80%;margin:0 auto;border-color:var(--muted)">
 
                 <li class="menu-title">IoT Reports</li>
-                <li class="{{ $isActive('gas.alerts.index') ? 'sb-active' : '' }}">
+                <li class="{{ $co2Active ? 'sb-active' : '' }}">
                     <a href="{{ route('gas.alerts.index', ['deviceTypeId' => 30000]) }}" class="waves-effect">
                         <i class="ri-cloud-line text-info"></i>
                         <span>CO2 Sensors</span>
                     </a>
                 </li>
-                <li class="{{ $isActive('gas.alerts.index') ? 'sb-active' : '' }}">
+                <li class="{{ $ph3Active ? 'sb-active' : '' }}">
                     <a href="{{ route('gas.alerts.index', ['deviceTypeId' => 30001]) }}" class="waves-effect">
                         <i class="ri-flask-line text-purple"></i>
                         <span>Ph3 Sensors</span>
@@ -328,13 +335,13 @@
                 @endif
 
                 <li class="menu-title">IoT Reports</li>
-                <li class="{{ $isActive('gas.alerts.index') ? 'sb-active' : '' }}">
+                <li class="{{ $co2Active ? 'sb-active' : '' }}">
                     <a href="{{ route('gas.alerts.index', ['deviceTypeId' => 30000]) }}" class="waves-effect">
                         <i class="ri-cloud-line text-info"></i>
                         <span>CO2 Sensors</span>
                     </a>
                 </li>
-                <li class="{{ $isActive('gas.alerts.index') ? 'sb-active' : '' }}">
+                <li class="{{ $ph3Active ? 'sb-active' : '' }}">
                     <a href="{{ route('gas.alerts.index', ['deviceTypeId' => 30001]) }}" class="waves-effect">
                         <i class="ri-flask-line text-purple"></i>
                         <span>Ph3 Sensors</span>
@@ -356,15 +363,25 @@
 
                 @if($isSuperAdmin)
                 <li class="menu-title">Admin</li>
-                <li>
-                    <a href="javascript:void(0);" class="has-arrow waves-effect">
+                <li class="{{ $usersActive ? 'mm-active' : '' }}">
+                    <a href="javascript:void(0);" class="has-arrow waves-effect {{ $usersActive ? 'active' : '' }}">
                         <i class="ri-user-settings-line text-purple"></i>
                         <span>User Management</span>
                     </a>
-                    <ul class="sub-menu">
-                        <li><a href="{{ route('users.index') }}">All Users</a></li>
-                        <li><a href="{{ route('users.create') }}">Create User</a></li>
+                    <ul class="sub-menu {{ $usersActive ? 'mm-show' : '' }}">
+                        <li class="{{ in_array($currentRoute, ['users.index', 'users.edit']) ? 'mm-active' : '' }}">
+                            <a href="{{ route('users.index') }}"><i class="ri-team-line"></i> All Users</a>
+                        </li>
+                        <li class="{{ $currentRoute === 'users.create' ? 'mm-active' : '' }}">
+                            <a href="{{ route('users.create') }}"><i class="ri-user-add-line"></i> Create User</a>
+                        </li>
                     </ul>
+                </li>
+                <li class="{{ str_starts_with($currentRoute, 'alert-mail.') ? 'sb-active' : '' }}">
+                    <a href="{{ route('alert-mail.index') }}" class="waves-effect">
+                        <i class="ri-mail-settings-line text-info"></i>
+                        <span>Alert Mail</span>
+                    </a>
                 </li>
                 @endif
 

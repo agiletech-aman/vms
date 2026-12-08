@@ -23,7 +23,7 @@
         @endif
     </td></tr>
     <tr><td style="padding:12px 20px;font-size:11px;color:#888;border-top:1px solid #eee;">
-        Automated alert from APMM &middot; {{ now('Asia/Kolkata')->format('d M Y, h:i:s A') }} IST
+        Automated alert from {{ config('app.name') }} &middot; {{ now('Asia/Kolkata')->format('d M Y, h:i:s A') }} IST
     </td></tr>
 </table>
 </body>

@@ -486,9 +486,7 @@ async function renderIoT(warehouseNmsId, iotDevicesRaw) {
             </div>
         </div>
         <div class="dev-tbl-card">
-            <div style="display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid #f1f5f9;background:#fff">
-                <button type="button" id="iotPerDeviceBtn" class="iot-history-perdevice-btn"><i class="ri-bar-chart-2-line"></i> View Graph</button>
-            </div>
+           
             <div id="iotTabBar" style="display:flex;border-bottom:1.5px solid #e2e8f0;background:#f8fafc">
                 <button id="iotTabCO2" onclick="iotSwitch('co2')" style="flex:1;padding:12px;font-size:12px;font-weight:700;border:none;background:#fff;color:#1d4ed8;border-bottom:2.5px solid #1d4ed8;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px">
                     <i class="ri-cloud-line"></i> CO₂ Alerts
@@ -1324,7 +1322,8 @@ async function load() {
             const typeBdgCls={NVR:'tbdg-nvr',DVR:'tbdg-nvr',BTS:'tbdg-bts','Embedded PC':'tbdg-epc',EPC:'tbdg-epc',Workstation:'tbdg-ws'};
             const typeLabel={NVR:'NVR',DVR:'DVR',BTS:'BTS','Embedded PC':'Embedded PC',EPC:'EPC',Workstation:'Workstation',Router:'Router',HDD:'HDD / Storage'};
             const jumpMap={NVR:'nvr',DVR:'nvr',BTS:'bts'};
-            const deviceRows=devs.map(d=>{
+            // Embedded PC rows hidden (commented out) — remove this filter to show them again
+            const deviceRows=devs.filter(d=>d.type!=='Embedded PC' && d.type!=='EPC').map(d=>{
                 const isOn=d.status==='Online';
                 const ico=typeIco[d.type]||'ri-server-line';
                 const icoCls=typeIcoCls[d.type]||'ico-def';

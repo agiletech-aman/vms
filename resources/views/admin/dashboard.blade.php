@@ -108,6 +108,8 @@
 .det-ring-num{font-family:'IBM Plex Mono',monospace;font-weight:900;font-size:17px;line-height:1;letter-spacing:-.5px}
 .kc-red .det-ring-num{color:var(--red)}.kc-orange .det-ring-num{color:var(--orange)}.kc-teal .det-ring-num{color:var(--teal)}
 .det-ring-info{flex:1;min-width:0}
+.det-period{display:flex;align-items:center;gap:4px;margin-top:6px;font-size:10.5px;font-weight:600;color:var(--muted);white-space:nowrap}
+.det-period:empty{display:none}
 .det-affected-badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;padding:3px 8px;border-radius:20px;margin-top:5px}
 .kc-red .det-affected-badge{background:var(--red-l);color:var(--red-d);border:1px solid var(--red-b)}.kc-orange .det-affected-badge{background:var(--orange-l);color:var(--orange-d);border:1px solid var(--orange-b)}.kc-teal .det-affected-badge{background:var(--teal-l);color:var(--teal-d);border:1px solid var(--teal-b)}
 .det-wh-list{display:flex;flex-direction:column;gap:5px;margin-bottom:10px;flex:1}
@@ -245,7 +247,7 @@
 {{-- SUMMARY KPI STRIP --}}
 <style>
 .nms-strip{margin-bottom:18px}
-.nms-strip-cells{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.nms-strip-cells{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
 .nms-cell{background:linear-gradient(135deg,#ffffff 0%,var(--cell-bg,#f1f5f9) 100%);border:1.5px solid var(--cell-accent,#cbd5e1);border-opacity:.3;border-radius:12px;padding:16px 17px;position:relative;cursor:pointer;transition:transform .15s,box-shadow .15s;display:flex;flex-direction:column;box-shadow:0 1px 3px rgba(0,0,0,.04);min-width:0}
 .nms-cell:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.09);background:linear-gradient(135deg,#ffffff 0%,var(--cell-bg,#f1f5f9) 60%)}
 .nms-cell-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:12px;gap:6px}
@@ -265,7 +267,7 @@
 .skel{display:inline-block;border-radius:4px;background:linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%);background-size:400px 100%;animation:shimmer 1.4s infinite;color:transparent!important}
 .skel-num{height:26px;width:52px}
 .skel-sub{height:10px;width:90px;margin-bottom:10px}
-@media(max-width:1100px){.nms-strip-cells{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:1100px){.nms-strip-cells{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:680px){.nms-strip-cells{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:420px){.nms-strip-cells{grid-template-columns:1fr}}
 </style>
@@ -308,6 +310,15 @@
             <div class="nms-cell-sub skel skel-sub" id="sc-cam-on"></div>
             <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-cam-total-bar" style="width:0%"></div></div>
         </div>
+        <div class="nms-cell" style="--cell-accent:#059669;--cell-bg:#ecfdf5" onclick="openKpiModal('bts')">
+            <div class="nms-cell-top">
+                <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-router-line"></i></div><div class="nms-cell-lbl">BTS<span style="display:block;font-weight:600;font-size:9px;text-transform:none;letter-spacing:0;color:var(--muted);margin-top:1px">Base Transceiver Station</span></div></div>
+                <i class="ri-arrow-right-s-line nms-cell-arrow"></i>
+            </div>
+            <div class="nms-cell-val skel skel-num" id="sc-bts-total"></div>
+            <div class="nms-cell-sub skel skel-sub" id="sc-bts-on"></div>
+            <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-bts-total-bar" style="width:0%"></div></div>
+        </div>
         <div class="nms-cell" style="--cell-accent:#0891b2;--cell-bg:#ecfeff" onclick="openKpiModal('cpe')">
             <div class="nms-cell-top">
                 <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-wifi-line"></i></div><div class="nms-cell-lbl">CPE<span style="display:block;font-weight:600;font-size:9px;text-transform:none;letter-spacing:0;color:var(--muted);margin-top:1px">Customer Premises Equipment</span></div></div>
@@ -325,6 +336,15 @@
             <div class="nms-cell-val skel skel-num" id="sc-ws-total"></div>
             <div class="nms-cell-sub skel skel-sub" id="sc-ws-on"></div>
             <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-ws-total-bar" style="width:0%"></div></div>
+        </div>
+        <div class="nms-cell" style="--cell-accent:#d97706;--cell-bg:#fffbeb" onclick="openKpiModal('epc')">
+            <div class="nms-cell-top">
+                <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-computer-line"></i></div><div class="nms-cell-lbl">Embedded PC</div></div>
+                <i class="ri-arrow-right-s-line nms-cell-arrow"></i>
+            </div>
+            <div class="nms-cell-val skel skel-num" id="sc-epc-total"></div>
+            <div class="nms-cell-sub skel skel-sub" id="sc-epc-on"></div>
+            <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-epc-total-bar" style="width:0%"></div></div>
         </div>
         <div class="nms-cell" style="--cell-accent:#dc2626;--cell-bg:#fef2f2" onclick="openKpiModal('co2')">
             <div class="nms-cell-top">
@@ -424,7 +444,7 @@
             </div>
             <div class="det-ring-row">
                 <div class="det-ring-wrap"><svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#f1f5f9" stroke-width="6"/><circle cx="32" cy="32" r="26" fill="none" stroke="#dc2626" stroke-width="6" stroke-dasharray="163.4" id="fireRingFill" stroke-dashoffset="0" stroke-linecap="round"/></svg><div class="det-ring-inner"><div class="det-ring-num" data-stat="fireDetected">—</div></div></div>
-                <div class="det-ring-info"><div class="det-affected-badge"><i class="ri-building-2-line" style="font-size:11px;"></i><span data-stat="fireWarehouses">—</span> warehouses</div></div>
+                <div class="det-ring-info"><div class="det-affected-badge"><i class="ri-building-2-line" style="font-size:11px;"></i><span data-stat="fireWarehouses">—</span> warehouses</div><div class="det-period" data-det-period></div></div>
             </div>
             <div class="det-wh-list" id="fireWhList"><div class="det-wh-empty">Loading...</div></div>
             <div class="kpi-foot"><a href="{{ route('fns.alerts.fire') }}" class="kpi-link" onclick="event.stopPropagation();">View Reports <i class="ri-arrow-right-line"></i></a></div>
@@ -443,7 +463,7 @@
             </div>
             <div class="det-ring-row">
                 <div class="det-ring-wrap"><svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#f1f5f9" stroke-width="6"/><circle cx="32" cy="32" r="26" fill="none" stroke="#d97706" stroke-width="6" stroke-dasharray="163.4" id="smokeRingFill" stroke-dashoffset="0" stroke-linecap="round"/></svg><div class="det-ring-inner"><div class="det-ring-num" data-stat="smokeDetected">—</div></div></div>
-                <div class="det-ring-info"><div class="det-affected-badge"><i class="ri-building-2-line" style="font-size:11px;"></i><span data-stat="smokeWarehouses">—</span> warehouses</div></div>
+                <div class="det-ring-info"><div class="det-affected-badge"><i class="ri-building-2-line" style="font-size:11px;"></i><span data-stat="smokeWarehouses">—</span> warehouses</div><div class="det-period" data-det-period></div></div>
             </div>
             <div class="det-wh-list" id="smokeWhList"><div class="det-wh-empty">Loading...</div></div>
             <div class="kpi-foot"><a href="{{ route('fns.alerts.smoke') }}" class="kpi-link" onclick="event.stopPropagation();">View Reports <i class="ri-arrow-right-line"></i></a></div>
@@ -462,7 +482,7 @@
             </div>
             <div class="det-ring-row">
                 <div class="det-ring-wrap"><svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="#f1f5f9" stroke-width="6"/><circle cx="32" cy="32" r="26" fill="none" stroke="#0d9488" stroke-width="6" stroke-dasharray="163.4" id="rodentRingFill" stroke-dashoffset="0" stroke-linecap="round"/></svg><div class="det-ring-inner"><div class="det-ring-num" data-stat="rodentDetected">—</div></div></div>
-                <div class="det-ring-info"><div class="det-affected-badge"><i class="ri-building-2-line" style="font-size:11px;"></i><span data-stat="rodentWarehouses">—</span> warehouses</div></div>
+                <div class="det-ring-info"><div class="det-affected-badge"><i class="ri-building-2-line" style="font-size:11px;"></i><span data-stat="rodentWarehouses">—</span> warehouses</div><div class="det-period" data-det-period></div></div>
             </div>
             <div class="det-wh-list" id="rodentWhList"><div class="det-wh-empty">Loading...</div></div>
             <div class="kpi-foot"><a href="{{ route('fns.alerts.rodent') }}" class="kpi-link" onclick="event.stopPropagation();">View Reports <i class="ri-arrow-right-line"></i></a></div>
@@ -954,7 +974,37 @@ function renderAll(data) {
 function pickVal(data,keys) {
     for (const k of keys) { let v=k.includes('.')?k.split('.').reduce((o,p)=>o!=null?o[p]:undefined,data):data[k]; if(v!==undefined&&v!==null&&v!=='')return v; } return null;
 }
+/* Short number that fits inside the 64px ring: 950 → 950, 40,044 → 40K, 96,153 → 96.2K, 1,22,721 → 1.23L, 2,50,00,000 → 2.5Cr (full value on hover) */
+function ringNum(n) {
+    n = Number(n) || 0;
+    const trim = (v, d) => String(Number(v.toFixed(d)));
+    if (n < 1000)  return String(n);
+    if (n < 1e5)   return trim(n / 1e3, 1) + 'K';
+    if (n < 1e7)   return trim(n / 1e5, 2) + 'L';
+    return trim(n / 1e7, 2) + 'Cr';
+}
+/* Label for the period the detection counts cover, taken from the API's own filters */
+function detectionPeriodLabel(from, to) {
+    if (!from && !to) return { text: 'All time', title: 'Totals since detections began' };
+    const parse = s => s ? new Date(String(s).replace(' ', 'T')) : new Date();
+    const f = parse(from), t = parse(to);
+    if (isNaN(f) || isNaN(t)) return { text: '', title: '' };
+    const fmt = d => d.toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+    const hrs = (t - f) / 36e5;
+    const text = Math.abs(hrs - 24) < 1 ? 'Last 24 hours'
+        : hrs > 24 && Math.abs(hrs / 24 - Math.round(hrs / 24)) < 0.05 ? `Last ${Math.round(hrs / 24)} days`
+        : `${fmt(f)} – ${fmt(t)}`;
+    return { text, title: `${fmt(f)} – ${fmt(t)}` };
+}
 function renderDetectionCards(data) {
+    /* The detection API returns a rolling last-24-hours window; use the exact window when the service provides it */
+    const period = (data.detectionFrom && data.detectionTo)
+        ? detectionPeriodLabel(data.detectionFrom, data.detectionTo)
+        : { text:'Last 24 hours', title:'Detections in the last 24 hours' };
+    document.querySelectorAll('[data-det-period]').forEach(el => {
+        el.innerHTML = period.text ? `<i class="ri-time-line"></i> ${period.text}` : '';
+        el.title = period.title;
+    });
     const totalAll=(Number(pickVal(data,['fireDetected'])||0))+(Number(pickVal(data,['smokeDetected'])||0))+(Number(pickVal(data,['rodentDetected'])||0));
     const CIRC=163.4;
     const cfg=[
@@ -964,7 +1014,7 @@ function renderDetectionCards(data) {
     ];
     cfg.forEach(({key,ringEl,whListEl,color,colorMid,colorLight,totalK,whK,lastK,topWhK,locationKey})=>{
         const total=Number(pickVal(data,totalK)||0);
-        const numEl=document.querySelector(`[data-stat="${key}Detected"]`); if(numEl)numEl.textContent=fmtN(total);
+        const numEl=document.querySelector(`[data-stat="${key}Detected"]`); if(numEl){const s=ringNum(total);numEl.textContent=s;numEl.title=fmtN(total)+' detections';numEl.style.fontSize=s.length<=4?'17px':s.length===5?'15px':'13px';}
         const ring=document.getElementById(ringEl); if(ring){ring.style.strokeDashoffset=CIRC*(1-(totalAll>0?total/totalAll:0));ring.style.transition='stroke-dashoffset .8s ease';}
         const wh=pickVal(data,whK); document.querySelectorAll(`[data-stat="${key}Warehouses"]`).forEach(el=>{el.textContent=wh!==null?fmtN(wh):'—';});
         const ls=pickVal(data,lastK); document.querySelectorAll(`[data-stat="${key}LastSeen"]`).forEach(el=>{if(ls){try{const d=new Date(ls);const diff=Math.floor((Date.now()-d)/60000);el.textContent=diff<1?'Just now':diff<60?diff+'m ago':diff<1440?Math.floor(diff/60)+'h ago':Math.floor(diff/1440)+'d ago';}catch{el.textContent='—';}}else el.textContent='—';});
