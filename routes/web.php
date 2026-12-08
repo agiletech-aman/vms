@@ -1,0 +1,245 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\RegionController;
+use App\Http\Controllers\WarehouseActivityController;
+use App\Http\Controllers\NvrController;
+use App\Http\Controllers\RecordController;
+use App\Http\Controllers\LiveStreamController;
+use App\Http\Controllers\NmsCameraController;
+use App\Http\Controllers\NmsAreaController;
+use App\Http\Controllers\MasterAlertController;
+use App\Http\Controllers\SackController;
+use App\Http\Controllers\FrsController;
+use App\Http\Controllers\IotDropdownController;
+use App\Http\Controllers\UserManagementController;
+use App\Http\Controllers\CameraAlertController;
+use App\Http\Controllers\Api\DashboardApiController;
+use App\Http\Controllers\CameraController;
+use App\Http\Controllers\RegionWarehousesController;
+use App\Http\Controllers\NmsPagesController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\CctvRedirectController;
+use App\Http\Controllers\GasAlertController;
+use App\Http\Controller\Fns\FnsAlertController;
+
+
+Route::get('/', function () {
+    return auth()->check()
+        ? redirect('/dashboard')
+        : redirect('/login');
+});
+
+Route::get('/smart-lock/today', [NmsPagesController::class, 'getSmartLockActivityToday']);
+Route::get('/gate-wb-activity/today', [NmsPagesController::class, 'getGateWbActivityToday']);
+
+
+// ----------------------------------------------------
+// Authenticated Routes
+// ----------------------------------------------------
+Route::middleware(['auth', 'warehouse.officer'])->group(function () {
+
+    /* DASHBOARD AJAX API */
+    Route::prefix('api/dashboard')->group(function () {
+        Route::get('/stats',    [DashboardApiController::class, 'getStats'])->name('api.dashboard.stats');
+        Route::post('/refresh', [DashboardApiController::class, 'refreshStats'])->name('api.dashboard.refresh');
+    });
+
+    Route::get('/api/nms/strip-summary', [DashboardController::class, 'nmsStripSummary']);
+
+    /* DASHBOARD */
+    Route::get('/dashboard', [AdminController::class, 'Dashboard'])
+        ->middleware('permission:view_dashboard')
+        ->name('dashboard');
+
+    Route::get('/admin/logout', [AdminController::class, 'destroy'])
+        ->name('admin.logout');
+
+    /* SUPERADMIN ONLY */
+    Route::middleware('role:superadmin')->group(function () {
+        Route::get('/users',              [UserManagementController::class, 'index'])->name('users.index');
+        Route::get('/users/create',       [UserManagementController::class, 'create'])->name('users.create');
+        Route::post('/users',             [UserManagementController::class, 'store'])->name('users.store');
+        Route::get('/users/{user}/edit',  [UserManagementController::class, 'edit'])->name('users.edit');
+        Route::delete('/users/{user}',    [UserManagementController::class, 'destroy'])->name('users.destroy');
+        Route::post('/users/{user}/update', [UserManagementController::class, 'update'])->name('users.update');
+
+        /* ALERT MAIL — sender SMTP + recipients */
+        Route::get('/alert-mail',                          [\App\Http\Controllers\AlertMailController::class, 'index'])->name('alert-mail.index');
+        Route::post('/alert-mail/settings',                [\App\Http\Controllers\AlertMailController::class, 'saveSettings'])->name('alert-mail.settings');
+        Route::post('/alert-mail/schedule',                [\App\Http\Controllers\AlertMailController::class, 'saveSchedule'])->name('alert-mail.schedule');
+        Route::post('/alert-mail/send-now',                [\App\Http\Controllers\AlertMailController::class, 'sendNow'])->name('alert-mail.send-now');
+        Route::post('/alert-mail/test',                    [\App\Http\Controllers\AlertMailController::class, 'test'])->name('alert-mail.test');
+        Route::post('/alert-mail/recipients',              [\App\Http\Controllers\AlertMailController::class, 'storeRecipients'])->name('alert-mail.recipients.store');
+        Route::post('/alert-mail/recipients/{recipient}',  [\App\Http\Controllers\AlertMailController::class, 'updateRecipient'])->name('alert-mail.recipients.update');
+        Route::delete('/alert-mail/recipients/{recipient}',[\App\Http\Controllers\AlertMailController::class, 'destroyRecipient'])->name('alert-mail.recipients.destroy');
+    });
+
+    /* PROFILE */
+    Route::get('/profile',    [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile',  [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    Route::post('/toggle-theme', function (Request $request) {
+        session(['theme' => $request->input('theme', 'light')]);
+        return response()->json(['success' => true]);
+    })->name('theme.toggle');
+
+    /* REGION MASTER */
+    Route::controller(RegionController::class)->group(function () {
+        Route::get('/all/region',         'index')->middleware('permission:view_regions')->name('all.region');
+        Route::get('/add/region',         'create')->middleware('permission:manage_regions')->name('add.region');
+        Route::post('/store/region',      'store')->middleware('permission:manage_regions')->name('store.region');
+        Route::get('/edit/region/{id}',   'edit')->middleware('permission:manage_regions')->name('edit.region');
+        Route::post('/update/region/{id}','update')->middleware('permission:manage_regions')->name('update.region');
+        Route::get('/delete/region/{id}', 'destroy')->middleware('permission:manage_regions')->name('delete.region');
+    });
+
+    /* CAMERA NETWORK */
+    Route::get('/cameras/region/{region}',                    [RegionWarehousesController::class, 'index'])->name('cameras.region');
+    Route::get('/cameras/{region}/{warehouse}/details',       [RegionWarehousesController::class, 'show'])->name('cameras.warehouse.details');
+    Route::get('/cameras/region/{region}/warehouses',         [CameraController::class, 'getWarehousesByRegion'])->name('cameras.region.warehouses');
+
+    /* NMS */
+    Route::prefix('nms')->name('nms.pages.')->group(function () {
+    Route::get('/',                    [NmsPagesController::class, 'dashboard'])->name('dashboard');
+    Route::get('/warehouses',          [NmsPagesController::class, 'warehouses'])->name('warehouses');
+    Route::get('/warehouses/{id}',     [NmsPagesController::class, 'warehouseDetail'])->name('warehouse.detail');
+    Route::get('/map',                 [NmsPagesController::class, 'map'])->name('map');
+    Route::get('/regions',             [NmsPagesController::class, 'regions'])->name('regions');
+    Route::get('/regions/{region}',    [NmsPagesController::class, 'regionDetail'])->name('region.detail');
+    Route::get('/api-monitor',         [NmsPagesController::class, 'apiMonitor'])->name('api.monitor');
+    Route::get('/poll-history',        [NmsPagesController::class, 'pollHistory'])->name('poll-history');
+    // warehouse.iot, warehouse.iot.history, warehouse.gate-wb-activity and
+    // warehouse.smart-lock-activity are registered further below in a plain
+    // ['auth'] group — the warehouse.officer middleware was rejecting these
+    // AJAX/fetch routes with a 302 redirect loop, so they're kept outside it.
+});
+
+
+    /* WAREHOUSE ACTIVITY */
+    Route::get('/warehouse/{id}/activity', [WarehouseActivityController::class, 'index'])
+        ->name('warehouse.activity')->where('id', '[0-9]+');
+
+    Route::get('/api/proxy/sack',      [WarehouseActivityController::class, 'proxySack'])->name('proxy.sack');
+    Route::get('/api/proxy/frs-logs',  [WarehouseActivityController::class, 'proxyFrsLogs'])->name('proxy.frs.logs');
+
+    /* FIRE / SMOKE / RODENT */
+    Route::get('/alerts/fire',   [CameraAlertController::class, 'fire'])->middleware('permission:view_reports')->name('alerts.fire');
+    Route::get('/alerts/smoke',  [CameraAlertController::class, 'smoke'])->middleware('permission:view_reports')->name('alerts.smoke');
+    Route::get('/alerts/rodent', [CameraAlertController::class, 'rodent'])->middleware('permission:view_reports')->name('alerts.rodent');
+    Route::get('/alerts/locations-by-state', [CameraAlertController::class, 'locationsByState'])->name('alerts.locations-by-state');
+    Route::get('/alerts/smoke/export',  [CameraAlertController::class, 'exportSmoke'])->name('alerts.smoke.export');
+    Route::get('/alerts/fire/export',   [CameraAlertController::class, 'exportFire'])->name('alerts.fire.export');
+    Route::get('/alerts/rodent/export', [CameraAlertController::class, 'exportRodent'])->name('alerts.rodent.export');
+
+    /* MASTER ALERT REPORTS */
+    Route::get('/alerts',               [MasterAlertController::class, 'index'])->middleware('permission:view_reports')->name('alerts.index');
+    Route::get('/alerts/fetch',         [MasterAlertController::class, 'fetch'])->middleware('permission:view_reports')->name('alerts.fetch');
+    Route::get('/alerts/locations/{state}', [MasterAlertController::class, 'locationsByState'])->middleware('permission:view_reports')->name('alerts.locations');
+    Route::get('/alerts/export',        [MasterAlertController::class, 'exportExcel'])->middleware('permission:view_reports')->name('alerts.export');
+
+    /* GAS ALERTS */
+    Route::prefix('gas-alerts')->name('gas.alerts.')->group(function () {
+        Route::get('/',                  [GasAlertController::class, 'index'])->name('index');
+        Route::get('/locations/{state}', [GasAlertController::class, 'locationsByState'])->name('locations');
+        Route::get('/export',            [GasAlertController::class, 'export'])->name('export');
+    });
+
+    /* FRS */
+    Route::get('/frs-logs', [FrsController::class, 'index'])->name('frs.logs');
+    Route::get('/frs-logs/export', [FrsController::class, 'export'])->name('frs.logs.export');
+    Route::get('/iot/frs/regions',     [IotDropdownController::class, 'frsRegions']);
+    Route::get('/iot/frs/warehouses',  [IotDropdownController::class, 'frsWarehouses']);
+
+    /* SACK COUNTING */
+    Route::get('/sack-count', [SackController::class, 'index'])->name('sack.count');
+    Route::get('/api/sack/region-summary', [SackController::class, 'regionSummary']);
+    Route::get('/iot/sack/regions',    [IotDropdownController::class, 'sackRegions']);
+    Route::get('/iot/sack/warehouses', [IotDropdownController::class, 'sackWarehouses']);
+
+    /* FNS ALERTS */
+Route::middleware(['auth'])->prefix('fns-alerts')->name('fns.alerts.')->group(function () {
+    Route::get('/fire',   [\App\Http\Controllers\Fns\FnsAlertController::class, 'fire'])->name('fire');
+    Route::get('/smoke',  [\App\Http\Controllers\Fns\FnsAlertController::class, 'smoke'])->name('smoke');
+    Route::get('/rodent', [\App\Http\Controllers\Fns\FnsAlertController::class, 'rodent'])->name('rodent');
+
+    Route::get('/fire/export',   [\App\Http\Controllers\Fns\FnsAlertController::class, 'exportFire'])->name('fire.export');
+    Route::get('/smoke/export',  [\App\Http\Controllers\Fns\FnsAlertController::class, 'exportSmoke'])->name('smoke.export');
+    Route::get('/rodent/export', [\App\Http\Controllers\Fns\FnsAlertController::class, 'exportRodent'])->name('rodent.export');
+});
+
+    /* ALERT MANAGEMENT — view + export: WO, RO and corporate office (superadmin/admin) */
+Route::middleware(['auth', 'role:' . \App\Http\Controllers\AlertManagementController::VIEW_ROLES])->group(function () {
+    Route::get('/alert-management/{type}', [\App\Http\Controllers\AlertManagementController::class, 'show'])
+        ->where('type', 'fire|rodent|smoke|co2|ph3')
+        ->name('alert.management');
+    Route::get('/alert-management/{type}/export', [\App\Http\Controllers\AlertManagementController::class, 'export'])
+        ->where('type', 'fire|rodent|smoke|co2|ph3')
+        ->name('alert.management.export');
+    Route::get('/alert-management/sensor-alerts/{sensorAlert}', [\App\Http\Controllers\SensorAlertController::class, 'show'])
+        ->whereNumber('sensorAlert')
+        ->name('alert.management.sensor.show');
+});
+
+    /* ALERT MANAGEMENT — actions: warehouse officers only */
+Route::middleware(['auth', 'role:warehouse_officer'])->group(function () {
+    Route::post('/alert-management/alerts/{alert}/acknowledge', [\App\Http\Controllers\AlertManagementController::class, 'acknowledge'])
+        ->name('alert.management.acknowledge');
+    Route::post('/alert-management/alerts/{alert}/remark', [\App\Http\Controllers\AlertManagementController::class, 'remark'])
+        ->name('alert.management.remark');
+
+    Route::get('/alert-management/sensor-alerts/options', [\App\Http\Controllers\SensorAlertController::class, 'options'])
+        ->name('alert.management.sensor.options');
+    Route::post('/alert-management/sensor-alerts/{sensorAlert}/actions', [\App\Http\Controllers\SensorAlertController::class, 'storeAction'])
+        ->name('alert.management.sensor.actions');
+    Route::post('/alert-management/sensor-alerts/{sensorAlert}/close', [\App\Http\Controllers\SensorAlertController::class, 'close'])
+        ->name('alert.management.sensor.close');
+});
+
+    /* SSO REDIRECT */
+    Route::get('/sso-redirect/{target}', function ($target) {
+        $allowed = [
+            'new'    => 'https://new.cwcnewcctv.in',
+            'analog' => 'https://analog.cwcnewcctv.in',
+        ];
+        if (!array_key_exists($target, $allowed)) abort(404);
+        $email   = auth()->user()->email;
+        $payload = json_encode(['email' => $email, 'exp' => time() + 30]);
+        $b64     = base64_encode($payload);
+        $sig     = hash_hmac('sha256', $b64, config('services.sso.secret'));
+        return redirect($allowed[$target] . '/sso-login?token=' . urlencode($b64 . '.' . $sig));
+    })->name('sso.redirect');
+
+});
+
+/* ----------------------------------------------------
+   NMS AJAX ENDPOINTS — auth only, no warehouse.officer
+   (iot / iot/history / gate-wb / smart-lock activity endpoints are called
+   via fetch() from the warehouse detail page; kept outside the stricter
+   warehouse.officer middleware, which was rejecting these routes with a
+   302 redirect loop)
+---------------------------------------------------- */
+Route::middleware(['auth'])->prefix('nms')->name('nms.pages.')->group(function () {
+    Route::get('/warehouses/{id}/iot', [NmsPagesController::class, 'warehouseIot'])
+        ->name('warehouse.iot');
+    Route::get('/warehouses/{id}/iot/history', [NmsPagesController::class, 'warehouseIotHistory'])
+        ->name('warehouse.iot.history');
+    Route::get('/warehouses/{id}/gate-wb-activity', [NmsPagesController::class, 'warehouseGateWbActivity'])
+        ->name('warehouse.gate-wb-activity');
+    Route::get('/warehouses/{id}/smart-lock-activity', [NmsPagesController::class, 'warehouseSmartLockActivity'])
+        ->name('warehouse.smart-lock-activity');
+});
+
+Route::get('/cctv/{portal}', [CctvRedirectController::class, 'redirect'])
+    ->name('cctv.redirect')
+    ->where('portal', 'new|analog');
+
+require __DIR__ . '/auth.php';
+Route::get('/redirect/gate', [\App\Http\Controllers\LynkitRedirectController::class, 'gate'])->name('lynkit.gate');
+Route::get('/redirect/smartlock', [\App\Http\Controllers\LynkitRedirectController::class, 'smartlock'])->name('lynkit.smartlock');

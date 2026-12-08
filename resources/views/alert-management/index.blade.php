@@ -1,0 +1,312 @@
+@extends('layout.master')
+
+@section('title', $config['title'])
+
+@section('content')
+
+@include('alert-management._styles')
+
+<div class="am-wrap">
+
+    {{-- Header --}}
+    <div class="am-header">
+        <div class="am-title">
+            <div class="am-icon"><i class="{{ $config['icon'] }}"></i></div>
+            <div>
+                <h4>{{ $config['title'] }}</h4>
+                <div class="subtitle">Alert Management &middot; {{ $config['source'] }} alerts</div>
+            </div>
+        </div>
+        @include('alert-management._header-tools')
+    </div>
+
+    {{-- Stats --}}
+    <div class="am-stats">
+        <div class="am-stat"><div class="label">Total Alerts</div><div class="value">{{ $stats['total'] }}</div></div>
+        <div class="am-stat"><div class="label">Pending</div><div class="value text-danger" id="amPendingCount">{{ $stats['pending'] }}</div></div>
+        <div class="am-stat"><div class="label">Acknowledged</div><div class="value text-success" id="amAckCount">{{ $stats['acknowledged'] }}</div></div>
+    </div>
+
+    {{-- Table --}}
+    <div class="am-table-card">
+        <div class="am-table-card-header">
+            <h5><i class="{{ $config['icon'] }}"></i> {{ $config['title'] }} List</h5>
+            <input type="text" class="am-search" id="amSearch" placeholder="Search this page…">
+        </div>
+        <div class="table-responsive">
+            <table class="am-table" id="amTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Alert ID</th>
+                        <th>Date / Time</th>
+                        <th>Warehouse</th>
+                        <th>{{ $config['source'] }}</th>
+                        <th>{{ $config['metric'] }}</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($alerts as $i => $alert)
+                    <tr data-id="{{ $alert['id'] }}"
+                        @if($canAct)
+                        data-ack-url="{{ route('alert.management.acknowledge', $alert['db_id']) }}"
+                        data-remark-url="{{ route('alert.management.remark', $alert['db_id']) }}"
+                        @endif
+                        data-remark='@json($alert['remark'])'>
+                        <td>{{ $alerts->firstItem() + $i }}</td>
+                        <td class="am-mono">{{ $alert['id'] }}</td>
+                        <td class="am-mono">
+                            {{ $alert['datetime'] }}
+                            @if($alert['occurrences'] > 1)
+                                <div class="am-sub">since {{ $alert['first_seen'] }}</div>
+                            @endif
+                        </td>
+                        <td>{{ $alert['warehouse'] }}</td>
+                        <td class="am-mono">{{ $alert['device'] }}</td>
+                        <td>
+                            <strong>{{ $alert['value'] }}</strong>
+                            @if($alert['occurrences'] > 1)
+                                <div class="am-sub">{{ $alert['occurrences'] }} detections</div>
+                            @endif
+                        </td>
+                        <td><span class="am-badge am-st-{{ $alert['status'] }} js-status">{{ $alert['status'] }}</span></td>
+                        <td>
+                            <div class="am-actions">
+                                @if(!$canAct)
+                                    @if($alert['remark'])
+                                        <button type="button" class="am-btn am-btn-view js-view-btn">
+                                            <i class="ri-eye-line"></i> View
+                                        </button>
+                                    @else
+                                        <span class="am-sub">—</span>
+                                    @endif
+                                @elseif($alert['status'] === 'Pending')
+                                    <button type="button" class="am-btn am-btn-ack js-ack">
+                                        <i class="ri-check-double-line"></i> Ack
+                                    </button>
+                                @elseif($alert['remark'])
+                                    <button type="button" class="am-btn am-btn-view js-view-btn">
+                                        <i class="ri-eye-line"></i> View
+                                    </button>
+                                @else
+                                    <button type="button" class="am-btn am-btn-remark js-remark-btn">
+                                        <i class="ri-chat-3-line"></i> Remark
+                                    </button>
+                                @endif
+                            </div>
+                        </td>
+                    </tr>
+                    @empty
+                    <tr><td colspan="8" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if($alerts->hasPages())
+            <div class="am-pagination">{{ $alerts->links('pagination::bootstrap-5') }}</div>
+        @endif
+    </div>
+</div>
+
+{{-- Remark Modal --}}
+<div class="modal fade am-modal" id="amRemarkModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add Remark &middot; <span class="am-mono" id="amRemarkAlertId"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label for="amRemarkText" class="form-label fw-semibold">Remark</label>
+                <textarea id="amRemarkText" class="form-control" rows="4" placeholder="Enter your remark message (max 100 words)…"></textarea>
+                <div class="invalid-feedback" id="amRemarkError">Please enter a remark.</div>
+                <div class="am-sub text-end mt-1"><span id="amWordCount">0</span> / 100 words</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="am-btn-save" id="amRemarkSave">Save Remark</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- View Remarks Modal --}}
+<div class="modal fade am-modal" id="amViewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Remark &middot; <span class="am-mono" id="amViewAlertId"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="amViewList"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Toast --}}
+<div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090;">
+    <div id="amToast" class="toast align-items-center text-white bg-success border-0" role="status" aria-live="polite" aria-atomic="true" data-bs-delay="3000">
+        <div class="d-flex">
+            <div class="toast-body"><i class="ri-checkbox-circle-line me-1"></i> <span id="amToastMsg"></span></div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+    </div>
+</div>
+
+@endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const table      = document.getElementById('amTable');
+    const pendingEl  = document.getElementById('amPendingCount');
+    const ackEl      = document.getElementById('amAckCount');
+    const modalEl    = document.getElementById('amRemarkModal');
+    const modal      = new bootstrap.Modal(modalEl);
+    const textarea   = document.getElementById('amRemarkText');
+    const alertIdEl  = document.getElementById('amRemarkAlertId');
+    const viewModal  = new bootstrap.Modal(document.getElementById('amViewModal'));
+    const viewIdEl   = document.getElementById('amViewAlertId');
+    const viewList   = document.getElementById('amViewList');
+    const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+    const toastEl    = document.getElementById('amToast');
+    const toast      = new bootstrap.Toast(toastEl);
+    const toastMsg   = document.getElementById('amToastMsg');
+    let activeRow    = null;
+
+    function showToast(msg, isError = false) {
+        toastEl.classList.toggle('bg-danger', isError);
+        toastEl.classList.toggle('bg-success', !isError);
+        toastMsg.textContent = msg;
+        toast.show();
+    }
+
+    const MAX_WORDS  = 100;
+    const wordCount  = document.getElementById('amWordCount');
+    const errorEl    = document.getElementById('amRemarkError');
+    const countWords = text => text.trim() ? text.trim().split(/\s+/).length : 0;
+
+    function showRemark(row) {
+        const r = JSON.parse(row.dataset.remark || 'null');
+        if (!r) return;
+        viewIdEl.textContent = row.dataset.id;
+        const item = document.createElement('div');
+        item.className = 'am-remark-item';
+        const p = document.createElement('p');
+        p.textContent = r.text;
+        const meta = document.createElement('div');
+        meta.className = 'am-sub';
+        meta.textContent = `${r.by} · ${r.at}`;
+        item.append(p, meta);
+        viewList.replaceChildren(item);
+        viewModal.show();
+    }
+
+    // Resolves with the JSON body; rejects with a message that is safe to show.
+    async function post(url, body = {}) {
+        let response;
+        try {
+            response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify(body),
+            });
+        } catch (e) {
+            throw new Error('Network error. Please try again.');
+        }
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || 'Could not save. Please refresh and try again.');
+        return data;
+    }
+
+    async function acknowledge(row) {
+        const status = row.querySelector('.js-status');
+        if (status.textContent.trim() === 'Acknowledged') return;
+        const btn = row.querySelector('.js-ack');
+        btn.disabled = true;
+        try {
+            await post(row.dataset.ackUrl);
+        } catch (e) {
+            showToast(e.message, true);
+            return;
+        } finally {
+            btn.disabled = false;
+        }
+        status.textContent = 'Acknowledged';
+        status.className = 'am-badge am-st-Acknowledged js-status';
+        btn.className = 'am-btn am-btn-remark js-remark-btn';
+        btn.innerHTML = '<i class="ri-chat-3-line"></i> Remark';
+        pendingEl.textContent = parseInt(pendingEl.textContent) - 1;
+        ackEl.textContent = parseInt(ackEl.textContent) + 1;
+        showToast(`${row.dataset.id} acknowledged`);
+    }
+
+    table.addEventListener('click', function (e) {
+        const row = e.target.closest('tr');
+        if (!row) return;
+
+        if (e.target.closest('.js-ack')) {
+            acknowledge(row);
+        } else if (e.target.closest('.js-view-btn')) {
+            showRemark(row);
+        } else if (e.target.closest('.js-remark-btn')) {
+            activeRow = row;
+            alertIdEl.textContent = row.dataset.id;
+            textarea.value = '';
+            wordCount.textContent = 0;
+            wordCount.parentElement.classList.remove('text-danger');
+            textarea.classList.remove('is-invalid');
+            modal.show();
+        }
+    });
+
+    modalEl.addEventListener('shown.bs.modal', () => textarea.focus());
+
+    textarea.addEventListener('input', function () {
+        const n = countWords(textarea.value);
+        wordCount.textContent = n;
+        wordCount.parentElement.classList.toggle('text-danger', n > MAX_WORDS);
+        if (n > 0 && n <= MAX_WORDS) textarea.classList.remove('is-invalid');
+    });
+
+    document.getElementById('amRemarkSave').addEventListener('click', async function () {
+        const msg = textarea.value.trim();
+        const n   = countWords(msg);
+        if (!n || n > MAX_WORDS) {
+            errorEl.textContent = n ? `Remark cannot exceed ${MAX_WORDS} words.` : 'Please enter a remark.';
+            textarea.classList.add('is-invalid');
+            return;
+        }
+        this.disabled = true;
+        let remark;
+        try {
+            remark = (await post(activeRow.dataset.remarkUrl, { remark: msg })).remark;
+        } catch (e) {
+            errorEl.textContent = e.message;
+            textarea.classList.add('is-invalid');
+            return;
+        } finally {
+            this.disabled = false;
+        }
+        activeRow.dataset.remark = JSON.stringify(remark);
+        const btn = activeRow.querySelector('.js-remark-btn');
+        btn.className = 'am-btn am-btn-view js-view-btn';
+        btn.innerHTML = '<i class="ri-eye-line"></i> View';
+        modal.hide();
+        showToast(`Remark saved for ${activeRow.dataset.id}`);
+    });
+
+    document.getElementById('amSearch').addEventListener('input', function () {
+        const q = this.value.toLowerCase();
+        table.querySelectorAll('tbody tr').forEach(tr => {
+            tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+        });
+    });
+});
+</script>
+@endpush

@@ -1,0 +1,495 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\CameraAlert;
+use App\Models\SensorAlert;
+use App\Services\RegionResolverService;
+use App\Services\SensorAlertService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Alert Management. Alerts are created from live feeds by `alerts:sync-camera`
+ * and `alerts:sync-sensor`. Warehouse officers act on their own warehouse's
+ * alerts; region officers (their region) and corporate office — superadmin and
+ * admin (all warehouses) — get a read-only view plus CSV export.
+ * Sensor actions are handled by SensorAlertController.
+ */
+class AlertManagementController extends Controller
+{
+    private const MAX_REMARK_WORDS = 100;
+
+    /** Roles that may open Alert Management. Only warehouse officers can act on alerts. */
+    public const VIEW_ROLES = 'warehouse_officer|region_officer|superadmin|admin';
+
+    private const TYPES = [
+        'fire' => [
+            'title'  => 'Fire Alerts',
+            'icon'   => 'ri-fire-fill',
+            'color'  => '#dc2626',
+            'source' => 'Camera',
+            'metric' => 'Confidence',
+            'unit'   => '%',
+        ],
+        'rodent' => [
+            'title'  => 'Rodent Alerts',
+            'icon'   => 'ri-bug-fill',
+            'color'  => '#d97706',
+            'source' => 'Camera',
+            'metric' => 'Confidence',
+            'unit'   => '%',
+        ],
+        'smoke' => [
+            'title'  => 'Smoke Alerts',
+            'icon'   => 'ri-mist-fill',
+            'color'  => '#475569',
+            'source' => 'Camera',
+            'metric' => 'Confidence',
+            'unit'   => '%',
+        ],
+        'co2' => [
+            'title'  => 'CO2 Alerts',
+            'icon'   => 'ri-cloud-fill',
+            'color'  => '#0891b2',
+            'source' => 'Sensor',
+            'metric' => 'Reading',
+            'unit'   => ' ppm',
+        ],
+        'ph3' => [
+            'title'  => 'PH3 Alerts',
+            'icon'   => 'ri-flask-fill',
+            'color'  => '#7c3aed',
+            'source' => 'Sensor',
+            'metric' => 'Reading',
+            'unit'   => ' ppm',
+        ],
+    ];
+
+    /**
+     * Per-type title/icon/color + pending count, used by the header bell dropdown.
+     */
+    public static function summary(): array
+    {
+        $code = self::officerWarehouseCode();
+
+        $cameraPending = $code
+            ? CameraAlert::where('warehouse_code', $code)
+                ->where('status', CameraAlert::STATUS_PENDING)
+                ->groupBy('type')
+                ->selectRaw('type, count(*) as total')
+                ->pluck('total', 'type')
+            : collect();
+
+        $sensorPending = $code
+            ? SensorAlert::where('warehouse_code', $code)
+                ->where('status', SensorAlert::STATUS_OPEN)
+                ->groupBy('device_type')
+                ->selectRaw('device_type, count(*) as total')
+                ->pluck('total', 'device_type')
+            : collect();
+
+        $summary = [];
+        foreach (self::TYPES as $type => $config) {
+            $summary[$type] = $config + ['pending' => (int) ($cameraPending[$type] ?? $sensorPending[$type] ?? 0)];
+        }
+
+        return $summary;
+    }
+
+    public function show(Request $request, string $type)
+    {
+        abort_unless(isset(self::TYPES[$type]), 404);
+
+        $codes  = self::visibleWarehouseCodesOrAbort();
+        $config = self::TYPES[$type] + ['type' => $type];
+        $canAct = self::canAct();
+
+        return $config['source'] === 'Camera'
+            ? $this->showCamera($codes, $type, $config, $canAct)
+            : $this->showSensor($request, $codes, $type, $config, $canAct);
+    }
+
+    private function showCamera(?array $codes, string $type, array $config, bool $canAct)
+    {
+        $scope = fn () => self::scoped(CameraAlert::query(), $codes)->where('type', $type);
+
+        $total   = $scope()->count();
+        $pending = $scope()->where('status', CameraAlert::STATUS_PENDING)->count();
+        $stats   = ['total' => $total, 'pending' => $pending, 'acknowledged' => $total - $pending];
+
+        $alerts = $scope()
+            ->with('remarkAuthor:id,name')
+            ->orderByRaw('case when status = ? then 0 else 1 end', [CameraAlert::STATUS_PENDING])
+            ->orderByDesc('last_seen_at')
+            ->paginate(20)
+            ->through(fn (CameraAlert $alert) => $this->presentCamera($alert, $config));
+
+        return view('alert-management.index', compact('config', 'alerts', 'stats', 'canAct'));
+    }
+
+    private function showSensor(Request $request, ?array $codes, string $type, array $config, bool $canAct)
+    {
+        $scope = fn () => self::scoped(SensorAlert::query(), $codes)->where('device_type', $type);
+
+        $stats = [
+            'open'         => $scope()->where('status', SensorAlert::STATUS_OPEN)->count(),
+            'action_taken' => $scope()->where('status', SensorAlert::STATUS_ACTION_TAKEN)->count(),
+            'closed'       => $scope()->where('status', SensorAlert::STATUS_CLOSED)->count(),
+            'severe'       => $scope()->whereNotNull('open_key')->where('level', SensorAlert::LEVEL_SEVERE)->count(),
+            'critical'     => $scope()->whereNotNull('open_key')->where('level', SensorAlert::LEVEL_CRITICAL)->count(),
+        ];
+
+        $level = self::levelFilter($request);
+
+        $service = app(SensorAlertService::class);
+
+        $alerts = $scope()
+            ->with('actions.author:id,name')
+            ->when($level, fn ($query) => $query->where('level', $level))
+            ->orderByRaw('case status when ? then 0 when ? then 1 else 2 end', [SensorAlert::STATUS_OPEN, SensorAlert::STATUS_ACTION_TAKEN])
+            ->orderByDesc('last_reading_at')
+            ->paginate(20)
+            ->withQueryString()
+            ->through(fn (SensorAlert $alert) => $this->presentSensor($alert, $config, $service));
+
+        return view('alert-management.sensor', compact('config', 'alerts', 'stats', 'level', 'canAct'));
+    }
+
+    /** CSV export of every alert of this type the user can see. */
+    public function export(Request $request, string $type)
+    {
+        abort_unless(isset(self::TYPES[$type]), 404);
+
+        $codes  = self::visibleWarehouseCodesOrAbort();
+        $config = self::TYPES[$type];
+        $camera = $config['source'] === 'Camera';
+        $level  = $camera ? null : self::levelFilter($request);
+
+        $filename = str_replace(' ', '_', $config['title']) . '_' . now()->format('Y-m-d_His') . '.csv';
+
+        return response()->streamDownload(function () use ($codes, $type, $config, $camera, $level) {
+            $handle = fopen('php://output', 'w');
+
+            fputcsv($handle, [$config['title'] . ' Export']);
+            fputcsv($handle, ['Generated:', now()->timezone(CameraAlert::DISPLAY_TZ)->format('d M Y h:i A')]);
+            if (!$camera) {
+                fputcsv($handle, ['Severity:', $level ? ucfirst($level) : 'All']);
+            }
+            fputcsv($handle, []);
+
+            $count = $camera
+                ? $this->writeCameraRows($handle, $codes, $type, $config)
+                : $this->writeSensorRows($handle, $codes, $type, $config, $level);
+
+            fputcsv($handle, []);
+            fputcsv($handle, ['Total Records:', $count]);
+            fclose($handle);
+        }, $filename, ['Content-Type' => 'text/csv']);
+    }
+
+    private function writeCameraRows($handle, ?array $codes, string $type, array $config): int
+    {
+        fputcsv($handle, ['Alert ID', 'Warehouse', 'Warehouse Code', 'Camera', 'Confidence', 'Detections',
+            'First Seen', 'Last Seen', 'Status', 'Acknowledged At', 'Remark', 'Remark By', 'Remark At']);
+
+        $count = 0;
+        self::scoped(CameraAlert::query(), $codes)
+            ->where('type', $type)
+            ->with('remarkAuthor:id,name')
+            ->orderByDesc('id')
+            ->lazy(500)
+            ->each(function (CameraAlert $alert) use ($handle, $config, &$count) {
+                fputcsv($handle, [
+                    strtoupper($alert->type) . '-' . str_pad((string) $alert->id, 5, '0', STR_PAD_LEFT),
+                    $alert->warehouse_name ?? '-',
+                    $alert->warehouse_code,
+                    $alert->device_label,
+                    $alert->confidence === null ? '-' : number_format($alert->confidence, 2) . $config['unit'],
+                    $alert->occurrences,
+                    self::formatTime($alert->first_seen_at),
+                    self::formatTime($alert->last_seen_at),
+                    $alert->status,
+                    self::formatTime($alert->acknowledged_at) ?? '-',
+                    $alert->remark ?? '-',
+                    $alert->remark === null ? '-' : ($alert->remarkAuthor?->name ?? 'Unknown'),
+                    self::formatTime($alert->remark_at) ?? '-',
+                ]);
+                $count++;
+            });
+
+        return $count;
+    }
+
+    private function writeSensorRows($handle, ?array $codes, string $type, array $config, ?string $level): int
+    {
+        $statusLabels = [
+            SensorAlert::STATUS_OPEN         => 'Open',
+            SensorAlert::STATUS_ACTION_TAKEN => 'Action Taken',
+            SensorAlert::STATUS_CLOSED       => 'Closed',
+        ];
+        $service = app(SensorAlertService::class);
+
+        fputcsv($handle, ['Alert ID', 'Warehouse', 'Warehouse Code', 'Sensor', 'Severity', 'Status', 'Start Time',
+            'Max Reading', 'Max Reading At', 'Last Reading', 'Last Reading At', 'Latest Action', 'Remarks',
+            'Action By', 'Action At', 'Closed At']);
+
+        $count = 0;
+        self::scoped(SensorAlert::query(), $codes)
+            ->where('device_type', $type)
+            ->when($level, fn ($query) => $query->where('level', $level))
+            ->with('actions.author:id,name')
+            ->orderByDesc('id')
+            ->lazy(500)
+            ->each(function (SensorAlert $alert) use ($handle, $config, $statusLabels, $service, &$count) {
+                $latest = $alert->actions->last();
+                $closed = $alert->closed_at === null
+                    ? '-'
+                    : self::formatTime($alert->closed_at) . ($alert->closed_by === null ? ' (auto)' : '');
+
+                fputcsv($handle, [
+                    strtoupper($alert->device_type) . '-' . str_pad((string) $alert->id, 5, '0', STR_PAD_LEFT),
+                    $alert->warehouse_name ?? '-',
+                    $alert->warehouse_code,
+                    $alert->device_label,
+                    ucfirst($alert->level),
+                    $statusLabels[$alert->status] ?? $alert->status,
+                    self::formatTime($alert->start_time),
+                    self::formatReading($alert->max_reading) . $config['unit'],
+                    self::formatTime($alert->max_reading_at),
+                    self::formatReading($alert->last_reading) . $config['unit'],
+                    self::formatTime($alert->last_reading_at),
+                    $latest ? implode(', ', $service->labelsFor($alert->device_type, $latest->action_codes)) : '-',
+                    $latest?->remarks ?? '-',
+                    $latest ? ($latest->author?->name ?? 'Unknown') : '-',
+                    $latest ? self::formatTime($latest->created_at) : '-',
+                    $closed,
+                ]);
+                $count++;
+            });
+
+        return $count;
+    }
+
+    private static function levelFilter(Request $request): ?string
+    {
+        $level = $request->query('level');
+
+        return in_array($level, [SensorAlert::LEVEL_SEVERE, SensorAlert::LEVEL_CRITICAL], true) ? $level : null;
+    }
+
+    public function acknowledge(CameraAlert $alert): JsonResponse
+    {
+        $this->authorizeAlert($alert);
+
+        if ($alert->status !== CameraAlert::STATUS_ACKNOWLEDGED) {
+            $alert->update([
+                'status'          => CameraAlert::STATUS_ACKNOWLEDGED,
+                'acknowledged_by' => auth()->id(),
+                'acknowledged_at' => now(),
+            ]);
+        }
+
+        return response()->json(['status' => $alert->status]);
+    }
+
+    public function remark(Request $request, CameraAlert $alert): JsonResponse
+    {
+        $this->authorizeAlert($alert);
+
+        $input = $request->input('remark');
+        $text  = is_string($input) ? trim($input) : '';
+        $words = $text === '' ? 0 : count(preg_split('/\s+/u', $text));
+
+        if ($words === 0 || $words > self::MAX_REMARK_WORDS) {
+            return response()->json([
+                'message' => $words ? 'Remark cannot exceed ' . self::MAX_REMARK_WORDS . ' words.' : 'Please enter a remark.',
+            ], 422);
+        }
+
+        if ($alert->status !== CameraAlert::STATUS_ACKNOWLEDGED) {
+            return response()->json(['message' => 'Acknowledge the alert before adding a remark.'], 409);
+        }
+
+        if ($alert->remark !== null) {
+            return response()->json(['message' => 'A remark has already been saved for this alert.'], 409);
+        }
+
+        $alert->update(['remark' => $text, 'remark_by' => auth()->id(), 'remark_at' => now()]);
+
+        return response()->json(['remark' => [
+            'text' => $alert->remark,
+            'by'   => auth()->user()->name,
+            'at'   => self::formatTime($alert->remark_at),
+        ]]);
+    }
+
+    private function authorizeAlert(CameraAlert $alert): void
+    {
+        abort_unless($alert->warehouse_code === self::officerWarehouseCode(), 403);
+    }
+
+    /** Only warehouse officers acknowledge, remark, take action or close; everyone else is read-only. */
+    public static function canAct(): bool
+    {
+        return (bool) auth()->user()?->hasRole('warehouse_officer');
+    }
+
+    /**
+     * WH-codes of the warehouses whose alerts the user may see:
+     * null = every warehouse (corporate office), [] = none.
+     */
+    public static function visibleWarehouseCodes(): ?array
+    {
+        $user = auth()->user();
+
+        if (!$user) {
+            return [];
+        }
+        if ($user->hasRole('warehouse_officer')) {
+            $code = self::officerWarehouseCode();
+            return $code ? [$code] : [];
+        }
+        if ($user->hasRole('region_officer')) {
+            return self::regionWarehouseCodes();
+        }
+        if ($user->hasAnyRole(['superadmin', 'admin'])) {
+            return null;
+        }
+
+        return [];
+    }
+
+    public static function canViewAlert(string $warehouseCode): bool
+    {
+        $codes = self::visibleWarehouseCodes();
+
+        return $codes === null || in_array($warehouseCode, $codes, true);
+    }
+
+    private static function visibleWarehouseCodesOrAbort(): ?array
+    {
+        $codes = self::visibleWarehouseCodes();
+        abort_if($codes === [], 403, auth()->user()?->hasRole('region_officer')
+            ? 'No warehouses found for your region. Contact administrator.'
+            : 'No warehouse assigned. Contact administrator.');
+
+        return $codes;
+    }
+
+    private static function scoped($query, ?array $codes)
+    {
+        return $codes === null ? $query : $query->whereIn('warehouse_code', $codes);
+    }
+
+    /** WH-codes of every warehouse in the region officer's region. */
+    private static function regionWarehouseCodes(): array
+    {
+        $regionName = session('ro_region_name');
+
+        if (!$regionName && ($user = auth()->user())) {
+            $regionName = app(RegionResolverService::class)->resolveByEmail($user->email)['region_name'] ?? null;
+            if ($regionName) {
+                session(['ro_region_name' => $regionName]);
+            }
+        }
+
+        if (!$regionName) {
+            return [];
+        }
+
+        return DB::table('warehouse_id_maps')
+            ->whereRaw('UPPER(TRIM(region_name)) = ?', [strtoupper(trim($regionName))])
+            ->whereNotNull('location_id')
+            ->pluck('location_id')
+            ->map(fn ($locationId) => self::warehouseCode($locationId))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    private static function warehouseCode($locationId): string
+    {
+        return 'WH' . str_pad((string) $locationId, 3, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * The officer's warehouse as the WH-code the upstream feeds use (location 70 = WH070).
+     */
+    public static function officerWarehouseCode(): ?string
+    {
+        $locationId = session('wo_location_id');
+
+        if (!$locationId) {
+            $nmsId = session('wo_warehouse_id') ?? auth()->user()?->warehouse_id;
+            $locationId = $nmsId
+                ? DB::table('warehouse_id_maps')->where('nms_id', $nmsId)->value('location_id')
+                : null;
+
+            if ($locationId) {
+                session(['wo_location_id' => $locationId]);
+            }
+        }
+
+        return $locationId ? self::warehouseCode($locationId) : null;
+    }
+
+    private function presentCamera(CameraAlert $alert, array $config): array
+    {
+        return [
+            'db_id'       => $alert->id,
+            'id'          => strtoupper($alert->type) . '-' . str_pad((string) $alert->id, 5, '0', STR_PAD_LEFT),
+            'datetime'    => self::formatTime($alert->last_seen_at),
+            'first_seen'  => self::formatTime($alert->first_seen_at),
+            'occurrences' => $alert->occurrences,
+            'warehouse'   => $alert->warehouse_name ?? $alert->warehouse_code,
+            'device'      => $alert->device_label,
+            'value'       => $alert->confidence === null ? '—' : number_format($alert->confidence, 2) . $config['unit'],
+            'status'      => $alert->status,
+            'remark'      => $alert->remark === null ? null : [
+                'text' => $alert->remark,
+                'by'   => $alert->remarkAuthor?->name ?? 'Unknown',
+                'at'   => self::formatTime($alert->remark_at),
+            ],
+        ];
+    }
+
+    private function presentSensor(SensorAlert $alert, array $config, SensorAlertService $service): array
+    {
+        $latest = $alert->actions->last();
+
+        return [
+            'db_id'              => $alert->id,
+            'id'                 => strtoupper($alert->device_type) . '-' . str_pad((string) $alert->id, 5, '0', STR_PAD_LEFT),
+            'device'             => $alert->device_label,
+            'warehouse'          => $alert->warehouse_name ?? $alert->warehouse_code,
+            'level'              => $alert->level,
+            'status'             => $alert->status,
+            'start_time'         => self::formatTime($alert->start_time),
+            'max_reading'        => self::formatReading($alert->max_reading) . $config['unit'],
+            'max_reading_at'     => self::formatTime($alert->max_reading_at),
+            'last_reading'       => self::formatReading($alert->last_reading) . $config['unit'],
+            'last_reading_at'    => self::formatTime($alert->last_reading_at),
+            'closed_at'          => self::formatTime($alert->closed_at),
+            'auto_closed'        => $alert->isClosed() && $alert->closed_by === null,
+            'compartment_closed' => $alert->isClosed() ? false : $service->isFumigationPending($alert),
+            'can_close'          => $service->closeBlockReason($alert) === null,
+            'latest_action'      => $latest ? [
+                'labels' => $service->labelsFor($alert->device_type, $latest->action_codes),
+                'by'     => $latest->author?->name ?? 'Unknown',
+                'at'     => self::formatTime($latest->created_at),
+            ] : null,
+        ];
+    }
+
+    private static function formatReading(float $value): string
+    {
+        return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
+    }
+
+    public static function formatTime($time): ?string
+    {
+        return $time?->copy()->timezone(CameraAlert::DISPLAY_TZ)->format('d M Y, h:i A');
+    }
+}

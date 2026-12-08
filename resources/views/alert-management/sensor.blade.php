@@ -1,0 +1,371 @@
+@extends('layout.master')
+
+@section('title', $config['title'])
+
+@section('content')
+
+@include('alert-management._styles')
+
+<style>
+.am-sev-severe   { background: #ffedd5; color: #c2410c; }
+.am-sev-critical { background: #fee2e2; color: #b91c1c; }
+.am-st-open         { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+.am-st-action_taken { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+.am-st-closed       { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+.am-compartment { display: inline-flex; margin-top: 6px; background: #f3e8ff; color: #7e22ce; }
+.am-filter { height: 38px; border: 1.5px solid var(--am-border); border-radius: 8px; padding: 0 12px; font-size: 13px; background: #fff; }
+.am-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.am-btn-close-alert { color: #475569; }
+.am-btn-close-alert:hover { background: #475569; color: #fff; border-color: #475569; }
+.am-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.am-fact { background: #f9fafb; border: 1px solid var(--am-border); border-radius: 8px; padding: 10px 12px; }
+.am-fact .label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--am-muted); }
+.am-fact .value { font-size: 15px; font-weight: 700; color: var(--am-text); margin-top: 2px; }
+.am-option { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid var(--am-border); border-radius: 8px; margin-bottom: 8px; cursor: pointer; font-size: 14px; }
+.am-option input { margin-top: 3px; flex-shrink: 0; }
+.am-form-error { color: #b91c1c; font-size: 13px; margin-top: 8px; }
+.am-history-title { font-size: 13px; font-weight: 700; margin: 18px 0 8px; }
+</style>
+
+@php
+    $statusLabels = ['open' => 'Open', 'action_taken' => 'Action Taken', 'closed' => 'Closed'];
+@endphp
+
+<div class="am-wrap">
+
+    <div class="am-header">
+        <div class="am-title">
+            <div class="am-icon"><i class="{{ $config['icon'] }}"></i></div>
+            <div>
+                <h4>{{ $config['title'] }}</h4>
+                <div class="subtitle">Alert Management &middot; Severe and Critical readings</div>
+            </div>
+        </div>
+        @include('alert-management._header-tools')
+    </div>
+
+    <div class="am-stats">
+        <div class="am-stat"><div class="label">Open</div><div class="value text-danger">{{ $stats['open'] }}</div></div>
+        <div class="am-stat"><div class="label">Action Taken</div><div class="value text-warning">{{ $stats['action_taken'] }}</div></div>
+        <div class="am-stat"><div class="label">Closed</div><div class="value text-success">{{ $stats['closed'] }}</div></div>
+        <div class="am-stat"><div class="label">Active Severe</div><div class="value">{{ $stats['severe'] }}</div></div>
+        <div class="am-stat"><div class="label">Active Critical</div><div class="value">{{ $stats['critical'] }}</div></div>
+    </div>
+
+    <div class="am-table-card">
+        <div class="am-table-card-header">
+            <h5><i class="{{ $config['icon'] }}"></i> {{ $config['title'] }} List</h5>
+            <div class="am-tools">
+                <form method="GET">
+                    <select name="level" class="am-filter" aria-label="Filter by severity" onchange="this.form.submit()">
+                        <option value="">All severities</option>
+                        <option value="severe" @selected($level === 'severe')>Severe</option>
+                        <option value="critical" @selected($level === 'critical')>Critical</option>
+                    </select>
+                </form>
+                <input type="text" class="am-search" id="amSearch" placeholder="Search this page…">
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="am-table" id="amTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Alert ID</th>
+                        <th>Sensor</th>
+                        <th>Severity</th>
+                        <th>Start Time</th>
+                        <th>Max Reading</th>
+                        <th>Last Reading</th>
+                        <th>Status</th>
+                        <th>Latest Action</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($alerts as $i => $alert)
+                    <tr data-id="{{ $alert['id'] }}"
+                        data-show-url="{{ route('alert.management.sensor.show', $alert['db_id']) }}"
+                        @if($canAct)
+                        data-action-url="{{ route('alert.management.sensor.actions', $alert['db_id']) }}"
+                        data-close-url="{{ route('alert.management.sensor.close', $alert['db_id']) }}"
+                        @endif>
+                        <td>{{ $alerts->firstItem() + $i }}</td>
+                        <td class="am-mono">{{ $alert['id'] }}</td>
+                        <td>
+                            <span class="am-mono">{{ $alert['device'] }}</span>
+                            <div class="am-sub">{{ $alert['warehouse'] }}</div>
+                        </td>
+                        <td><span class="am-badge am-sev-{{ $alert['level'] }}">{{ ucfirst($alert['level']) }}</span></td>
+                        <td class="am-mono">{{ $alert['start_time'] }}</td>
+                        <td>
+                            <strong>{{ $alert['max_reading'] }}</strong>
+                            <div class="am-sub">{{ $alert['max_reading_at'] }}</div>
+                        </td>
+                        <td>
+                            <strong>{{ $alert['last_reading'] }}</strong>
+                            <div class="am-sub">{{ $alert['last_reading_at'] }}</div>
+                        </td>
+                        <td>
+                            <span class="am-badge am-st-{{ $alert['status'] }}">{{ $statusLabels[$alert['status']] }}</span>
+                            @if($alert['compartment_closed'])
+                                <div><span class="am-badge am-compartment">Compartment closed</span></div>
+                            @endif
+                            @if($alert['closed_at'])
+                                <div class="am-sub">{{ $alert['closed_at'] }}</div>
+                                @if($alert['auto_closed'])
+                                    <div class="am-sub">Reading returned to normal</div>
+                                @endif
+                            @endif
+                        </td>
+                        <td>
+                            @if($alert['latest_action'])
+                                {{ implode(', ', $alert['latest_action']['labels']) }}
+                                <div class="am-sub">{{ $alert['latest_action']['by'] }} &middot; {{ $alert['latest_action']['at'] }}</div>
+                            @else
+                                <span class="am-sub">—</span>
+                            @endif
+                        </td>
+                        <td>
+                            <div class="am-actions">
+                                @if($alert['status'] === 'closed' || !$canAct)
+                                    <button type="button" class="am-btn am-btn-view js-open-form">
+                                        <i class="ri-eye-line"></i> View
+                                    </button>
+                                @else
+                                    <button type="button" class="am-btn am-btn-remark js-open-form">
+                                        <i class="ri-tools-line"></i> Take Action
+                                    </button>
+                                    @if($alert['can_close'])
+                                        <button type="button" class="am-btn am-btn-close-alert js-close">
+                                            <i class="ri-close-circle-line"></i> Close
+                                        </button>
+                                    @endif
+                                @endif
+                            </div>
+                        </td>
+                    </tr>
+                    @empty
+                    <tr><td colspan="10" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if($alerts->hasPages())
+            <div class="am-pagination">{{ $alerts->links('pagination::bootstrap-5') }}</div>
+        @endif
+    </div>
+</div>
+
+{{-- Take Action Modal --}}
+<div class="modal fade am-modal" id="amActionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><span id="amActionTitle">Take Action</span> &middot; <span class="am-mono" id="amActionAlertId"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="am-facts" id="amFacts"></div>
+                <div id="amActionForm">
+                    <label class="form-label fw-semibold">Action taken</label>
+                    <div id="amOptions"></div>
+                    <label for="amRemarks" class="form-label fw-semibold mt-2">Remarks <span id="amRemarksRequired" class="text-danger d-none">*</span></label>
+                    <textarea id="amRemarks" class="form-control" rows="3" maxlength="2000"></textarea>
+                </div>
+                <div class="am-form-error d-none" id="amFormError" role="alert"></div>
+                <div id="amHistory"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="am-btn-save" id="amActionSave">Submit Action</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090;">
+    <div id="amToast" class="toast align-items-center text-white bg-danger border-0" role="alert" aria-live="assertive" aria-atomic="true" data-bs-delay="5000">
+        <div class="d-flex">
+            <div class="toast-body" id="amToastMsg"></div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+    </div>
+</div>
+
+@endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const table      = document.getElementById('amTable');
+    const modal      = new bootstrap.Modal(document.getElementById('amActionModal'));
+    const titleEl    = document.getElementById('amActionTitle');
+    const alertIdEl  = document.getElementById('amActionAlertId');
+    const factsEl    = document.getElementById('amFacts');
+    const formEl     = document.getElementById('amActionForm');
+    const optionsEl  = document.getElementById('amOptions');
+    const remarksEl  = document.getElementById('amRemarks');
+    const requiredEl = document.getElementById('amRemarksRequired');
+    const errorEl    = document.getElementById('amFormError');
+    const historyEl  = document.getElementById('amHistory');
+    const saveBtn    = document.getElementById('amActionSave');
+    const toast      = new bootstrap.Toast(document.getElementById('amToast'));
+    const toastMsg   = document.getElementById('amToastMsg');
+    const csrfToken  = document.querySelector('meta[name="csrf-token"]').content;
+    const unit       = @json($config['unit']);
+    const canAct     = @json($canAct);
+    let activeRow    = null;
+
+    function showToast(msg) {
+        toastMsg.textContent = msg;
+        toast.show();
+    }
+
+    function showFormError(msg) {
+        errorEl.textContent = msg;
+        errorEl.classList.toggle('d-none', !msg);
+    }
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    // Resolves with the JSON body; rejects with a message that is safe to show.
+    async function request(url, options = {}) {
+        let response;
+        try {
+            response = await fetch(url, {
+                ...options,
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+            });
+        } catch (e) {
+            throw new Error('Network error. Please try again.');
+        }
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            const errors = data.errors ? Object.values(data.errors).flat() : [];
+            throw new Error(errors.join(' ') || data.message || 'Something went wrong. Please refresh and try again.');
+        }
+        return data;
+    }
+
+    function renderFacts(form) {
+        const facts = [
+            ['Start Time', form.start_time],
+            ['Max Reading', `${form.max_reading}${unit}`, form.max_reading_at],
+            ['Current Reading', `${form.current_reading}${unit}`, form.current_is_live ? form.current_reading_at : 'Last synced reading'],
+        ];
+        factsEl.replaceChildren(...facts.map(([label, value, note]) => {
+            const fact = el('div', 'am-fact');
+            fact.append(el('div', 'label', label), el('div', 'value', value));
+            if (note) fact.append(el('div', 'am-sub', note));
+            return fact;
+        }));
+    }
+
+    function updateRemarksRequired() {
+        const required = [...optionsEl.querySelectorAll('input:checked')].some(i => i.dataset.requiresRemarks === '1');
+        requiredEl.classList.toggle('d-none', !required);
+    }
+
+    function renderOptions(options) {
+        optionsEl.replaceChildren(...options.map(option => {
+            const label = el('label', 'am-option');
+            const input = el('input');
+            input.type = 'checkbox';
+            input.className = 'form-check-input';
+            input.value = option.code;
+            input.dataset.requiresRemarks = option.requires_remarks ? '1' : '0';
+            input.addEventListener('change', updateRemarksRequired);
+
+            const text = el('div');
+            text.append(el('div', '', option.label));
+            if (option.helper_text) text.append(el('div', 'am-sub', option.helper_text));
+
+            label.append(input, text);
+            return label;
+        }));
+        updateRemarksRequired();
+    }
+
+    function renderHistory(history) {
+        historyEl.replaceChildren();
+        if (!history.length) return;
+        historyEl.append(el('div', 'am-history-title', 'Action history'));
+        history.forEach(entry => {
+            const item = el('div', 'am-remark-item');
+            item.append(el('p', '', entry.actions.join(', ') + (entry.remarks ? `\n${entry.remarks}` : '')));
+            item.append(el('div', 'am-sub', `${entry.by} · ${entry.at}`));
+            historyEl.append(item);
+        });
+    }
+
+    async function openForm(row) {
+        activeRow = row;
+        let form;
+        try {
+            form = await request(row.dataset.showUrl);
+        } catch (e) {
+            showToast(e.message);
+            return;
+        }
+        // Read-only viewers (RO / corporate office) get the details and history, never the form.
+        const closed = form.status === 'closed' || !canAct;
+        titleEl.textContent = closed ? 'Alert Details' : 'Take Action';
+        alertIdEl.textContent = row.dataset.id;
+        renderFacts(form);
+        renderOptions(closed ? [] : form.options);
+        remarksEl.value = '';
+        showFormError('');
+        renderHistory(form.history);
+        formEl.classList.toggle('d-none', closed);
+        saveBtn.classList.toggle('d-none', closed);
+        modal.show();
+    }
+
+    saveBtn.addEventListener('click', async function () {
+        const codes = [...optionsEl.querySelectorAll('input:checked')].map(i => i.value);
+        showFormError('');
+        saveBtn.disabled = true;
+        try {
+            await request(activeRow.dataset.actionUrl, {
+                method: 'POST',
+                body: JSON.stringify({ action_codes: codes, remarks: remarksEl.value.trim() || null }),
+            });
+            window.location.reload();
+        } catch (e) {
+            showFormError(e.message);
+            saveBtn.disabled = false;
+        }
+    });
+
+    table.addEventListener('click', async function (e) {
+        const row = e.target.closest('tr');
+        if (!row) return;
+
+        if (e.target.closest('.js-open-form')) {
+            openForm(row);
+        } else if (e.target.closest('.js-close')) {
+            if (!window.confirm(`Close alert ${row.dataset.id}?`)) return;
+            try {
+                await request(row.dataset.closeUrl, { method: 'POST', body: '{}' });
+                window.location.reload();
+            } catch (err) {
+                showToast(err.message);
+            }
+        }
+    });
+
+    document.getElementById('amSearch').addEventListener('input', function () {
+        const q = this.value.toLowerCase();
+        table.querySelectorAll('tbody tr').forEach(tr => {
+            tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+        });
+    });
+});
+</script>
+@endpush
