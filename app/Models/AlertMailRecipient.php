@@ -10,6 +10,7 @@ class AlertMailRecipient extends Model
         'gas'    => 'CO2 / PH3 (severe & critical)',
         'camera' => 'Fire / Smoke / Rodent',
         'face'   => 'Unknown Face',
+        'offline' => 'Device Offline',
     ];
 
     protected $guarded = ['id'];
@@ -18,6 +19,7 @@ class AlertMailRecipient extends Model
         'gas'    => 'boolean',
         'camera' => 'boolean',
         'face'   => 'boolean',
+        'offline' => 'boolean',
         'active' => 'boolean',
     ];
 
