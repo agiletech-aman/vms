@@ -255,7 +255,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function renderFacts(form) {
         const facts = [
-            ['Start Time', form.start_time],
+            ['Start Reading', form.start_reading == null ? '-' : `${form.start_reading}${unit}`, form.start_time],
             ['Max Reading', `${form.max_reading}${unit}`, form.max_reading_at],
             ['Current Reading', `${form.current_reading}${unit}`, form.current_is_live ? form.current_reading_at : 'Last synced reading'],
         ];

@@ -40,6 +40,7 @@ class SensorAlertController extends Controller
             'status'             => $sensorAlert->status,
             'device'             => $sensorAlert->device_label,
             'start_time'         => AlertManagementController::formatTime($sensorAlert->start_time),
+            'start_reading'      => $sensorAlert->start_reading,
             'max_reading'        => $sensorAlert->max_reading,
             'max_reading_at'     => AlertManagementController::formatTime($sensorAlert->max_reading_at),
             'current_reading'    => $current['value'],
