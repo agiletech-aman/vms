@@ -55,11 +55,13 @@
             <div class="nms-cell-val nskel nskel-num" id="kBtsClients">—</div>
             <div class="nms-cell-sub nskel nskel-sub" id="kBtsClientsSub"></div>
         </div>
-        <div class="nms-cell">
+        {{-- Embedded PC cell — disabled
+<div class="nms-cell">
             <div class="nms-cell-lbl"><i class="ri-computer-line" style="color:red"></i> Embedded PC</div>
             <div class="nms-cell-val nskel nskel-num" id="kEpcTotal">—</div>
             <div class="nms-cell-sub nskel nskel-sub" id="kEpcSub"></div>
         </div>
+--}}
         <div class="nms-cell">
             <div class="nms-cell-lbl"><i class="ri-desktop-line" style="color:red"></i> Workstation</div>
             <div class="nms-cell-val nskel nskel-num" id="kWsTotal">—</div>
@@ -197,8 +199,8 @@ async function loadDashboard() {
         sc('kBtsClients', fN(sum.bts_clients||0) || '—');
         ss('kBtsClientsSub', lbl('connected clients'));
 
-        sc('kEpcTotal', fN(epc.total||0) || '—');
-        ss('kEpcSub', num(epc.online||0) + lbl(' on · ') + num(epc.offline||0) + lbl(' off'));
+        // sc('kEpcTotal', fN(epc.total||0) || '—');
+        // ss('kEpcSub', num(epc.online||0) + lbl(' on · ') + num(epc.offline||0) + lbl(' off'));
 
         sc('kWsTotal', fN(ws.total||0) || '—');
         ss('kWsSub', num(ws.online||0) + lbl(' on · ') + num(ws.offline||0) + lbl(' off'));

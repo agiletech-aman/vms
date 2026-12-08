@@ -94,7 +94,7 @@
     <div class="wh-kpi"><div class="wh-kpi-lbl">NVR Total</div><div class="wh-kpi-val" id="kNvr">—</div><div class="wh-kpi-sub" id="kNvrSub"></div></div>
     <div class="wh-kpi"><div class="wh-kpi-lbl">BTS</div><div class="wh-kpi-val" id="kBts">—</div><div class="wh-kpi-sub" id="kBtsSub"></div></div>
     <div class="wh-kpi"><div class="wh-kpi-lbl">CPE Connected Clients</div><div class="wh-kpi-val" id="kBtsC">—</div></div>
-    <div class="wh-kpi"><div class="wh-kpi-lbl">Embedded PC</div><div class="wh-kpi-val" id="kEpc">—</div><div class="wh-kpi-sub" id="kEpcSub"></div></div>
+    {{-- Embedded PC disabled: <div class="wh-kpi"><div class="wh-kpi-lbl">Embedded PC</div><div class="wh-kpi-val" id="kEpc">—</div><div class="wh-kpi-sub" id="kEpcSub"></div></div> --}}
     <div class="wh-kpi"><div class="wh-kpi-lbl">Workstation</div><div class="wh-kpi-val" id="kWs">—</div><div class="wh-kpi-sub" id="kWsSub"></div></div>
 </div>
 
@@ -194,7 +194,7 @@ async function load() {
         g('kNvr').textContent   = fN(kd.nvr);   g('kNvrSub').textContent = fN(kd.nvrOn)+' on · '+fN(kd.nvr-kd.nvrOn)+' off';
         g('kBts').textContent   = fN(kd.bts);   g('kBtsSub').textContent = fN(kd.btsOn)+' on · '+fN(kd.bts-kd.btsOn)+' off';
         g('kBtsC').textContent  = fN(kd.btsC);
-        g('kEpc').textContent   = fN(kd.epc);   g('kEpcSub').textContent = fN(kd.epcOn)+' on · '+fN(kd.epc-kd.epcOn)+' off';
+        // Embedded PC disabled: g('kEpc').textContent   = fN(kd.epc);   g('kEpcSub').textContent = fN(kd.epcOn)+' on · '+fN(kd.epc-kd.epcOn)+' off';
         g('kWs').textContent    = fN(kd.ws);    g('kWsSub').textContent  = fN(kd.wsOn) +' on · '+fN(kd.ws-kd.wsOn) +' off';
         g('kpiStrip').style.display = '';
 
