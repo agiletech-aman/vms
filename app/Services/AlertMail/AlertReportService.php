@@ -10,9 +10,9 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
- * Builds the twice-daily alert report workbook:
- *  - 10:00 run covers yesterday 15:00 -> today 10:00
- *  - 15:00 run covers today 10:00 -> today 15:00
+ * Builds the alert report workbook. It is sent at the times chosen in the Alert Mail module;
+ * each run covers the period since the previous scheduled time (e.g. times 10:00 and 15:00:
+ * 10:00 covers yesterday 15:00 -> today 10:00, 15:00 covers today 10:00 -> 15:00).
  * One sheet each: Fire, Smoke, Rodent, CO2, PH3 (severe/critical), Unknown Faces.
  */
 class AlertReportService
@@ -23,16 +23,35 @@ class AlertReportService
     {
     }
 
-    /** @return array{0: CarbonImmutable, 1: CarbonImmutable} window in IST for the slot ('10' or '15') */
-    public function window(?string $slot = null, ?CarbonImmutable $now = null): array
+    /**
+     * Report window in IST: from the previous scheduled time up to $at ("HH:MM", today).
+     * With no $at, the window ends at the latest scheduled time that has passed.
+     * With a single scheduled time the window is the last 24 hours.
+     *
+     * @param string[] $times scheduled "HH:MM" times (sorted)
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public function window(array $times, ?string $at = null, ?CarbonImmutable $now = null): array
     {
-        $now  = $now ?? CarbonImmutable::now(self::TZ);
-        $slot = $slot ?? ($now->hour < 15 ? '10' : '15');
-        $day  = $now->startOfDay();
+        $now   = $now ?? CarbonImmutable::now(self::TZ);
+        $day   = $now->startOfDay();
+        $times = $times ?: ['10:00'];
+        $at    = $at ?? collect($times)->last(fn ($t) => $t <= $now->format('H:i')) ?? end($times);
 
-        return $slot === '10'
-            ? [$day->subDay()->setTime(15, 0), $day->setTime(10, 0)]
-            : [$day->setTime(10, 0), $day->setTime(15, 0)];
+        $to = $day->setTimeFromTimeString($at);
+        if ($to->gt($now)) {
+            $to = $to->subDay(); // e.g. manual run before the first time of the day
+        }
+
+        $earlier = array_values(array_filter($times, fn ($t) => $t < $at));
+        $from = $earlier
+            ? $to->startOfDay()->setTimeFromTimeString(end($earlier))
+            : $to->subDay()->startOfDay()->setTimeFromTimeString(end($times));
+        if ($from->gte($to)) {
+            $from = $to->subDay();
+        }
+
+        return [$from, $to];
     }
 
     /** @return array<string, array<int, array<string, string>>> sheet title => rows */

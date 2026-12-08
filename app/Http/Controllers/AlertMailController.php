@@ -17,6 +17,7 @@ class AlertMailController extends Controller
             'settings'   => AlertMailSetting::current(),
             'recipients' => AlertMailRecipient::orderBy('email')->get(),
             'groups'     => AlertMailRecipient::GROUPS,
+            'offlineTypes' => AlertMailSetting::OFFLINE_TYPES,
         ]);
     }
 
@@ -42,6 +43,28 @@ class AlertMailController extends Controller
         $settings->fill($data)->save();
 
         return back()->with('success', 'Sender settings saved.');
+    }
+
+    /** Times (IST) the alert report and the device offline report go out, and offline device types. */
+    public function saveSchedule(Request $request)
+    {
+        $request->validate([
+            'report_times'    => 'nullable|array',
+            'report_times.*'  => ['nullable', 'regex:/^([01]?\d|2[0-3]):[0-5]\d$/'],
+            'offline_times'   => 'nullable|array',
+            'offline_times.*' => ['nullable', 'regex:/^([01]?\d|2[0-3]):[0-5]\d$/'],
+            'offline_types'   => 'nullable|array',
+            'offline_types.*' => Rule::in(AlertMailSetting::OFFLINE_TYPES),
+        ], ['*.regex' => 'Times must be HH:MM.']);
+
+        $settings = AlertMailSetting::first() ?? new AlertMailSetting(['port' => 587, 'encryption' => 'tls']);
+        $settings->fill([
+            'report_times'  => AlertMailSetting::normalizeTimes($request->input('report_times', [])),
+            'offline_times' => AlertMailSetting::normalizeTimes($request->input('offline_times', [])),
+            'offline_types' => array_values(array_intersect(AlertMailSetting::OFFLINE_TYPES, $request->input('offline_types', []))),
+        ])->save();
+
+        return back()->with('success', 'Mail schedule saved.');
     }
 
     public function storeRecipients(Request $request)
@@ -102,5 +125,21 @@ class AlertMailController extends Controller
         }
 
         return back()->with('success', "Test mail sent to {$request->test_email}.");
+    }
+
+    /** Sends the alert report or device offline report right now (to the saved recipients). */
+    public function sendNow(Request $request, AlertMailService $mail)
+    {
+        $request->validate(['type' => ['required', Rule::in(['report', 'offline'])]]);
+
+        try {
+            $counts = $request->type === 'report' ? $mail->sendAlertReport() : $mail->sendOfflineReport();
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Send failed: ' . $e->getMessage());
+        }
+
+        return $counts === []
+            ? back()->with('error', 'Not sent: check that sending is ON, SMTP, recipients and (for offline) device types.')
+            : back()->with('success', ($request->type === 'report' ? 'Alert report' : 'Device offline report') . ' sent.');
     }
 }

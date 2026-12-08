@@ -8,6 +8,7 @@ use App\Models\AlertMailSetting;
 use App\Models\CameraAlert;
 use App\Models\SensorAlert;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
@@ -104,13 +105,15 @@ class AlertMailService
     }
 
     /**
-     * Twice-daily Excel report (10:00 and 15:00 IST) to every active recipient of any group.
+     * Excel alert report, sent at the report times chosen in the module, to every active
+     * recipient of the gas / camera / face groups.
+     * @param string|null $at "HH:MM" end of the window; null = latest scheduled time already passed
      * @return array<string, int> sheet => row count, or [] if nothing was sent
      */
-    public function sendAlertReport(?string $slot = null): array
+    public function sendAlertReport(?string $at = null): array
     {
         $report = app(AlertReportService::class);
-        [$from, $to] = $report->window($slot);
+        [$from, $to] = $report->window(AlertMailSetting::current()->reportTimes(), $at);
         $sheets = $report->sheets($from, $to);
         $counts = array_map('count', $sheets);
 
@@ -131,6 +134,193 @@ class AlertMailService
         ));
 
         return $sent ? $counts : [];
+    }
+
+    /**
+     * Device offline report (NMS): the device types chosen in the module, one Excel sheet each,
+     * to recipients of the "offline" group.
+     * @return array<string, int> type => offline count, or [] if nothing was sent
+     */
+    public function sendOfflineReport(): array
+    {
+        $types = AlertMailSetting::current()->offlineTypes();
+        if ($types === []) {
+            Log::warning('Offline mail skipped: no device type selected');
+            return [];
+        }
+
+        $sheets = [];
+        $counts = [];
+        foreach ($types as $type) {
+            if (isset(AlertMailSetting::SENSOR_TYPES[$type])) {
+                $sheets[$type] = $this->offlineSensorRows(AlertMailSetting::SENSOR_TYPES[$type]);
+                $counts[$type] = array_sum(array_map(fn ($r) => (int) $r['Offline'], $sheets[$type]));
+                continue;
+            }
+            $devices = $this->offlineDevices($type);
+            $sheets[$type] = array_map(fn (array $d) => [
+                'Device'      => (string) ($d['name'] ?? '-'),
+                'Type'        => (string) ($d['type'] ?? $type),
+                'Brand'       => (string) ($d['brand'] ?? '-'),
+                'IP Address'  => (string) ($d['ip_address'] ?? '-'),
+                'Region'      => (string) ($d['region_name'] ?? '-'),
+                'Warehouse'   => (string) ($d['warehouse_name'] ?? '-'),
+                'Last Polled' => $this->nmsTime($d['last_polled'] ?? null),
+                'Severity'    => ucfirst((string) ($d['severity'] ?? '-')),
+            ], $devices);
+            $counts[$type] = count($sheets[$type]);
+
+            if ($type === 'NVR') {
+                // Camera-wise detail: how many and which cameras behind each NVR are offline.
+                [$nvrSummary, $cameras] = $this->nvrCameraRows(array_flip(array_map(fn ($d) => (int) ($d['device_id'] ?? 0), $devices)));
+                $sheets['NVR Camera Summary'] = $nvrSummary;
+                $sheets['Offline Cameras'] = $cameras;
+                $counts['Cameras (behind NVRs)'] = count($cameras);
+            }
+        }
+
+        $summary = [];
+        foreach ($counts as $type => $n) {
+            $summary[] = ['Device Type' => $type, 'Offline' => (string) $n];
+        }
+        $now = now(self::TZ);
+
+        $sent = $this->send('offline', new AlertMail(
+            '[DEVICE OFFLINE] ' . array_sum($counts) . ' device(s) offline - ' . $now->format('d M Y h:i A'),
+            'Device Offline Report',
+            'Devices offline as of ' . $now->format('d M Y, h:i A') . ' IST. The full list is in the attached Excel file, one sheet per device type.',
+            $summary,
+            '#d35400',
+            app(AlertReportService::class)->workbook($sheets),
+            'device-offline-' . $now->format('Y-m-d-Hi') . '.xlsx',
+        ));
+
+        return $sent ? $counts : [];
+    }
+
+    /** @return array<int, array> offline devices of one type, straight from NMS (not cached) */
+    private function offlineDevices(string $type): array
+    {
+        $base = rtrim(config('external-apis.nms_base', config('apis.nms_base', 'https://nms.cwcnewcctv.in/api/nms/v1')), '/');
+
+        $resp = Http::timeout(60)->withoutVerifying()
+            ->get($base . '/alerts/offline', ['type' => $type, 'limit' => 500]); // API max is 500 per call
+        if (!$resp->successful()) {
+            throw new \RuntimeException("NMS offline list failed for {$type}: HTTP " . $resp->status());
+        }
+
+        return array_values(array_filter(
+            $resp->json('data') ?? [],
+            fn ($d) => is_array($d) && strcasecmp((string) ($d['type'] ?? $type), $type) === 0,
+        ));
+    }
+
+    /**
+     * All NMS cameras grouped by NVR.
+     * @param array<int, int> $nvrOffline offline NVR ids (as keys)
+     * @return array{0: array, 1: array} [summary of NVRs that have offline cameras, offline camera list]
+     */
+    private function nvrCameraRows(array $nvrOffline): array
+    {
+        $base = rtrim(config('external-apis.nms_base', config('apis.nms_base', 'https://nms.cwcnewcctv.in/api/nms/v1')), '/');
+        $resp = Http::timeout(120)->withoutVerifying()->get($base . '/cameras'); // whole list in one call
+        if (!$resp->successful()) {
+            throw new \RuntimeException('NMS camera list failed: HTTP ' . $resp->status());
+        }
+
+        $clean = fn ($v) => ($v === null || $v === '' || $v === '—') ? '-' : (string) $v;
+        $nvrs = [];
+        $offline = [];
+        foreach ($resp->json('data') ?? [] as $c) {
+            if (!is_array($c)) {
+                continue;
+            }
+            $id = (int) ($c['nvr_id'] ?? 0);
+            $nvrStatus = isset($nvrOffline[$id]) ? 'Offline' : 'Online';
+            $nvrs[$id] ??= [
+                'Region'           => $clean($c['region_name'] ?? null),
+                'Warehouse'        => $clean($c['warehouse_name'] ?? null),
+                'NVR'              => $clean($c['nvr_name'] ?? null),
+                'NVR Status'       => $nvrStatus,
+                'Total Cameras'    => 0,
+                'Online Cameras'   => 0,
+                'Offline Cameras'  => 0,
+                'Offline Channels' => [],
+            ];
+            $nvrs[$id]['Total Cameras']++;
+
+            if (strcasecmp((string) ($c['status'] ?? ''), 'online') === 0) {
+                $nvrs[$id]['Online Cameras']++;
+                continue;
+            }
+            $nvrs[$id]['Offline Cameras']++;
+            $nvrs[$id]['Offline Channels'][] = $clean($c['channel'] ?? null);
+
+            $offline[] = [
+                'Region'     => $clean($c['region_name'] ?? null),
+                'Warehouse'  => $clean($c['warehouse_name'] ?? null),
+                'NVR'        => $clean($c['nvr_name'] ?? null),
+                'NVR Status' => $nvrStatus,
+                'Channel'    => $clean($c['channel'] ?? null),
+                'Camera'     => $clean($c['camera_name'] ?? null),
+                'IP'         => $clean($c['ip'] ?? null),
+                'Resolution' => $clean($c['resolution'] ?? null),
+            ];
+        }
+
+        $summary = [];
+        foreach ($nvrs as $n) {
+            if ($n['Offline Cameras'] > 0) {
+                $n['Offline Channels'] = implode(', ', $n['Offline Channels']);
+                $summary[] = array_map('strval', $n);
+            }
+        }
+
+        $byPlace = fn ($a, $b) => [$a['Region'], $a['Warehouse'], $a['NVR']] <=> [$b['Region'], $b['Warehouse'], $b['NVR']];
+        usort($summary, $byPlace);
+        usort($offline, fn ($a, $b) => $byPlace($a, $b) ?: ((int) $a['Channel'] <=> (int) $b['Channel']));
+
+        return [$summary, $offline];
+    }
+
+    /**
+     * Warehouses with offline CO2 or PH3 sensors, from the CO2/PH3 summary API (counts per warehouse).
+     * @param string $gas 'CO2' or 'PH3'
+     */
+    private function offlineSensorRows(string $gas): array
+    {
+        $resp = Http::timeout(60)->withoutVerifying()->get(config('external-apis.co2_summary'));
+        if (!$resp->successful()) {
+            throw new \RuntimeException("CO2/PH3 summary failed: HTTP " . $resp->status());
+        }
+
+        $rows = [];
+        foreach ($resp->json('locationWise') ?? [] as $loc) {
+            $offline = (int) ($loc["offline{$gas}"] ?? 0);
+            if ($offline <= 0) {
+                continue;
+            }
+            $rows[] = [
+                'State'     => (string) ($loc['state'] ?? '-'),
+                'Warehouse' => (string) ($loc['locationName'] ?? '-'),
+                'CWC Code'  => (string) ($loc['cwcCode'] ?? '-'),
+                'Total'     => (string) ($loc["totalSensors{$gas}"] ?? 0),
+                'Online'    => (string) ($loc["online{$gas}"] ?? 0),
+                'Offline'   => (string) $offline,
+            ];
+        }
+        usort($rows, fn ($a, $b) => [$a['State'], $a['Warehouse']] <=> [$b['State'], $b['Warehouse']]);
+
+        return $rows;
+    }
+
+    private function nmsTime(?string $at): string
+    {
+        try {
+            return $at ? \Carbon\Carbon::parse($at)->timezone(self::TZ)->format('d M Y, h:i:s A') : '-';
+        } catch (\Throwable) {
+            return $at;
+        }
     }
 
     /** Sends a test mail with the saved settings; throws so the UI can show the SMTP error. */

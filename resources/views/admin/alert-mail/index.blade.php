@@ -3,153 +3,494 @@
 @section('title', 'Alert Mail')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h4 class="mb-0">Alert Mail</h4>
-    <span class="badge {{ $settings->enabled && $settings->isConfigured() ? 'bg-success' : 'bg-secondary' }} fs-6">
-        {{ $settings->enabled && $settings->isConfigured() ? 'Sending ON' : 'Sending OFF' }}
+@php
+    $isOn         = $settings->enabled && $settings->isConfigured();
+    $reportTimes  = old('report_times', $settings->reportTimes());
+    $offlineTimes = old('offline_times', $settings->offlineTimes());
+    $chosenTypes  = old('offline_types', $settings->offlineTypes());
+    $activeCount  = $recipients->where('active', true)->count();
+    $typeIcons    = [
+        'NVR'         => 'ri-hard-drive-2-line',
+        'Embedded PC' => 'ri-cpu-line',
+        'BTS'         => 'ri-base-station-line',
+        'Workstation' => 'ri-computer-line',
+        'CO2 Sensor'  => 'ri-cloud-windy-line',
+        'PH3 Sensor'  => 'ri-flask-line',
+    ];
+@endphp
+
+<style>
+    .bg-primary-subtle { background: rgba(var(--bs-primary-rgb), .12) !important; }
+    .bg-success-subtle { background: rgba(var(--bs-success-rgb), .12) !important; }
+    .bg-warning-subtle { background: rgba(var(--bs-warning-rgb), .15) !important; }
+    .bg-info-subtle    { background: rgba(var(--bs-info-rgb), .14) !important; }
+    .am-stat { border: 1px solid rgba(0,0,0,.06); border-radius: 12px; padding: 14px 16px; background: #fff; height: 100%; }
+    .am-stat .ic { width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; font-size: 20px; flex-shrink: 0; }
+    .am-stat .val { font-size: 20px; font-weight: 700; line-height: 1.1; }
+    .am-stat .lbl { font-size: 12px; color: #6c757d; }
+    .am-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 50px; font-weight: 600; font-size: 13px; }
+    .am-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .am-pill.on { background: #e8f7ee; color: #198754; }
+    .am-pill.on .dot { box-shadow: 0 0 0 0 rgba(25,135,84,.6); animation: am-pulse 1.8s infinite; }
+    .am-pill.off { background: #f1f3f5; color: #6c757d; }
+    @keyframes am-pulse { 0% { box-shadow: 0 0 0 0 rgba(25,135,84,.5); } 70% { box-shadow: 0 0 0 8px rgba(25,135,84,0); } 100% { box-shadow: 0 0 0 0 rgba(25,135,84,0); } }
+    .am-tabs .nav-link { font-weight: 600; color: #6c757d; border: 0; border-bottom: 2px solid transparent; padding: 10px 18px; }
+    .am-tabs .nav-link.active { color: var(--bs-primary); border-bottom-color: var(--bs-primary); background: transparent; }
+    .am-tabs .nav-link .badge { font-weight: 600; }
+    .am-block { border: 1px solid rgba(0,0,0,.08); border-radius: 12px; padding: 18px; height: 100%; }
+    .am-block-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+    .am-block-head .ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; flex-shrink: 0; }
+    .am-chips { display: flex; flex-wrap: wrap; gap: 8px; min-height: 38px; }
+    .am-chip { display: inline-flex; align-items: center; border: 1px solid #dee2e6; border-radius: 50px; padding: 2px 4px 2px 10px; background: #f8f9fa; }
+    .am-chip input { border: 0; background: transparent; width: 104px; font-weight: 600; font-size: 14px; padding: 4px 0; outline: none; }
+    .am-chip button { border: 0; background: transparent; color: #adb5bd; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; }
+    .am-chip button:hover { background: #f8d7da; color: #dc3545; }
+    .am-add-chip { border: 1px dashed #adb5bd; border-radius: 50px; background: transparent; color: #495057; padding: 5px 14px; font-size: 13px; font-weight: 600; }
+    .am-add-chip:hover { border-color: var(--bs-primary); color: var(--bs-primary); }
+    .am-empty-chip { color: #adb5bd; font-size: 13px; align-self: center; }
+    .am-type { position: relative; display: block; cursor: pointer; margin: 0; }
+    .am-type input { position: absolute; opacity: 0; }
+    .am-type .box { border: 1.5px solid #dee2e6; border-radius: 10px; padding: 12px; display: flex; align-items: center; gap: 10px; transition: .15s; user-select: none; }
+    .am-type .box i.main { font-size: 20px; color: #adb5bd; }
+    .am-type .box .tick { margin-left: auto; font-size: 18px; color: transparent; }
+    .am-type input:checked + .box { border-color: var(--bs-primary); background: rgba(var(--bs-primary-rgb), .06); }
+    .am-type input:checked + .box i.main, .am-type input:checked + .box .tick { color: var(--bs-primary); }
+    .am-type input:focus-visible + .box { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
+    .am-table th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: #6c757d; font-weight: 600; white-space: nowrap; }
+    .am-table td .form-switch { display: flex; justify-content: center; padding-left: 0; margin: 0; }
+    .am-table td .form-switch .form-check-input { margin-left: 0; cursor: pointer; }
+    .am-avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: rgba(var(--bs-primary-rgb), .12); color: var(--bs-primary); flex-shrink: 0; }
+    tr.am-inactive td { opacity: .55; }
+    .am-sticky-save { position: sticky; bottom: 0; background: #fff; border-top: 1px solid rgba(0,0,0,.08); margin: 18px -20px -20px; padding: 12px 20px; border-radius: 0 0 .5rem .5rem; z-index: 2; }
+</style>
+
+{{-- Header --}}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h4 class="mb-1">Alert Mail</h4>
+        <div class="text-muted small">Who gets alert e-mails, when they go out and which account sends them. All times are IST.</div>
+    </div>
+    <span class="am-pill {{ $isOn ? 'on' : 'off' }}" title="{{ $isOn ? 'Mails are being sent' : ($settings->isConfigured() ? 'Turn on in Sender tab' : 'Set up SMTP in Sender tab') }}">
+        <span class="dot"></span> {{ $isOn ? 'Sending ON' : 'Sending OFF' }}
     </span>
 </div>
 
-@if (session('success'))
-    <div class="alert alert-success">{{ session('success') }}</div>
+@if (!$isOn)
+    <div class="alert alert-warning d-flex align-items-center gap-2 py-2">
+        <i class="ri-error-warning-line fs-5"></i>
+        <div class="flex-grow-1">
+            {{ $settings->isConfigured() ? 'Sending is turned off. No alert mail will go out.' : 'SMTP sender is not set up yet. No alert mail will go out.' }}
+        </div>
+        <button type="button" class="btn btn-sm btn-warning" data-am-goto="sender">Open Sender</button>
+    </div>
 @endif
-@if (session('error'))
-    <div class="alert alert-danger">{{ session('error') }}</div>
-@endif
+
+@foreach (['success' => ['success', 'ri-checkbox-circle-line'], 'error' => ['danger', 'ri-close-circle-line']] as $key => [$cls, $icon])
+    @if (session($key))
+        <div class="alert alert-{{ $cls }} alert-dismissible fade show d-flex align-items-center gap-2 py-2">
+            <i class="{{ $icon }} fs-5"></i><div>{{ session($key) }}</div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
+@endforeach
 @if ($errors->any())
-    <div class="alert alert-danger mb-3">{{ implode(' ', $errors->all()) }}</div>
+    <div class="alert alert-danger alert-dismissible fade show py-2">
+        <i class="ri-close-circle-line"></i> {{ implode(' ', $errors->all()) }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
 @endif
 
-<p class="text-muted">
-    CO2/PH3 severe &amp; critical: every 5 minutes until the alert is closed &middot;
-    Fire / Smoke / Rodent and Unknown Face: instantly.
-</p>
-
-<div class="row">
-    {{-- Sender --}}
-    <div class="col-lg-5">
-        <div class="card">
-            <div class="card-header"><h5 class="mb-0">Sender (send from)</h5></div>
-            <div class="card-body">
-                <form action="{{ route('alert-mail.settings') }}" method="POST">
-                    @csrf
-                    <div class="form-check form-switch mb-3">
-                        <input class="form-check-input" type="checkbox" name="enabled" value="1" id="enabled" @checked(old('enabled', $settings->enabled))>
-                        <label class="form-check-label" for="enabled">Enable alert e-mails</label>
-                    </div>
-                    <div class="row">
-                        <div class="col-8 mb-3">
-                            <label class="form-label">SMTP Host</label>
-                            <input type="text" name="host" class="form-control" placeholder="smtp.gmail.com" value="{{ old('host', $settings->host) }}" required>
-                        </div>
-                        <div class="col-4 mb-3">
-                            <label class="form-label">Port</label>
-                            <input type="number" name="port" class="form-control" value="{{ old('port', $settings->port) }}" required>
-                        </div>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Encryption</label>
-                        <select name="encryption" class="form-select">
-                            @foreach (['tls' => 'TLS (587)', 'ssl' => 'SSL (465)', '' => 'None'] as $v => $l)
-                                <option value="{{ $v }}" @selected(old('encryption', $settings->encryption) === $v || ($v === '' && !old('encryption', $settings->encryption)))>{{ $l }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Username</label>
-                        <input type="text" name="username" class="form-control" value="{{ old('username', $settings->username) }}" autocomplete="off">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Password / App password</label>
-                        <input type="password" name="password" class="form-control" autocomplete="new-password"
-                               placeholder="{{ $settings->exists && $settings->password ? 'Saved — leave blank to keep' : '' }}">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">From Address</label>
-                        <input type="email" name="from_address" class="form-control" value="{{ old('from_address', $settings->from_address) }}" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">From Name</label>
-                        <input type="text" name="from_name" class="form-control" placeholder="{{ config('app.name') }}" value="{{ old('from_name', $settings->from_name) }}">
-                    </div>
-                    <button type="submit" class="btn btn-success"><i class="ri-check-line"></i> Save Sender</button>
-                </form>
-
-                <hr>
-                <form action="{{ route('alert-mail.test') }}" method="POST" class="d-flex gap-2">
-                    @csrf
-                    <input type="email" name="test_email" class="form-control" placeholder="Send test mail to..." value="{{ old('test_email') }}" required>
-                    <button type="submit" class="btn btn-outline-primary text-nowrap"><i class="ri-mail-send-line"></i> Test</button>
-                </form>
+{{-- Summary --}}
+<div class="row g-3 mb-3">
+    @foreach ([
+        ['ri-group-line', 'primary', $activeCount . ' / ' . $recipients->count(), 'Active recipients'],
+        ['ri-file-excel-2-line', 'success', count($settings->reportTimes()) . '× / day', 'Alert report'],
+        ['ri-wifi-off-line', 'warning', count($settings->offlineTimes()) . '× / day', 'Offline report'],
+        ['ri-device-line', 'info', count($settings->offlineTypes()) . ' / ' . count($offlineTypes), 'Device types in offline mail'],
+    ] as [$icon, $color, $val, $label])
+        <div class="col-6 col-xl-3">
+            <div class="am-stat d-flex align-items-center gap-3">
+                <div class="ic bg-{{ $color }}-subtle text-{{ $color }}"><i class="{{ $icon }}"></i></div>
+                <div><div class="val">{{ $val }}</div><div class="lbl">{{ $label }}</div></div>
             </div>
         </div>
+    @endforeach
+</div>
+
+<div class="card">
+    <div class="card-header bg-transparent p-0 border-bottom">
+        <ul class="nav am-tabs px-2" role="tablist">
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-schedule" type="button" data-tab="schedule"><i class="ri-time-line me-1"></i> Schedule</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-recipients" type="button" data-tab="recipients"><i class="ri-group-line me-1"></i> Recipients <span class="badge bg-primary-subtle text-primary ms-1">{{ $recipients->count() }}</span></button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-sender" type="button" data-tab="sender"><i class="ri-mail-settings-line me-1"></i> Sender (SMTP)</button></li>
+        </ul>
     </div>
 
-    {{-- Recipients --}}
-    <div class="col-lg-7">
-        <div class="card">
-            <div class="card-header"><h5 class="mb-0">Recipients (send to)</h5></div>
-            <div class="card-body">
-                <form action="{{ route('alert-mail.recipients.store') }}" method="POST" class="mb-4">
-                    @csrf
-                    <div class="mb-2">
-                        <label class="form-label">E-mail(s) — add several separated by comma or new line</label>
-                        <textarea name="emails" rows="2" class="form-control" placeholder="a@x.com, b@x.com" required>{{ old('emails') }}</textarea>
-                    </div>
-                    <div class="mb-2">
-                        <input type="text" name="name" class="form-control" placeholder="Name (optional)" value="{{ old('name') }}">
-                    </div>
-                    <div class="mb-2">
-                        @foreach ($groups as $key => $label)
-                            <div class="form-check form-check-inline">
-                                <input class="form-check-input" type="checkbox" name="{{ $key }}" value="1" id="new_{{ $key }}" checked>
-                                <label class="form-check-label" for="new_{{ $key }}">{{ $label }}</label>
-                            </div>
-                        @endforeach
-                    </div>
-                    <button type="submit" class="btn btn-primary"><i class="ri-add-line"></i> Add Recipient(s)</button>
-                </form>
+    <div class="card-body tab-content p-3 p-md-4">
 
-                <div class="table-responsive">
-                    <table class="table table-bordered table-sm align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>E-mail</th>
-                                @foreach ($groups as $label)
-                                    <th class="text-center small">{{ $label }}</th>
+        {{-- ============ SCHEDULE ============ --}}
+        <div class="tab-pane fade show active" id="tab-schedule">
+            <div class="alert alert-light border small py-2 mb-3">
+                <i class="ri-flashlight-line text-danger"></i> <b>Fire / Smoke / Rodent</b> mails always go out instantly. The reports below go out at the times you set here.
+            </div>
+
+            <form action="{{ route('alert-mail.schedule') }}" method="POST" id="scheduleForm">
+                @csrf
+                <div class="row g-3">
+                    {{-- Alert report --}}
+                    <div class="col-lg-6">
+                        <div class="am-block">
+                            <div class="am-block-head">
+                                <div class="ic bg-success-subtle text-success"><i class="ri-file-excel-2-line"></i></div>
+                                <div class="flex-grow-1">
+                                    <h6 class="mb-1">Alert Report</h6>
+                                    <div class="small text-muted">Excel of Fire, Smoke, Rodent, CO2, PH3 and Unknown Faces. Each mail covers the time since the previous one.</div>
+                                </div>
+                            </div>
+                            <label class="form-label small fw-semibold text-muted mb-2">SEND AT</label>
+                            <div class="am-chips" data-name="report_times[]">
+                                @foreach ($reportTimes as $t)
+                                    <span class="am-chip"><input type="time" name="report_times[]" value="{{ $t }}" required><button type="button" class="am-del" title="Remove"><i class="ri-close-line"></i></button></span>
                                 @endforeach
-                                <th class="text-center">Active</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                        @forelse ($recipients as $r)
-                            <tr>
-                                <form id="r{{ $r->id }}" action="{{ route('alert-mail.recipients.update', $r) }}" method="POST">@csrf</form>
-                                <td>{{ $r->email }}@if ($r->name)<br><small class="text-muted">{{ $r->name }}</small>@endif</td>
+                                <button type="button" class="am-add-chip"><i class="ri-add-line"></i> Add time</button>
+                            </div>
+                            <div class="small text-muted mt-3 am-preview" data-for="report"></div>
+                            <button type="submit" form="sendReportNow" class="btn btn-sm btn-outline-success mt-3" onclick="return confirm('Send the alert report to all recipients now?')">
+                                <i class="ri-send-plane-line"></i> Send now
+                            </button>
+                        </div>
+                    </div>
+
+                    {{-- Offline report --}}
+                    <div class="col-lg-6">
+                        <div class="am-block">
+                            <div class="am-block-head">
+                                <div class="ic bg-warning-subtle text-warning"><i class="ri-wifi-off-line"></i></div>
+                                <div class="flex-grow-1">
+                                    <h6 class="mb-1">Device Offline Report</h6>
+                                    <div class="small text-muted">Devices that are offline at the moment the mail goes out, one Excel sheet per type.</div>
+                                </div>
+                            </div>
+                            <label class="form-label small fw-semibold text-muted mb-2">SEND AT</label>
+                            <div class="am-chips" data-name="offline_times[]">
+                                @foreach ($offlineTimes as $t)
+                                    <span class="am-chip"><input type="time" name="offline_times[]" value="{{ $t }}" required><button type="button" class="am-del" title="Remove"><i class="ri-close-line"></i></button></span>
+                                @endforeach
+                                <button type="button" class="am-add-chip"><i class="ri-add-line"></i> Add time</button>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center mt-3 mb-2">
+                                <label class="form-label small fw-semibold text-muted mb-0">INCLUDE DEVICES</label>
+                                <div class="small">
+                                    <a href="#" class="text-decoration-none" data-am-types="all">All</a> &middot;
+                                    <a href="#" class="text-decoration-none" data-am-types="none">None</a>
+                                </div>
+                            </div>
+                            <div class="row g-2">
+                                @foreach ($offlineTypes as $type)
+                                    <div class="col-6 col-md-4">
+                                        <label class="am-type">
+                                            <input type="checkbox" name="offline_types[]" value="{{ $type }}" @checked(in_array($type, $chosenTypes, true))>
+                                            <span class="box">
+                                                <i class="{{ $typeIcons[$type] ?? 'ri-device-line' }} main"></i>
+                                                <span class="small fw-semibold">{{ $type }}</span>
+                                                <i class="ri-checkbox-circle-fill tick"></i>
+                                            </span>
+                                        </label>
+                                    </div>
+                                @endforeach
+                            </div>
+                            <div class="small text-muted mt-2"><i class="ri-information-line"></i> CO2 / PH3 sensors are listed per warehouse (offline count), as the sensor API gives no per-sensor list.</div>
+                            <button type="submit" form="sendOfflineNow" class="btn btn-sm btn-outline-warning mt-3" onclick="return confirm('Send the device offline report now? (uses the saved device types)')">
+                                <i class="ri-send-plane-line"></i> Send now
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="am-sticky-save d-flex align-items-center gap-3">
+                    <button type="submit" class="btn btn-success"><i class="ri-save-line"></i> Save Schedule</button>
+                    <span class="small text-muted" id="dirtyNote" hidden><i class="ri-error-warning-line text-warning"></i> Unsaved changes</span>
+                    <span class="small text-muted ms-auto d-none d-md-inline">No time = that mail is not sent.</span>
+                </div>
+            </form>
+            <form id="sendReportNow" action="{{ route('alert-mail.send-now') }}" method="POST" class="d-none">@csrf<input type="hidden" name="type" value="report"></form>
+            <form id="sendOfflineNow" action="{{ route('alert-mail.send-now') }}" method="POST" class="d-none">@csrf<input type="hidden" name="type" value="offline"></form>
+        </div>
+
+        {{-- ============ RECIPIENTS ============ --}}
+        <div class="tab-pane fade" id="tab-recipients">
+            <div class="row g-4">
+                <div class="col-xl-4">
+                    <div class="am-block">
+                        <h6 class="mb-3"><i class="ri-user-add-line text-primary"></i> Add recipients</h6>
+                        <form action="{{ route('alert-mail.recipients.store') }}" method="POST">
+                            @csrf
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">E-mail(s)</label>
+                                <textarea name="emails" rows="3" class="form-control" placeholder="a@x.com, b@x.com" required>{{ old('emails') }}</textarea>
+                                <div class="form-text">Several at once: separate with comma or new line. An existing e-mail is updated.</div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Name <span class="text-muted fw-normal">(optional)</span></label>
+                                <input type="text" name="name" class="form-control" value="{{ old('name') }}">
+                            </div>
+                            <label class="form-label small fw-semibold">Receives</label>
+                            <div class="mb-3">
                                 @foreach ($groups as $key => $label)
-                                    <td class="text-center">
-                                        <input form="r{{ $r->id }}" type="checkbox" class="form-check-input" name="{{ $key }}" value="1" @checked($r->$key) onchange="this.form.submit()">
-                                    </td>
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" name="{{ $key }}" value="1" id="new_{{ $key }}" checked>
+                                        <label class="form-check-label" for="new_{{ $key }}">{{ $label }}</label>
+                                    </div>
                                 @endforeach
-                                <td class="text-center">
-                                    <input form="r{{ $r->id }}" type="checkbox" class="form-check-input" name="active" value="1" @checked($r->active) onchange="this.form.submit()">
-                                </td>
-                                <td class="text-center">
-                                    <form action="{{ route('alert-mail.recipients.destroy', $r) }}" method="POST" onsubmit="return confirm('Remove {{ $r->email }}?')">
-                                        @csrf @method('DELETE')
-                                        <button class="btn btn-sm btn-outline-danger"><i class="ri-delete-bin-line"></i></button>
-                                    </form>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="{{ count($groups) + 3 }}" class="text-center text-muted">No recipients yet.</td></tr>
-                        @endforelse
-                        </tbody>
-                    </table>
+                            </div>
+                            <button type="submit" class="btn btn-primary w-100"><i class="ri-add-line"></i> Add</button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="col-xl-8">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <h6 class="mb-0">Recipients <span class="text-muted fw-normal small">· changes save instantly</span></h6>
+                        <div class="input-group input-group-sm" style="max-width: 240px;">
+                            <span class="input-group-text bg-transparent"><i class="ri-search-line"></i></span>
+                            <input type="search" class="form-control" id="recipientSearch" placeholder="Search e-mail or name">
+                        </div>
+                    </div>
+                    <div class="table-responsive border rounded">
+                        <table class="table am-table align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3">Recipient</th>
+                                    @foreach ($groups as $label)
+                                        <th class="text-center">{{ $label }}</th>
+                                    @endforeach
+                                    <th class="text-center">Active</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            @forelse ($recipients as $r)
+                                <tr class="{{ $r->active ? '' : 'am-inactive' }}" data-search="{{ strtolower($r->email . ' ' . $r->name) }}">
+                                    <td class="ps-3">
+                                        <form id="r{{ $r->id }}" action="{{ route('alert-mail.recipients.update', $r) }}" method="POST">@csrf</form>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="am-avatar">{{ strtoupper(substr($r->name ?: $r->email, 0, 1)) }}</div>
+                                            <div class="text-break">
+                                                <div class="fw-semibold small">{{ $r->name ?: $r->email }}</div>
+                                                @if ($r->name)<div class="small text-muted">{{ $r->email }}</div>@endif
+                                            </div>
+                                        </div>
+                                    </td>
+                                    @foreach ($groups as $key => $label)
+                                        <td class="text-center">
+                                            <div class="form-check form-switch">
+                                                <input form="r{{ $r->id }}" type="checkbox" class="form-check-input" name="{{ $key }}" value="1" @checked($r->$key) onchange="this.form.submit()" title="{{ $label }}">
+                                            </div>
+                                        </td>
+                                    @endforeach
+                                    <td class="text-center">
+                                        <div class="form-check form-switch">
+                                            <input form="r{{ $r->id }}" type="checkbox" class="form-check-input" name="active" value="1" @checked($r->active) onchange="this.form.submit()" title="Active">
+                                        </div>
+                                    </td>
+                                    <td class="text-end pe-3">
+                                        <form action="{{ route('alert-mail.recipients.destroy', $r) }}" method="POST" onsubmit="return confirm('Remove {{ $r->email }}?')">
+                                            @csrf @method('DELETE')
+                                            <button class="btn btn-sm btn-light text-danger" title="Remove"><i class="ri-delete-bin-line"></i></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="{{ count($groups) + 3 }}" class="text-center text-muted py-5">
+                                    <i class="ri-mail-add-line fs-2 d-block mb-2"></i>No recipients yet. Add the first one on the left.
+                                </td></tr>
+                            @endforelse
+                            <tr id="noMatch" hidden><td colspan="{{ count($groups) + 3 }}" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- ============ SENDER ============ --}}
+        <div class="tab-pane fade" id="tab-sender">
+            <div class="row g-4">
+                <div class="col-xl-7">
+                    <form action="{{ route('alert-mail.settings') }}" method="POST">
+                        @csrf
+                        <div class="am-block mb-3 d-flex align-items-center justify-content-between">
+                            <div>
+                                <div class="fw-semibold">Send alert e-mails</div>
+                                <div class="small text-muted">Master switch for every alert mail and report.</div>
+                            </div>
+                            <div class="form-check form-switch fs-4 mb-0">
+                                <input class="form-check-input" type="checkbox" name="enabled" value="1" id="enabled" @checked(old('enabled', $settings->enabled))>
+                            </div>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label small fw-semibold">SMTP Host</label>
+                                <input type="text" name="host" class="form-control" placeholder="smtp.gmail.com" value="{{ old('host', $settings->host) }}" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Port</label>
+                                <input type="number" name="port" id="smtpPort" class="form-control" value="{{ old('port', $settings->port) }}" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Encryption</label>
+                                <select name="encryption" id="smtpEnc" class="form-select">
+                                    @foreach (['tls' => 'TLS (587)', 'ssl' => 'SSL (465)', '' => 'None'] as $v => $l)
+                                        <option value="{{ $v }}" @selected(old('encryption', $settings->encryption ?? '') === $v)>{{ $l }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Username</label>
+                                <input type="text" name="username" class="form-control" value="{{ old('username', $settings->username) }}" autocomplete="off">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Password / App password</label>
+                                <div class="input-group">
+                                    <input type="password" name="password" id="smtpPass" class="form-control" autocomplete="new-password"
+                                           placeholder="{{ $settings->exists && $settings->password ? '•••••••• saved — leave blank to keep' : '' }}">
+                                    <button type="button" class="btn btn-outline-secondary" id="togglePass" title="Show / hide"><i class="ri-eye-line"></i></button>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">From Address</label>
+                                <input type="email" name="from_address" class="form-control" value="{{ old('from_address', $settings->from_address) }}" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">From Name</label>
+                                <input type="text" name="from_name" class="form-control" placeholder="{{ config('app.name') }}" value="{{ old('from_name', $settings->from_name) }}">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-success mt-3"><i class="ri-save-line"></i> Save Sender</button>
+                    </form>
+                </div>
+
+                <div class="col-xl-5">
+                    <div class="am-block">
+                        <h6 class="mb-1"><i class="ri-mail-check-line text-primary"></i> Send a test mail</h6>
+                        <div class="small text-muted mb-3">Uses the saved settings. Save first if you changed anything.</div>
+                        <form action="{{ route('alert-mail.test') }}" method="POST">
+                            @csrf
+                            <div class="input-group">
+                                <input type="email" name="test_email" class="form-control" placeholder="you@example.com" value="{{ old('test_email') }}" required>
+                                <button type="submit" class="btn btn-primary"><i class="ri-send-plane-line"></i> Send</button>
+                            </div>
+                        </form>
+                        <hr>
+                        <div class="small text-muted">
+                            <div class="fw-semibold text-body mb-1">Gmail tip</div>
+                            Host <code>smtp.gmail.com</code>, port <code>587</code>, TLS, and an <b>App password</b> (not your normal password).
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
+
+<script>
+(function () {
+    // ----- tabs: remember the last one, so a save returns to the same tab
+    var KEY = 'alertMailTab';
+    function showTab(name) {
+        var btn = document.querySelector('.am-tabs [data-tab="' + name + '"]');
+        if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
+    }
+    document.querySelectorAll('.am-tabs [data-tab]').forEach(function (b) {
+        b.addEventListener('shown.bs.tab', function () { localStorage.setItem(KEY, b.dataset.tab); });
+    });
+    var start = location.hash.replace('#', '') || localStorage.getItem(KEY);
+    if (start) showTab(start);
+    document.querySelectorAll('[data-am-goto]').forEach(function (b) {
+        b.addEventListener('click', function () { showTab(b.dataset.amGoto); });
+    });
+
+    // ----- time chips
+    var form = document.getElementById('scheduleForm');
+    var dirty = document.getElementById('dirtyNote');
+    function markDirty() { dirty.hidden = false; updatePreview(); }
+
+    function chip(name, value) {
+        var c = document.createElement('span');
+        c.className = 'am-chip';
+        c.innerHTML = '<input type="time" required><button type="button" class="am-del" title="Remove"><i class="ri-close-line"></i></button>';
+        c.querySelector('input').name = name;
+        c.querySelector('input').value = value || '';
+        return c;
+    }
+    form.addEventListener('click', function (e) {
+        var add = e.target.closest('.am-add-chip');
+        if (add) {
+            var list = add.parentElement;
+            var c = chip(list.dataset.name, '');
+            list.insertBefore(c, add);
+            c.querySelector('input').focus();
+            if (c.querySelector('input').showPicker) { try { c.querySelector('input').showPicker(); } catch (err) {} }
+            markDirty();
+        }
+        var del = e.target.closest('.am-del');
+        if (del) { del.closest('.am-chip').remove(); markDirty(); }
+    });
+    form.addEventListener('input', markDirty);
+    form.addEventListener('change', markDirty);
+    form.addEventListener('submit', function () { dirty.hidden = true; window.onbeforeunload = null; });
+    window.onbeforeunload = function () { return dirty.hidden ? undefined : 'You have unsaved schedule changes.'; };
+
+    document.querySelectorAll('[data-am-types]').forEach(function (a) {
+        a.addEventListener('click', function (e) {
+            e.preventDefault();
+            form.querySelectorAll('input[name="offline_types[]"]').forEach(function (cb) { cb.checked = a.dataset.amTypes === 'all'; });
+            markDirty();
+        });
+    });
+
+    // Plain-language summary of what the report times mean
+    function fmt(t) {
+        var p = t.split(':'), h = +p[0], ap = h >= 12 ? 'PM' : 'AM';
+        return ((h % 12) || 12) + ':' + p[1] + ' ' + ap;
+    }
+    function updatePreview() {
+        var box = document.querySelector('.am-preview[data-for="report"]');
+        var times = Array.from(form.querySelectorAll('input[name="report_times[]"]'))
+            .map(function (i) { return i.value; }).filter(Boolean)
+            .filter(function (v, i, a) { return a.indexOf(v) === i; }).sort();
+        if (!times.length) { box.innerHTML = '<i class="ri-information-line"></i> No time set — the alert report will not be sent.'; return; }
+        if (times.length === 1) { box.innerHTML = '<i class="ri-information-line"></i> Daily at <b>' + fmt(times[0]) + '</b>, covering the last 24 hours.'; return; }
+        box.innerHTML = '<i class="ri-information-line"></i> ' + times.map(function (t, i) {
+            var prev = i ? times[i - 1] : times[times.length - 1];
+            return '<b>' + fmt(t) + '</b> covers ' + fmt(prev) + (i ? '' : ' (prev. day)') + ' → ' + fmt(t);
+        }).join(' &middot; ');
+    }
+    updatePreview();
+
+    // ----- recipients search
+    var search = document.getElementById('recipientSearch');
+    search && search.addEventListener('input', function () {
+        var q = search.value.trim().toLowerCase(), shown = 0;
+        document.querySelectorAll('tr[data-search]').forEach(function (tr) {
+            var ok = tr.dataset.search.indexOf(q) !== -1;
+            tr.hidden = !ok; if (ok) shown++;
+        });
+        document.getElementById('noMatch').hidden = shown > 0 || !document.querySelector('tr[data-search]');
+    });
+
+    // ----- sender
+    document.getElementById('togglePass').addEventListener('click', function () {
+        var p = document.getElementById('smtpPass'), show = p.type === 'password';
+        p.type = show ? 'text' : 'password';
+        this.innerHTML = show ? '<i class="ri-eye-off-line"></i>' : '<i class="ri-eye-line"></i>';
+    });
+    document.getElementById('smtpEnc').addEventListener('change', function () {
+        var port = document.getElementById('smtpPort');
+        if (this.value === 'tls') port.value = 587;
+        if (this.value === 'ssl') port.value = 465;
+    });
+})();
+</script>
 @endsection
