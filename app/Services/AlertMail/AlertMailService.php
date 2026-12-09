@@ -36,6 +36,17 @@ class AlertMailService
             return 0;
         }
 
+        $sent = $this->deliver('gas', function (?AlertMailRecipient $r) use ($alerts) {
+            $mine = $r ? $alerts->filter(fn (SensorAlert $a) => $r->allowsWarehouse($a->warehouse_code, $a->warehouse_name)) : $alerts;
+
+            return $mine->isEmpty() ? null : $this->gasDigestMail($mine);
+        });
+
+        return $sent ? $alerts->count() : 0;
+    }
+
+    private function gasDigestMail(\Illuminate\Support\Collection $alerts): AlertMail
+    {
         $critical = $alerts->where('level', SensorAlert::LEVEL_CRITICAL)->count();
         $rows = $alerts->map(fn (SensorAlert $a) => [
             'Gas'          => strtoupper($a->device_type),
@@ -49,22 +60,20 @@ class AlertMailService
             'Status'       => ucfirst(str_replace('_', ' ', $a->status)),
         ])->values()->all();
 
-        $sent = $this->send('gas', new AlertMail(
+        return new AlertMail(
             "[CO2/PH3] {$alerts->count()} open alert(s) - {$critical} critical",
             'CO2 / PH3 Gas Alerts',
             "{$alerts->count()} sensor(s) are in severe/critical state ({$critical} critical). This mail is sent daily at 10:00 and 15:00 until they are closed.",
             $rows,
             $critical ? '#c0392b' : '#e67e22',
-        ));
-
-        return $sent ? $alerts->count() : 0;
+        );
     }
 
     public function sendCameraAlert(CameraAlert $alert): void
     {
         $type = ucfirst($alert->type);
 
-        $this->send('camera', new AlertMail(
+        $mail = new AlertMail(
             trim("[{$type} ALERT] {$alert->warehouse_code} " . ($alert->warehouse_name ?? '')),
             "{$type} Detected",
             "A new {$alert->type} detection was reported by a camera. Please check and acknowledge it in Alert Management.",
@@ -76,7 +85,10 @@ class AlertMailService
                 'Detected At' => $this->time($alert->first_seen_at),
             ]],
             $alert->type === 'rodent' ? '#8e44ad' : '#c0392b',
-        ));
+        );
+
+        $this->deliver('camera', fn (?AlertMailRecipient $r) =>
+            !$r || $r->allowsWarehouse($alert->warehouse_code, $alert->warehouse_name) ? $mail : null);
     }
 
     /** @param array<int, array> $logs FRS detection log rows */
@@ -86,6 +98,15 @@ class AlertMailService
             return;
         }
 
+        $this->deliver('face', function (?AlertMailRecipient $r) use ($logs) {
+            $mine = $r ? array_values(array_filter($logs, fn (array $log) => $r->allowsWarehouse($log['warehouse'] ?? null))) : $logs;
+
+            return $mine === [] ? null : $this->unknownFacesMail($mine);
+        });
+    }
+
+    private function unknownFacesMail(array $logs): AlertMail
+    {
         $rows = array_map(fn (array $log) => [
             'Time'       => (string) ($log['timestamp'] ?? '-'),
             'Region'     => (string) ($log['region'] ?? '-'),
@@ -95,13 +116,13 @@ class AlertMailService
             'Image'      => (string) ($log['frame_path'] ?? $log['crop_path'] ?? '-'),
         ], $logs);
 
-        $this->send('face', new AlertMail(
+        return new AlertMail(
             '[UNKNOWN FACE] ' . count($logs) . ' unknown person(s) detected',
             'Unknown Face Detected',
             count($logs) . ' unknown person(s) were detected by FRS cameras.',
             $rows,
             '#2c3e50',
-        ));
+        );
     }
 
     /**
@@ -116,22 +137,26 @@ class AlertMailService
         [$from, $to] = $report->window(AlertMailSetting::current()->reportTimes(), $at);
         $sheets = $report->sheets($from, $to);
         $counts = array_map('count', $sheets);
-
         $period = $from->format('d M Y h:i A') . ' to ' . $to->format('d M Y h:i A');
-        $summary = [];
-        foreach ($counts as $title => $n) {
-            $summary[] = ['Alert' => $title, 'Count' => (string) $n];
-        }
 
-        $sent = $this->send(null, new AlertMail(
-            '[ALERT REPORT] ' . array_sum($counts) . ' alert(s) - ' . $period,
-            'Alert Report',
-            "Alerts from {$period} IST. Details are in the attached Excel file, one sheet per alert type.",
-            $summary,
-            '#2c3e50',
-            $report->workbook($sheets),
-            'alert-report-' . $to->format('Y-m-d-Hi') . '.xlsx',
-        ));
+        // Sent even when a recipient's sheets are empty, as before: it confirms there were no alerts.
+        $sent = $this->deliver(null, function (?AlertMailRecipient $r) use ($sheets, $period, $report, $to) {
+            $mine = $this->sheetsFor($r, $sheets);
+            $summary = [];
+            foreach ($mine as $title => $rows) {
+                $summary[] = ['Alert' => $title, 'Count' => (string) count($rows)];
+            }
+
+            return new AlertMail(
+                '[ALERT REPORT] ' . array_sum(array_map('count', $mine)) . ' alert(s) - ' . $period,
+                'Alert Report',
+                "Alerts from {$period} IST. Details are in the attached Excel file, one sheet per alert type.",
+                $summary,
+                '#2c3e50',
+                $report->workbook($mine),
+                'alert-report-' . $to->format('Y-m-d-Hi') . '.xlsx',
+            );
+        });
 
         return $sent ? $counts : [];
     }
@@ -150,11 +175,9 @@ class AlertMailService
         }
 
         $sheets = [];
-        $counts = [];
         foreach ($types as $type) {
             if (isset(AlertMailSetting::SENSOR_TYPES[$type])) {
                 $sheets[$type] = $this->offlineSensorRows(AlertMailSetting::SENSOR_TYPES[$type]);
-                $counts[$type] = array_sum(array_map(fn ($r) => (int) $r['Offline'], $sheets[$type]));
                 continue;
             }
             $devices = $this->offlineDevices($type);
@@ -168,34 +191,70 @@ class AlertMailService
                 'Last Polled' => $this->nmsTime($d['last_polled'] ?? null),
                 'Severity'    => ucfirst((string) ($d['severity'] ?? '-')),
             ], $devices);
-            $counts[$type] = count($sheets[$type]);
 
             if ($type === 'NVR') {
                 // Camera-wise detail: how many and which cameras behind each NVR are offline.
                 [$nvrSummary, $cameras] = $this->nvrCameraRows(array_flip(array_map(fn ($d) => (int) ($d['device_id'] ?? 0), $devices)));
                 $sheets['NVR Camera Summary'] = $nvrSummary;
                 $sheets['Offline Cameras'] = $cameras;
-                $counts['Cameras (behind NVRs)'] = count($cameras);
             }
         }
 
-        $summary = [];
-        foreach ($counts as $type => $n) {
-            $summary[] = ['Device Type' => $type, 'Offline' => (string) $n];
-        }
         $now = now(self::TZ);
+        $counts = $this->offlineCounts($types, $sheets);
 
-        $sent = $this->send('offline', new AlertMail(
-            '[DEVICE OFFLINE] ' . array_sum($counts) . ' device(s) offline - ' . $now->format('d M Y h:i A'),
-            'Device Offline Report',
-            'Devices offline as of ' . $now->format('d M Y, h:i A') . ' IST. The full list is in the attached Excel file, one sheet per device type.',
-            $summary,
-            '#d35400',
-            app(AlertReportService::class)->workbook($sheets),
-            'device-offline-' . $now->format('Y-m-d-Hi') . '.xlsx',
-        ));
+        $sent = $this->deliver('offline', function (?AlertMailRecipient $r) use ($types, $sheets, $now) {
+            $mine = $this->sheetsFor($r, $sheets);
+            $mineCounts = $this->offlineCounts($types, $mine);
+            $summary = [];
+            foreach ($mineCounts as $type => $n) {
+                $summary[] = ['Device Type' => $type, 'Offline' => (string) $n];
+            }
+
+            return new AlertMail(
+                '[DEVICE OFFLINE] ' . array_sum($mineCounts) . ' device(s) offline - ' . $now->format('d M Y h:i A'),
+                'Device Offline Report',
+                'Devices offline as of ' . $now->format('d M Y, h:i A') . ' IST. The full list is in the attached Excel file, one sheet per device type.',
+                $summary,
+                '#d35400',
+                app(AlertReportService::class)->workbook($mine),
+                'device-offline-' . $now->format('Y-m-d-Hi') . '.xlsx',
+            );
+        });
 
         return $sent ? $counts : [];
+    }
+
+    /** Offline count per device type (sensor sheets hold a count per warehouse). */
+    private function offlineCounts(array $types, array $sheets): array
+    {
+        $counts = [];
+        foreach ($types as $type) {
+            $rows = $sheets[$type] ?? [];
+            $counts[$type] = isset(AlertMailSetting::SENSOR_TYPES[$type])
+                ? array_sum(array_map(fn ($r) => (int) $r['Offline'], $rows))
+                : count($rows);
+            if ($type === 'NVR') {
+                $counts['Cameras (behind NVRs)'] = count($sheets['Offline Cameras'] ?? []);
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Report sheets cut down to the recipient's warehouses (null = all data).
+     * Rows are matched on whichever of Warehouse / Warehouse Name / CWC Code they carry.
+     */
+    private function sheetsFor(?AlertMailRecipient $r, array $sheets): array
+    {
+        if (!$r) {
+            return $sheets;
+        }
+
+        return array_map(fn (array $rows) => array_values(array_filter($rows, fn (array $row) => $r->allowsWarehouse(
+            $row['Warehouse'] ?? null, $row['Warehouse Name'] ?? null, $row['CWC Code'] ?? null,
+        ))), $sheets);
     }
 
     /** @return array<int, array> offline devices of one type, straight from NMS (not cached) */
@@ -340,32 +399,67 @@ class AlertMailService
         ));
     }
 
-    /** @param string|null $group null = every active recipient of any group */
-    private function send(?string $group, AlertMail $mail): bool
+    /**
+     * Sends one alert mail to the recipients of a group, each seeing only their data.
+     *
+     * $build(null) makes the full-data mail, which goes out once to every "All Data"
+     * recipient together. Each warehouse recipient gets $build($recipient), built from
+     * their warehouses only; null means nothing for them, so no mail. A warehouse
+     * recipient with no warehouses never receives anything.
+     *
+     * @param string|null $group null = every active recipient of the gas, camera or face groups
+     * @param callable(?AlertMailRecipient): ?AlertMail $build
+     * @return int mails sent
+     */
+    private function deliver(?string $group, callable $build): int
     {
         try {
             $settings = AlertMailSetting::current();
             if (!$settings->enabled || !$settings->isConfigured()) {
                 Log::warning('Alert mail skipped: alert mail disabled or SMTP not configured');
-                return false;
+                return 0;
             }
 
-            $to = $group === null
-                ? AlertMailRecipient::where('active', true)
-                    ->where(fn ($q) => $q->where('gas', true)->orWhere('camera', true)->orWhere('face', true))
-                    ->pluck('email')->unique()->values()->all()
-                : AlertMailRecipient::emailsFor($group);
-            if (!$to) {
+            $recipients = AlertMailRecipient::where('active', true)
+                ->where(fn ($q) => $group === null
+                    ? $q->where('gas', true)->orWhere('camera', true)->orWhere('face', true)
+                    : $q->where($group, true))
+                ->get();
+            if ($recipients->isEmpty()) {
                 Log::warning('Alert mail skipped: no recipients for group', ['group' => $group]);
-                return false;
+                return 0;
             }
-
-            $this->mailer($settings)->to($to)->send($mail);
-            return true;
         } catch (\Throwable $e) {
             Log::error('Alert mail failed', ['group' => $group, 'message' => $e->getMessage()]);
-            return false;
+            return 0;
         }
+
+        [$admins, $managers] = $recipients->partition(fn (AlertMailRecipient $r) => $r->seesAll());
+        $sent = 0;
+
+        $batches = [];
+        if ($admins->isNotEmpty()) {
+            $batches[] = [$admins->pluck('email')->unique()->values()->all(), fn () => $build(null)];
+        }
+        foreach ($managers as $r) {
+            $batches[] = [[$r->email], fn () => $build($r)];
+        }
+
+        foreach ($batches as [$to, $make]) {
+            try {
+                $mail = $make();
+                if ($mail === null) {
+                    continue;
+                }
+                $this->mailer($settings)->to($to)->send($mail);
+                $sent++;
+            } catch (\Throwable $e) {
+                // One bad recipient must not stop the others.
+                Log::error('Alert mail failed', ['group' => $group, 'to' => $to, 'message' => $e->getMessage()]);
+            }
+        }
+
+        return $sent;
     }
 
     /** A mailer built from the settings saved in the Alert Mail module (not .env). */

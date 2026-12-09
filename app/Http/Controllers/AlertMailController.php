@@ -6,6 +6,7 @@ use App\Models\AlertMailRecipient;
 use App\Models\AlertMailSetting;
 use App\Services\AlertMail\AlertMailService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /** Alert Mail module: sender SMTP account + recipients, all stored in the database. */
@@ -18,6 +19,8 @@ class AlertMailController extends Controller
             'recipients' => AlertMailRecipient::orderBy('email')->get(),
             'groups'     => AlertMailRecipient::GROUPS,
             'offlineTypes' => AlertMailSetting::OFFLINE_TYPES,
+            'scopes'     => AlertMailRecipient::SCOPES,
+            'warehouses' => DB::table('warehouses')->orderBy('warehouse')->get(['id', 'warehouse', 'location']),
         ]);
     }
 
@@ -72,7 +75,7 @@ class AlertMailController extends Controller
         $request->validate([
             'emails' => 'required|string',
             'name'   => 'nullable|string|max:255',
-        ]);
+        ] + self::scopeRules());
 
         // Several addresses may be pasted at once, separated by comma, semicolon, space or new line.
         $emails = array_unique(array_filter(array_map('trim', preg_split('/[\s,;]+/', strtolower($request->emails)))));
@@ -89,7 +92,7 @@ class AlertMailController extends Controller
         foreach ($emails as $email) {
             AlertMailRecipient::updateOrCreate(
                 ['email' => $email],
-                $flags + ['name' => $request->name ?: null, 'active' => true],
+                $flags + self::scopeData($request) + ['name' => $request->name ?: null, 'active' => true],
             );
         }
 
@@ -98,6 +101,14 @@ class AlertMailController extends Controller
 
     public function updateRecipient(Request $request, AlertMailRecipient $recipient)
     {
+        // The edit dialog sends the recipient type; the switches in the table send the groups.
+        if ($request->has('scope')) {
+            $request->validate(self::scopeRules());
+            $recipient->update(self::scopeData($request));
+
+            return back()->with('success', "{$recipient->email} updated.");
+        }
+
         $data = ['active' => $request->boolean('active')];
         foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
             $data[$g] = $request->boolean($g);
@@ -105,6 +116,26 @@ class AlertMailController extends Controller
         $recipient->update($data);
 
         return back()->with('success', "{$recipient->email} updated.");
+    }
+
+    private static function scopeRules(): array
+    {
+        return [
+            'scope'           => ['required', Rule::in(array_keys(AlertMailRecipient::SCOPES))],
+            'warehouse_ids'   => 'required_if:scope,' . AlertMailRecipient::SCOPE_WAREHOUSE . '|array|min:1',
+            'warehouse_ids.*' => 'integer|distinct|exists:warehouses,id',
+        ];
+    }
+
+    /** scope=all always stores no warehouses. */
+    private static function scopeData(Request $request): array
+    {
+        $warehouse = $request->input('scope') === AlertMailRecipient::SCOPE_WAREHOUSE;
+
+        return [
+            'scope'         => $warehouse ? AlertMailRecipient::SCOPE_WAREHOUSE : AlertMailRecipient::SCOPE_ALL,
+            'warehouse_ids' => $warehouse ? array_values(array_map('intval', $request->input('warehouse_ids', []))) : null,
+        ];
     }
 
     public function destroyRecipient(AlertMailRecipient $recipient)

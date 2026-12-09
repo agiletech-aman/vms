@@ -235,6 +235,26 @@
                                 <label class="form-label small fw-semibold">Name <span class="text-muted fw-normal">(optional)</span></label>
                                 <input type="text" name="name" class="form-control" value="{{ old('name') }}">
                             </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Recipient Type</label>
+                                <select name="scope" class="form-select js-scope">
+                                    @foreach ($scopes as $key => $label)
+                                        <option value="{{ $key }}" @selected(old('scope', 'all') === $key)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <div class="form-text">A warehouse manager only gets the data of the warehouses chosen below.</div>
+                            </div>
+                            <div class="mb-3 js-warehouse-box">
+                                <label class="form-label small fw-semibold">Warehouses</label>
+                                <input type="search" class="form-control form-control-sm mb-1 js-wh-filter" placeholder="Filter warehouses">
+                                <select name="warehouse_ids[]" class="form-select js-wh-select" multiple size="7">
+                                    @foreach ($warehouses as $wh)
+                                        <option value="{{ $wh->id }}" @selected(in_array($wh->id, old('warehouse_ids', [])))>{{ $wh->warehouse }}{{ $wh->location ? ' · ' . $wh->location : '' }}</option>
+                                    @endforeach
+                                </select>
+                                <div class="form-text">Hold Ctrl to select more than one.</div>
+                                @error('warehouse_ids')<div class="text-danger small">{{ $message }}</div>@enderror
+                            </div>
                             <label class="form-label small fw-semibold">Receives</label>
                             <div class="mb-3">
                                 @foreach ($groups as $key => $label)
@@ -262,6 +282,7 @@
                             <thead class="table-light">
                                 <tr>
                                     <th class="ps-3">Recipient</th>
+                                    <th>Type</th>
                                     @foreach ($groups as $label)
                                         <th class="text-center">{{ $label }}</th>
                                     @endforeach
@@ -281,6 +302,19 @@
                                                 @if ($r->name)<div class="small text-muted">{{ $r->email }}</div>@endif
                                             </div>
                                         </div>
+                                    </td>
+                                    <td class="small">
+                                        @if ($r->seesAll())
+                                            <span class="badge bg-primary-subtle text-primary">All Data</span>
+                                        @else
+                                            @php $whNames = $r->warehouseNames(); @endphp
+                                            <span class="badge bg-warning-subtle text-warning-emphasis">Warehouse Manager</span>
+                                            <div class="text-muted mt-1">{{ $whNames ? implode(', ', $whNames) : 'No warehouse — gets no mail' }}</div>
+                                        @endif
+                                        <button type="button" class="btn btn-link btn-sm p-0 js-edit-scope"
+                                                data-action="{{ route('alert-mail.recipients.update', $r) }}"
+                                                data-email="{{ $r->email }}" data-scope="{{ $r->scope ?? 'all' }}"
+                                                data-warehouses='@json($r->warehouse_ids ?? [])'>Edit</button>
                                     </td>
                                     @foreach ($groups as $key => $label)
                                         <td class="text-center">
@@ -302,11 +336,11 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="{{ count($groups) + 3 }}" class="text-center text-muted py-5">
+                                <tr><td colspan="{{ count($groups) + 4 }}" class="text-center text-muted py-5">
                                     <i class="ri-mail-add-line fs-2 d-block mb-2"></i>No recipients yet. Add the first one on the left.
                                 </td></tr>
                             @endforelse
-                            <tr id="noMatch" hidden><td colspan="{{ count($groups) + 3 }}" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
+                            <tr id="noMatch" hidden><td colspan="{{ count($groups) + 4 }}" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -394,6 +428,86 @@
     </div>
 </div>
 
+{{-- Edit recipient type --}}
+<div class="modal fade" id="scopeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" class="modal-content" id="scopeForm">
+            @csrf
+            <div class="modal-header">
+                <h6 class="modal-title">Recipient Type · <span class="text-muted" id="scopeEmail"></span></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Recipient Type</label>
+                    <select name="scope" class="form-select js-scope">
+                        @foreach ($scopes as $key => $label)
+                            <option value="{{ $key }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="js-warehouse-box">
+                    <label class="form-label small fw-semibold">Warehouses</label>
+                    <input type="search" class="form-control form-control-sm mb-1 js-wh-filter" placeholder="Filter warehouses">
+                    <select name="warehouse_ids[]" class="form-select js-wh-select" multiple size="9">
+                        @foreach ($warehouses as $wh)
+                            <option value="{{ $wh->id }}">{{ $wh->warehouse }}{{ $wh->location ? ' · ' . $wh->location : '' }}</option>
+                        @endforeach
+                    </select>
+                    <div class="form-text">Hold Ctrl to select more than one.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function () {
+    // Warehouse list only for "Warehouse Manager"; a hidden list is disabled so it is not submitted.
+    function syncScope(form) {
+        var scope = form.querySelector('.js-scope');
+        var box = form.querySelector('.js-warehouse-box');
+        if (!scope || !box) return;
+        var show = scope.value === 'warehouse';
+        box.classList.toggle('d-none', !show);
+        box.querySelector('.js-wh-select').disabled = !show;
+    }
+    document.querySelectorAll('.js-scope').forEach(function (sel) {
+        syncScope(sel.form);
+        sel.addEventListener('change', function () { syncScope(sel.form); });
+    });
+    document.querySelectorAll('.js-wh-filter').forEach(function (input) {
+        input.addEventListener('input', function () {
+            var q = input.value.trim().toLowerCase();
+            input.parentNode.querySelectorAll('.js-wh-select option').forEach(function (o) {
+                o.hidden = q !== '' && !o.selected && o.textContent.toLowerCase().indexOf(q) === -1;
+            });
+        });
+    });
+
+    var modalEl = document.getElementById('scopeModal');
+    var form = document.getElementById('scopeForm');
+    document.querySelectorAll('.js-edit-scope').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            form.action = btn.dataset.action;
+            document.getElementById('scopeEmail').textContent = btn.dataset.email;
+            form.querySelector('.js-scope').value = btn.dataset.scope || 'all';
+            var chosen = JSON.parse(btn.dataset.warehouses || '[]').map(String);
+            form.querySelectorAll('.js-wh-select option').forEach(function (o) {
+                o.selected = chosen.indexOf(o.value) !== -1;
+                o.hidden = false;
+            });
+            form.querySelector('.js-wh-filter').value = '';
+            syncScope(form);
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        });
+    });
+})();
+</script>
 <script>
 (function () {
     // ----- tabs: remember the last one, so a save returns to the same tab
