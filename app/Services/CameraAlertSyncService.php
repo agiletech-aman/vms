@@ -157,7 +157,7 @@ class CameraAlertSyncService
             return true;
         }
         $missKey = 'camera_alert_snapshot_miss:' . $alert->id;
-        if (Cache::has($missKey) || !$alert->first_seen_at || !$alert->last_seen_at) {
+        if (rescue(fn () => Cache::has($missKey), false, false) || !$alert->first_seen_at || !$alert->last_seen_at) {
             return false;
         }
 
@@ -187,11 +187,79 @@ class CameraAlertSyncService
             $this->storeSnapshot($alert, $best);
         }
         if (!$alert->snapshot) {
-            Cache::put($missKey, true, now()->addMinutes(15));
+            // A cache that cannot be written (e.g. wrong folder owner) must not break the image request.
+            rescue(fn () => Cache::put($missKey, true, now()->addMinutes(15)), null, false);
             return false;
         }
 
         return true;
+    }
+
+    /**
+     * One batch of the camera's detections during the alert, for its image
+     * gallery, read live from the feed (nothing is stored). Reads feed pages
+     * from $page until it has $want images or has read $maxPages pages.
+     *
+     * @return array{items: list<array{at: string, confidence: ?float, image: string}>, next_page: ?int}
+     */
+    public function detectionImages(CameraAlert $alert, int $page = 1, int $want = 12, int $maxPages = 4): array
+    {
+        $from  = $alert->first_seen_at->copy()->timezone(AlertFeedReader::FEED_TZ)->toDateString();
+        $to    = $alert->last_seen_at->copy()->timezone(AlertFeedReader::FEED_TZ)->toDateString();
+        $start = $alert->first_seen_at->copy()->subMinute();
+        $end   = $alert->last_seen_at->copy()->addMinute();
+        $items = [];
+        $last  = $page;
+
+        for ($read = 0; $page <= $last && $read < $maxPages && count($items) < $want; $page++, $read++) {
+            $payload = $this->detections->fetchPage($alert->type, $page, $alert->warehouse_code, $from, $to, 20);
+            $last    = (int) ($payload['pagination']['last_page'] ?? 1);
+
+            foreach ($payload['data'] ?? [] as $row) {
+                $d = $this->normalize($row, $alert->type);
+                if (!$d || $d['device_key'] !== $alert->device_key || $d['at']->lt($start) || $d['at']->gt($end)) {
+                    continue;
+                }
+                $image = $this->imageSource($d);
+                if ($image === null) {
+                    continue;
+                }
+                $items[] = [
+                    'at'         => $d['at']->copy()->timezone(CameraAlert::DISPLAY_TZ)->format('d M Y, h:i:s A'),
+                    'ts'         => $d['at']->getTimestamp(),
+                    'confidence' => $d['confidence'],
+                    'image'      => $image,
+                ];
+            }
+            unset($payload);
+        }
+
+        usort($items, fn ($a, $b) => $b['ts'] <=> $a['ts']);
+
+        return ['items' => $items, 'next_page' => $page <= $last ? $page : null];
+    }
+
+    /** A data: URI for a base64 image, else the absolute snapshot URL, else null. */
+    private function imageSource(array $detection): ?string
+    {
+        $data = trim((string) $detection['snapshot_base64']);
+        $mime = strtolower((string) ($detection['snapshot_mime'] ?: 'image/jpeg'));
+        if (preg_match('/\Adata:(image\/[a-z]+);base64,(.*)\z/is', $data, $m)) {
+            [$mime, $data] = [strtolower($m[1]), $m[2]];
+        }
+        $data = preg_replace('/\s+/', '', $data);
+        if ($data !== '' && isset(self::MIME_EXT[$mime]) && base64_decode($data, true) !== false) {
+            return "data:$mime;base64,$data";
+        }
+
+        $url = trim((string) $detection['snapshot_url']);
+        if ($url === '') {
+            return null;
+        }
+
+        return preg_match('/^https?:\/\//i', $url)
+            ? $url
+            : rtrim((string) config('external-apis.fns.base_url'), '/') . '/' . ltrim($url, '/');
     }
 
     private const MIME_EXT = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp'];

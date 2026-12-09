@@ -323,6 +323,20 @@ document.addEventListener('DOMContentLoaded', function () {
         if (empty || typeof ApexCharts === 'undefined') return;
 
         const max = Math.max(...points.map(p => p.v));
+
+        // X axis on half-hour marks: from the half hour before the first reading to the one after the last.
+        // Long alerts keep the 30-minute grid but label every Nth mark so at most ~12 labels show.
+        const HALF_HOUR = 30 * 60 * 1000;
+        const xMin  = Math.floor(points[0].t / HALF_HOUR) * HALF_HOUR;
+        const xMax  = Math.max(Math.ceil(points[points.length - 1].t / HALF_HOUR) * HALF_HOUR, xMin + HALF_HOUR);
+        const slots = Math.round((xMax - xMin) / HALF_HOUR);
+        const step  = Math.ceil(slots / 12);
+        const multiDay = new Date(xMin).toDateString() !== new Date(xMax).toDateString();
+        const fmtTick = t => {
+            const d = new Date(t);
+            const time = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+            return multiDay ? `${d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} ${time}` : time;
+        };
         trendChart = new ApexCharts(document.getElementById('amTrendChart'), {
             chart: { type: 'area', height: 220, toolbar: { show: false }, zoom: { enabled: false }, animations: { enabled: false } },
             series: [{ name: 'Reading', data: points.map(p => [p.t, p.v]) }],
@@ -331,9 +345,13 @@ document.addEventListener('DOMContentLoaded', function () {
             markers: { size: points.length > 40 ? 0 : 4 },
             fill: { type: 'gradient', gradient: { opacityFrom: 0.35, opacityTo: 0.05 } },
             dataLabels: { enabled: false },
-            xaxis: { type: 'datetime', labels: { datetimeUTC: false } },
+            xaxis: {
+                type: 'numeric', min: xMin, max: xMax, tickAmount: Math.ceil(slots / step),
+                labels: { formatter: v => fmtTick(Math.round(v / HALF_HOUR) * HALF_HOUR), rotate: -30, hideOverlappingLabels: true },
+                tooltip: { enabled: false },
+            },
             yaxis: { labels: { formatter: v => Math.round(v) + unit } },
-            tooltip: { x: { format: 'dd MMM yyyy, hh:mm TT' }, y: { formatter: v => v + unit } },
+            tooltip: { x: { formatter: t => new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) }, y: { formatter: v => v + unit } },
             annotations: { yaxis: [{ y: max, borderColor: '#9ca3af', strokeDashArray: 4,
                 label: { text: 'Max ' + max + unit, style: { background: '#6b7280', color: '#fff' } } }] },
         });

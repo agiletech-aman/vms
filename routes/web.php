@@ -188,6 +188,9 @@ Route::middleware(['auth', 'role:' . \App\Http\Controllers\AlertManagementContro
     Route::get('/alert-management/alerts/{alert}/snapshot', [\App\Http\Controllers\AlertManagementController::class, 'snapshot'])
         ->whereNumber('alert')
         ->name('alert.management.snapshot');
+    Route::get('/alert-management/alerts/{alert}/detections', [\App\Http\Controllers\AlertManagementController::class, 'detections'])
+        ->whereNumber('alert')
+        ->name('alert.management.detections');
 });
 
     /* ALERT MANAGEMENT — actions: warehouse officers only */
