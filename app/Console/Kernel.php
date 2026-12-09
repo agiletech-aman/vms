@@ -9,6 +9,7 @@ class Kernel extends ConsoleKernel
 {
     protected $commands = [
         Commands\SyncCameraAlerts::class,
+        Commands\BackfillCameraSnapshots::class,
         Commands\SyncSensorAlerts::class,
         Commands\MailGasAlerts::class,
         Commands\MailUnknownFaces::class,
