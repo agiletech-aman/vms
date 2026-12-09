@@ -20,6 +20,9 @@
 .am-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
 .am-fact { background: #f9fafb; border: 1px solid var(--am-border); border-radius: 8px; padding: 10px 12px; }
 .am-fact .label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--am-muted); }
+.am-trend { border: 1px solid var(--am-border); border-radius: 8px; padding: 10px 12px 0; margin-bottom: 18px; }
+.am-trend-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--am-muted); }
+.am-trend #amTrendEmpty { padding: 8px 0 12px; }
 .am-fact .value { font-size: 15px; font-weight: 700; color: var(--am-text); margin-top: 2px; }
 .am-option { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid var(--am-border); border-radius: 8px; margin-bottom: 8px; cursor: pointer; font-size: 14px; }
 .am-option input { margin-top: 3px; flex-shrink: 0; }
@@ -167,6 +170,11 @@
             </div>
             <div class="modal-body">
                 <div class="am-facts" id="amFacts"></div>
+                <div class="am-trend">
+                    <div class="am-trend-title">Reading trend</div>
+                    <div id="amTrendChart"></div>
+                    <div class="am-sub d-none" id="amTrendEmpty">No readings to plot yet.</div>
+                </div>
                 <div id="amActionForm">
                     <label class="form-label fw-semibold">Action taken</label>
                     <div id="amOptions"></div>
@@ -196,6 +204,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('backends/assets/libs/apexcharts/apexcharts.min.js') }}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const table      = document.getElementById('amTable');
@@ -256,6 +265,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function renderFacts(form) {
         const facts = [
             ['Start Time', form.start_time],
+            ['Start Reading', form.start_reading == null ? '—' : `${form.start_reading}${unit}`, form.start_time],
             ['Max Reading', `${form.max_reading}${unit}`, form.max_reading_at],
             ['Current Reading', `${form.current_reading}${unit}`, form.current_is_live ? form.current_reading_at : 'Last synced reading'],
         ];
@@ -304,6 +314,32 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    let trendChart = null;
+    function renderTrend(form) {
+        const points = form.trend || [];
+        if (trendChart) { trendChart.destroy(); trendChart = null; }
+        const empty = points.length === 0;
+        document.getElementById('amTrendEmpty').classList.toggle('d-none', !empty);
+        if (empty || typeof ApexCharts === 'undefined') return;
+
+        const max = Math.max(...points.map(p => p.v));
+        trendChart = new ApexCharts(document.getElementById('amTrendChart'), {
+            chart: { type: 'area', height: 220, toolbar: { show: false }, zoom: { enabled: false }, animations: { enabled: false } },
+            series: [{ name: 'Reading', data: points.map(p => [p.t, p.v]) }],
+            colors: ['#dc2626'],
+            stroke: { curve: 'straight', width: 2 },
+            markers: { size: points.length > 40 ? 0 : 4 },
+            fill: { type: 'gradient', gradient: { opacityFrom: 0.35, opacityTo: 0.05 } },
+            dataLabels: { enabled: false },
+            xaxis: { type: 'datetime', labels: { datetimeUTC: false } },
+            yaxis: { labels: { formatter: v => Math.round(v) + unit } },
+            tooltip: { x: { format: 'dd MMM yyyy, hh:mm TT' }, y: { formatter: v => v + unit } },
+            annotations: { yaxis: [{ y: max, borderColor: '#9ca3af', strokeDashArray: 4,
+                label: { text: 'Max ' + max + unit, style: { background: '#6b7280', color: '#fff' } } }] },
+        });
+        trendChart.render();
+    }
+
     async function openForm(row) {
         activeRow = row;
         let form;
@@ -325,6 +361,8 @@ document.addEventListener('DOMContentLoaded', function () {
         formEl.classList.toggle('d-none', closed);
         saveBtn.classList.toggle('d-none', closed);
         modal.show();
+        // Render after the modal is visible so the chart can measure its width.
+        document.getElementById('amActionModal').addEventListener('shown.bs.modal', () => renderTrend(form), { once: true });
     }
 
     saveBtn.addEventListener('click', async function () {

@@ -6,6 +6,7 @@ use App\Models\CameraAlert;
 use App\Services\Fns\FnsDetectionService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Creates Alert Management alerts from the live fire/smoke/rodent detection feed.
@@ -68,8 +69,11 @@ class CameraAlertSyncService
             if ($detection['at']->gte($open->last_seen_at)) {
                 $open->confidence   = $detection['confidence'];
                 $open->last_seen_at = $detection['at'];
+                $open->save();
+                $this->storeSnapshot($open, $detection);
+            } else {
+                $open->save();
             }
-            $open->save();
             return;
         }
 
@@ -83,6 +87,7 @@ class CameraAlertSyncService
             'first_seen_at'  => $detection['at'],
             'last_seen_at'   => $detection['at'],
         ]);
+        $this->storeSnapshot($alert, $detection);
 
         // Instant mail for every new fire/smoke/rodent alert (repeats on the same open alert are not re-mailed).
         $this->mail->sendCameraAlert($alert);
@@ -109,6 +114,48 @@ class CameraAlertSyncService
             'device_key'     => $key,
             'device_label'   => empty($row['location']) ? $label : "$label · {$row['location']}",
             'confidence'     => is_numeric($row['confidence'] ?? null) ? (float) $row['confidence'] : null,
+            'snapshot_base64' => $row['snapshot_base64'] ?? null,
+            'snapshot_mime'   => $row['snapshot_mime_type'] ?? null,
+            'snapshot_url'    => $row['snapshot_url'] ?? null,
         ];
+    }
+
+    private const MIME_EXT = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp'];
+
+    /**
+     * Keeps the detection's image on the alert: a base64 image is written to the
+     * local disk (camera-alerts/{id}.ext), otherwise the remote URL is stored.
+     * A failure only loses the picture, never the alert.
+     */
+    private function storeSnapshot(CameraAlert $alert, array $detection): void
+    {
+        try {
+            $data = trim((string) $detection['snapshot_base64']);
+            $mime = strtolower((string) ($detection['snapshot_mime'] ?: 'image/jpeg'));
+            if (preg_match('/\Adata:(image\/[a-z]+);base64,(.*)\z/is', $data, $m)) {
+                [$mime, $data] = [strtolower($m[1]), $m[2]];
+            }
+            $bytes = $data !== '' ? base64_decode(preg_replace('/\s+/', '', $data), true) : false;
+
+            if ($bytes !== false && isset(self::MIME_EXT[$mime])) {
+                $path = 'camera-alerts/' . $alert->id . '.' . self::MIME_EXT[$mime];
+                if ($alert->snapshot && $alert->snapshot !== $path && !str_starts_with($alert->snapshot, 'http')) {
+                    Storage::disk('local')->delete($alert->snapshot);
+                }
+                Storage::disk('local')->put($path, $bytes);
+                $alert->update(['snapshot' => $path]);
+                return;
+            }
+
+            $url = trim((string) $detection['snapshot_url']);
+            if ($url !== '') {
+                if (!preg_match('/^https?:\/\//i', $url)) {
+                    $url = rtrim((string) config('external-apis.fns.base_url'), '/') . '/' . ltrim($url, '/');
+                }
+                $alert->update(['snapshot' => $url]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Camera alert snapshot not saved', ['alert' => $alert->id, 'message' => $e->getMessage()]);
+        }
     }
 }

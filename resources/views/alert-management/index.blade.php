@@ -43,6 +43,7 @@
                         <th>Warehouse</th>
                         <th>{{ $config['source'] }}</th>
                         <th>{{ $config['metric'] }}</th>
+                        <th>Snapshot</th>
                         <th>Status</th>
                         <th>Action</th>
                     </tr>
@@ -69,6 +70,13 @@
                             <strong>{{ $alert['value'] }}</strong>
                             @if($alert['occurrences'] > 1)
                                 <div class="am-sub">{{ $alert['occurrences'] }} detections</div>
+                            @endif
+                        </td>
+                        <td>
+                            @if($alert['snapshot'])
+                                <img src="{{ $alert['snapshot'] }}" class="am-snap js-snap" loading="lazy" alt="Snapshot">
+                            @else
+                                <span class="am-sub">—</span>
                             @endif
                         </td>
                         <td><span class="am-badge am-st-{{ $alert['status'] }} js-status">{{ $alert['status'] }}</span></td>
@@ -99,7 +107,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="8" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    <tr><td colspan="9" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -128,6 +136,19 @@
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="am-btn-save" id="amRemarkSave">Save Remark</button>
             </div>
+        </div>
+    </div>
+</div>
+
+{{-- Snapshot Preview Modal --}}
+<div class="modal fade" id="amSnapModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Snapshot</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center"><img id="amSnapImg" src="" alt="Snapshot" class="img-fluid rounded"></div>
         </div>
     </div>
 </div>
@@ -161,6 +182,17 @@
 @endsection
 
 @push('scripts')
+<style>
+.am-snap { width: 64px; height: 48px; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid #e5e7eb; }
+.am-snap:hover { box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+</style>
+<script>
+document.addEventListener('click', function (e) {
+    if (!e.target.classList.contains('js-snap')) return;
+    document.getElementById('amSnapImg').src = e.target.src;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('amSnapModal')).show();
+});
+</script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const table      = document.getElementById('amTable');

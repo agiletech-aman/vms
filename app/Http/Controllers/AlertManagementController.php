@@ -325,6 +325,18 @@ class AlertManagementController extends Controller
         ]]);
     }
 
+    /** Serves a camera alert's locally stored snapshot to users who can see the alert. */
+    public function snapshot(CameraAlert $alert)
+    {
+        abort_unless(self::canViewAlert($alert->warehouse_code), 403);
+        abort_if(!$alert->snapshot || str_starts_with($alert->snapshot, 'http'), 404);
+        abort_unless(\Illuminate\Support\Facades\Storage::disk('local')->exists($alert->snapshot), 404);
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response($alert->snapshot, null, [
+            'Cache-Control' => 'private, max-age=86400',
+        ]);
+    }
+
     private function authorizeAlert(CameraAlert $alert): void
     {
         abort_unless($alert->warehouse_code === self::officerWarehouseCode(), 403);
@@ -447,6 +459,8 @@ class AlertManagementController extends Controller
             'device'      => $alert->device_label,
             'value'       => $alert->confidence === null ? '—' : number_format($alert->confidence, 2) . $config['unit'],
             'status'      => $alert->status,
+            'snapshot'    => $alert->snapshot === null ? null
+                : (str_starts_with($alert->snapshot, 'http') ? $alert->snapshot : route('alert.management.snapshot', $alert->id)),
             'remark'      => $alert->remark === null ? null : [
                 'text' => $alert->remark,
                 'by'   => $alert->remarkAuthor?->name ?? 'Unknown',
