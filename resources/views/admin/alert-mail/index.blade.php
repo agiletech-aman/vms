@@ -227,25 +227,29 @@
                         <form action="{{ route('alert-mail.recipients.store') }}" method="POST">
                             @csrf
                             <div class="mb-3">
-                                <label class="form-label small fw-semibold">E-mail(s)</label>
-                                <textarea name="emails" rows="3" class="form-control" placeholder="a@x.com, b@x.com" required>{{ old('emails') }}</textarea>
-                                <div class="form-text">Several at once: separate with comma or new line. An existing e-mail is updated.</div>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label small fw-semibold">Name <span class="text-muted fw-normal">(optional)</span></label>
-                                <input type="text" name="name" class="form-control" value="{{ old('name') }}">
-                            </div>
-                            <div class="mb-3">
                                 <label class="form-label small fw-semibold">Recipient Type</label>
                                 <select name="scope" class="form-select js-scope">
                                     @foreach ($scopes as $key => $label)
                                         <option value="{{ $key }}" @selected(old('scope', 'all') === $key)>{{ $label }}</option>
                                     @endforeach
                                 </select>
-                                <div class="form-text">A warehouse manager only gets the data of the warehouses chosen below.</div>
+                                <div class="form-text js-scope-help" data-all="Gets every warehouse's data." data-warehouse="No e-mail needed: each selected warehouse's manager (manager e-mail from NMS) is added and gets only that warehouse's data."></div>
+                            </div>
+                            <div class="mb-3 js-email-box">
+                                <label class="form-label small fw-semibold">E-mail(s)</label>
+                                <textarea name="emails" rows="3" class="form-control" placeholder="a@x.com, b@x.com" required>{{ old('emails') }}</textarea>
+                                <div class="form-text">Several at once: separate with comma or new line. An existing e-mail is updated.</div>
+                            </div>
+                            <div class="mb-3 js-email-box">
+                                <label class="form-label small fw-semibold">Name <span class="text-muted fw-normal">(optional)</span></label>
+                                <input type="text" name="name" class="form-control" value="{{ old('name') }}">
                             </div>
                             <div class="mb-3 js-warehouse-box">
                                 <label class="form-label small fw-semibold">Warehouses</label>
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input js-all-wh" type="checkbox" name="all_warehouses" value="1" id="allWh" @checked(old('all_warehouses'))>
+                                    <label class="form-check-label small" for="allWh">All warehouses</label>
+                                </div>
                                 <input type="search" class="form-control form-control-sm mb-1 js-wh-filter" placeholder="Filter warehouses">
                                 <select name="warehouse_ids[]" class="form-select js-wh-select" multiple size="7">
                                     @foreach ($warehouses as $wh)
@@ -474,11 +478,22 @@
         if (!scope || !box) return;
         var show = scope.value === 'warehouse';
         box.classList.toggle('d-none', !show);
-        box.querySelector('.js-wh-select').disabled = !show;
+        var all = form.querySelector('.js-all-wh');
+        box.querySelector('.js-wh-select').disabled = !show || (all && all.checked);
+        // Add form: a warehouse manager's e-mail comes from the warehouse, so no e-mail box.
+        form.querySelectorAll('.js-email-box').forEach(function (el) {
+            el.classList.toggle('d-none', show);
+            el.querySelectorAll('textarea, input').forEach(function (i) { i.disabled = show; });
+        });
+        var help = form.querySelector('.js-scope-help');
+        if (help) help.textContent = help.dataset[show ? 'warehouse' : 'all'];
     }
     document.querySelectorAll('.js-scope').forEach(function (sel) {
         syncScope(sel.form);
         sel.addEventListener('change', function () { syncScope(sel.form); });
+    });
+    document.querySelectorAll('.js-all-wh').forEach(function (cb) {
+        cb.addEventListener('change', function () { syncScope(cb.form); });
     });
     document.querySelectorAll('.js-wh-filter').forEach(function (input) {
         input.addEventListener('input', function () {

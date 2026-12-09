@@ -266,6 +266,7 @@ class WarehouseResolverService
             'region_frs_id'  => $row->region_frs_id ?? $row->frs_region_id ?? null,
             'warehouse_name' => $row->warehouse_name ?? null,
             'region_name'    => $row->region_name ?? null,
+            'manager_email'  => $row->manager_email ?? null,
         ];
     }
 
