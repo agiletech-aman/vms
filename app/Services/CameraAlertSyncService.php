@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CameraAlert;
 use App\Services\Fns\FnsDetectionService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
@@ -126,6 +127,11 @@ class CameraAlertSyncService
      *
      * @return array{checked: int, filled: int}
      */
+    /**
+     * Fills in the snapshot of alerts created before snapshots were kept.
+     *
+     * @return array{checked: int, filled: int}
+     */
     public function backfillSnapshots(): array
     {
         $checked = $filled = 0;
@@ -133,36 +139,59 @@ class CameraAlertSyncService
         CameraAlert::whereNull('snapshot')->orderByDesc('id')->chunkById(50, function ($alerts) use (&$checked, &$filled) {
             foreach ($alerts as $alert) {
                 $checked++;
-                $from = $alert->first_seen_at->copy()->timezone(AlertFeedReader::FEED_TZ)->toDateString();
-                $to   = $alert->last_seen_at->copy()->timezone(AlertFeedReader::FEED_TZ)->toDateString();
-                $best = null;
-
-                for ($page = 1, $last = 1; $page <= $last && $page <= 20; $page++) {
-                    $payload = $this->detections->fetchPage($alert->type, $page, $alert->warehouse_code, $from, $to);
-                    $last    = (int) ($payload['pagination']['last_page'] ?? 1);
-
-                    foreach ($payload['data'] ?? [] as $row) {
-                        $detection = $this->normalize($row, $alert->type);
-                        if (!$detection || $detection['device_key'] !== $alert->device_key
-                            || $detection['at']->gt($alert->last_seen_at)
-                            || (!$detection['snapshot_base64'] && !$detection['snapshot_url'])) {
-                            continue;
-                        }
-                        if (!$best || $detection['at']->gt($best['at'])) {
-                            $best = $detection;
-                        }
-                    }
-                    unset($payload);
-                }
-
-                if ($best) {
-                    $this->storeSnapshot($alert, $best);
-                    $filled += $alert->snapshot !== null ? 1 : 0;
-                }
+                $filled += $this->fillSnapshot($alert) ? 1 : 0;
             }
         });
 
         return ['checked' => $checked, 'filled' => $filled];
+    }
+
+    /**
+     * Looks up the camera's latest detection between the alert's first and last
+     * sighting and keeps its image. A miss is remembered for 15 minutes so page
+     * views do not keep asking the feed.
+     */
+    public function fillSnapshot(CameraAlert $alert, int $maxPages = 20): bool
+    {
+        if ($alert->snapshot) {
+            return true;
+        }
+        $missKey = 'camera_alert_snapshot_miss:' . $alert->id;
+        if (Cache::has($missKey) || !$alert->first_seen_at || !$alert->last_seen_at) {
+            return false;
+        }
+
+        $from = $alert->first_seen_at->copy()->timezone(AlertFeedReader::FEED_TZ)->toDateString();
+        $to   = $alert->last_seen_at->copy()->timezone(AlertFeedReader::FEED_TZ)->toDateString();
+        $best = null;
+
+        for ($page = 1, $last = 1; $page <= $last && $page <= $maxPages; $page++) {
+            $payload = $this->detections->fetchPage($alert->type, $page, $alert->warehouse_code, $from, $to);
+            $last    = (int) ($payload['pagination']['last_page'] ?? 1);
+
+            foreach ($payload['data'] ?? [] as $row) {
+                $detection = $this->normalize($row, $alert->type);
+                if (!$detection || $detection['device_key'] !== $alert->device_key
+                    || $detection['at']->gt($alert->last_seen_at->copy()->addMinute())
+                    || (!$detection['snapshot_base64'] && !$detection['snapshot_url'])) {
+                    continue;
+                }
+                if (!$best || $detection['at']->gt($best['at'])) {
+                    $best = $detection;
+                }
+            }
+            unset($payload);
+        }
+
+        if ($best) {
+            $this->storeSnapshot($alert, $best);
+        }
+        if (!$alert->snapshot) {
+            Cache::put($missKey, true, now()->addMinutes(15));
+            return false;
+        }
+
+        return true;
     }
 
     private const MIME_EXT = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp'];
