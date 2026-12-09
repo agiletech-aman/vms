@@ -74,7 +74,8 @@
                         </td>
                         <td>
                             @if($alert['snapshot'])
-                                <img src="{{ $alert['snapshot'] }}" class="am-snap js-snap" loading="lazy" alt="Snapshot">
+                                <img src="{{ $alert['snapshot'] }}" class="am-snap js-snap" loading="lazy" alt="Snapshot"
+                                     onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'am-sub', textContent: '—'}))">
                             @else
                                 <span class="am-sub">—</span>
                             @endif

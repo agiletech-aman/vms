@@ -329,7 +329,13 @@ class AlertManagementController extends Controller
     public function snapshot(CameraAlert $alert)
     {
         abort_unless(self::canViewAlert($alert->warehouse_code), 403);
-        abort_if(!$alert->snapshot || str_starts_with($alert->snapshot, 'http'), 404);
+        if (!$alert->snapshot) {
+            app(\App\Services\CameraAlertSyncService::class)->fillSnapshot($alert, 5);
+        }
+        abort_if(!$alert->snapshot, 404);
+        if (str_starts_with($alert->snapshot, 'http')) {
+            return redirect()->away($alert->snapshot);
+        }
         abort_unless(\Illuminate\Support\Facades\Storage::disk('local')->exists($alert->snapshot), 404);
 
         return \Illuminate\Support\Facades\Storage::disk('local')->response($alert->snapshot, null, [
@@ -459,8 +465,10 @@ class AlertManagementController extends Controller
             'device'      => $alert->device_label,
             'value'       => $alert->confidence === null ? '—' : number_format($alert->confidence, 2) . $config['unit'],
             'status'      => $alert->status,
-            'snapshot'    => $alert->snapshot === null ? null
-                : (str_starts_with($alert->snapshot, 'http') ? $alert->snapshot : route('alert.management.snapshot', $alert->id)),
+            // Alerts without a stored image get the route too: it fetches the image on first view.
+            'snapshot'    => $alert->snapshot && str_starts_with($alert->snapshot, 'http')
+                ? $alert->snapshot
+                : route('alert.management.snapshot', $alert->id),
             'remark'      => $alert->remark === null ? null : [
                 'text' => $alert->remark,
                 'by'   => $alert->remarkAuthor?->name ?? 'Unknown',
