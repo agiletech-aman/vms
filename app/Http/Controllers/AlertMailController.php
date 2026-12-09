@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AlertMailRecipient;
 use App\Models\AlertMailSetting;
 use App\Services\AlertMail\AlertMailService;
+use App\Services\WarehouseResolverService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -72,6 +73,10 @@ class AlertMailController extends Controller
 
     public function storeRecipients(Request $request)
     {
+        if ($request->input('scope') === AlertMailRecipient::SCOPE_WAREHOUSE) {
+            return $this->storeWarehouseManagers($request);
+        }
+
         $request->validate([
             'emails' => 'required|string',
             'name'   => 'nullable|string|max:255',
@@ -97,6 +102,71 @@ class AlertMailController extends Controller
         }
 
         return back()->with('success', count($emails) . ' recipient(s) saved.');
+    }
+
+    /**
+     * "Warehouse Manager": no e-mail is typed. Each chosen warehouse's manager
+     * e-mail (warehouse_id_maps.manager_email) becomes a recipient limited to
+     * that warehouse; a manager of several chosen warehouses gets them all.
+     * Someone already set to "All Data" is left as is.
+     */
+    private function storeWarehouseManagers(Request $request)
+    {
+        $request->validate([
+            'all_warehouses'  => 'nullable|boolean',
+            'warehouse_ids'   => 'required_unless:all_warehouses,1|array',
+            'warehouse_ids.*' => 'integer|distinct|exists:warehouses,id',
+        ], ['warehouse_ids.required_unless' => 'Select at least one warehouse.']);
+
+        $warehouses = DB::table('warehouses')
+            ->when(!$request->boolean('all_warehouses'), fn ($q) => $q->whereIn('id', $request->input('warehouse_ids', [])))
+            ->get(['id', 'warehouse']);
+
+        $resolver = app(WarehouseResolverService::class);
+        $byEmail = [];
+        $missing = [];
+        foreach ($warehouses as $wh) {
+            $email = strtolower(trim((string) ($resolver->idsForLocalWarehouse((int) $wh->id)['manager_email'] ?? '')));
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $missing[] = $wh->warehouse;
+                continue;
+            }
+            $byEmail[$email]['ids'][] = (int) $wh->id;
+            $byEmail[$email]['names'][] = $wh->warehouse;
+        }
+
+        $flags = [];
+        foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
+            $flags[$g] = $request->boolean($g);
+        }
+
+        $saved = $admins = 0;
+        foreach ($byEmail as $email => $info) {
+            $recipient = AlertMailRecipient::firstOrNew(['email' => $email]);
+            if ($recipient->exists && $recipient->seesAll()) {
+                $admins++; // already receives every warehouse's data
+                continue;
+            }
+            $recipient->fill($flags + [
+                'name'          => $recipient->name ?: mb_substr(implode(', ', array_unique($info['names'])), 0, 255),
+                'scope'         => AlertMailRecipient::SCOPE_WAREHOUSE,
+                'warehouse_ids' => array_values(array_unique(array_merge($recipient->warehouse_ids ?? [], $info['ids']))),
+                'active'        => true,
+            ])->save();
+            $saved++;
+        }
+
+        $message = "{$saved} warehouse manager(s) saved.";
+        if ($admins) {
+            $message .= " {$admins} already get All Data, left unchanged.";
+        }
+        if ($missing) {
+            $shown = array_slice($missing, 0, 10);
+            $message .= ' No manager e-mail for ' . count($missing) . ' warehouse(s): ' . implode(', ', $shown)
+                . (count($missing) > 10 ? ', …' : '') . '.';
+        }
+
+        return back()->with($saved ? 'success' : 'error', $message);
     }
 
     public function updateRecipient(Request $request, AlertMailRecipient $recipient)
