@@ -75,6 +75,8 @@
                         <td>
                             @if($alert['snapshot'])
                                 <img src="{{ $alert['snapshot'] }}" class="am-snap js-snap" loading="lazy" alt="Snapshot"
+                                     data-gallery-url="{{ route('alert.management.detections', $alert['db_id']) }}"
+                                     data-alert-id="{{ $alert['id'] }}" title="View all detection images"
                                      onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'am-sub', textContent: '—'}))">
                             @else
                                 <span class="am-sub">—</span>
@@ -141,15 +143,25 @@
     </div>
 </div>
 
-{{-- Snapshot Preview Modal --}}
-<div class="modal fade" id="amSnapModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+{{-- Detection Images Gallery --}}
+<div class="modal fade am-modal" id="amSnapModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">Snapshot</h5>
+                <h5 class="modal-title">Detection Images &middot; <span class="am-mono" id="amGalleryAlertId"></span></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body text-center"><img id="amSnapImg" src="" alt="Snapshot" class="img-fluid rounded"></div>
+            <div class="modal-body">
+                <div class="text-center mb-3 d-none" id="amGalleryViewer">
+                    <img id="amSnapImg" src="" alt="Detection" class="img-fluid rounded" style="max-height:60vh">
+                    <div class="am-sub mt-1" id="amGalleryCaption"></div>
+                </div>
+                <div class="am-gallery" id="amGalleryGrid"></div>
+                <div class="text-center am-sub py-3" id="amGalleryStatus"></div>
+                <div class="text-center">
+                    <button type="button" class="btn btn-light d-none" id="amGalleryMore">Load more</button>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -186,13 +198,76 @@
 <style>
 .am-snap { width: 64px; height: 48px; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid #e5e7eb; }
 .am-snap:hover { box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+.am-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.am-gallery-item { margin: 0; cursor: pointer; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; background: #f9fafb; }
+.am-gallery-item:hover { box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+.am-gallery-item img { width: 100%; height: 110px; object-fit: cover; display: block; }
+.am-gallery-item figcaption { font-size: 11px; color: #6b7280; padding: 4px 6px; }
 </style>
 <script>
-document.addEventListener('click', function (e) {
-    if (!e.target.classList.contains('js-snap')) return;
-    document.getElementById('amSnapImg').src = e.target.src;
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('amSnapModal')).show();
-});
+(function () {
+    const modalEl = document.getElementById('amSnapModal');
+    const grid    = document.getElementById('amGalleryGrid');
+    const status  = document.getElementById('amGalleryStatus');
+    const more    = document.getElementById('amGalleryMore');
+    const viewer  = document.getElementById('amGalleryViewer');
+    const big     = document.getElementById('amSnapImg');
+    const caption = document.getElementById('amGalleryCaption');
+    let url = null, nextPage = null, count = 0, token = 0;
+
+    function show(item) {
+        big.src = item.image;
+        caption.textContent = item.at + (item.confidence == null ? '' : ` · ${item.confidence}%`);
+        viewer.classList.remove('d-none');
+    }
+
+    async function load() {
+        const mine = token;
+        more.classList.add('d-none');
+        status.textContent = 'Loading images…';
+        try {
+            const res = await fetch(`${url}?page=${nextPage}`, { headers: { Accept: 'application/json' } });
+            if (!res.ok) throw new Error();
+            const data = await res.json();
+            if (mine !== token) return; // another alert was opened meanwhile
+            data.items.forEach(item => {
+                const fig = document.createElement('figure');
+                fig.className = 'am-gallery-item';
+                const img = Object.assign(document.createElement('img'), { src: item.image, loading: 'lazy', alt: 'Detection' });
+                const cap = document.createElement('figcaption');
+                cap.textContent = item.at + (item.confidence == null ? '' : ` · ${item.confidence}%`);
+                fig.append(img, cap);
+                fig.addEventListener('click', () => show(item));
+                grid.append(fig);
+                if (count++ === 0) show(item);
+            });
+            nextPage = data.next_page;
+            status.textContent = count === 0 && !nextPage ? 'No images found in the detection feed for this alert.'
+                : `${count} image${count === 1 ? '' : 's'} loaded`;
+            more.classList.toggle('d-none', !nextPage);
+        } catch (e) {
+            if (mine !== token) return;
+            status.textContent = 'Could not load images. Please try again.';
+            more.classList.toggle('d-none', !nextPage);
+        }
+    }
+
+    more.addEventListener('click', load);
+
+    document.addEventListener('click', function (e) {
+        const thumb = e.target.closest('.js-snap');
+        if (!thumb) return;
+        token++;
+        url = thumb.dataset.galleryUrl; nextPage = 1; count = 0;
+        grid.replaceChildren();
+        viewer.classList.add('d-none');
+        document.getElementById('amGalleryAlertId').textContent = thumb.dataset.alertId;
+        // Show the stored snapshot straight away while the full set loads.
+        show({ image: thumb.src, at: 'Latest snapshot', confidence: null });
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        load();
+    });
+})();
 </script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {

@@ -343,6 +343,19 @@ class AlertManagementController extends Controller
         ]);
     }
 
+    /** A batch of the alert's detection images for the gallery, read live from the feed. */
+    public function detections(Request $request, CameraAlert $alert): JsonResponse
+    {
+        abort_unless(self::canViewAlert($alert->warehouse_code), 403);
+        abort_if(!$alert->first_seen_at || !$alert->last_seen_at, 404);
+
+        $page = max(1, (int) $request->query('page', 1));
+
+        return response()->json(
+            app(\App\Services\CameraAlertSyncService::class)->detectionImages($alert, $page)
+        );
+    }
+
     private function authorizeAlert(CameraAlert $alert): void
     {
         abort_unless($alert->warehouse_code === self::officerWarehouseCode(), 403);
