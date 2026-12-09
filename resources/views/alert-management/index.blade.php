@@ -77,7 +77,7 @@
                                 <img src="{{ $alert['snapshot'] }}" class="am-snap js-snap" loading="lazy" alt="Snapshot"
                                      data-gallery-url="{{ route('alert.management.detections', $alert['db_id']) }}"
                                      data-alert-id="{{ $alert['id'] }}" title="View all detection images"
-                                     onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'am-sub', textContent: '—'}))">
+                                     onerror="this.onerror=null; this.classList.add('am-snap-missing'); this.removeAttribute('src'); this.alt='Images';">
                             @else
                                 <span class="am-sub">—</span>
                             @endif
@@ -198,6 +198,7 @@
 <style>
 .am-snap { width: 64px; height: 48px; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid #e5e7eb; }
 .am-snap:hover { box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+.am-snap-missing { display: inline-flex; align-items: center; justify-content: center; font-size: 11px; color: #2563eb; background: #eff6ff; }
 .am-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
 .am-gallery-item { margin: 0; cursor: pointer; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; background: #f9fafb; }
 .am-gallery-item:hover { box-shadow: 0 2px 10px rgba(0,0,0,.15); }
@@ -263,7 +264,7 @@
         viewer.classList.add('d-none');
         document.getElementById('amGalleryAlertId').textContent = thumb.dataset.alertId;
         // Show the stored snapshot straight away while the full set loads.
-        show({ image: thumb.src, at: 'Latest snapshot', confidence: null });
+        if (thumb.getAttribute('src')) show({ image: thumb.src, at: 'Latest snapshot', confidence: null });
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
         load();
     });
