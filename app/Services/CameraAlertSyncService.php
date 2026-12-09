@@ -120,6 +120,51 @@ class CameraAlertSyncService
         ];
     }
 
+    /**
+     * Fills in the snapshot of alerts created before snapshots were kept, from
+     * the camera's latest detection between the alert's first and last sighting.
+     *
+     * @return array{checked: int, filled: int}
+     */
+    public function backfillSnapshots(): array
+    {
+        $checked = $filled = 0;
+
+        CameraAlert::whereNull('snapshot')->orderByDesc('id')->chunkById(50, function ($alerts) use (&$checked, &$filled) {
+            foreach ($alerts as $alert) {
+                $checked++;
+                $from = $alert->first_seen_at->copy()->timezone(AlertFeedReader::FEED_TZ)->toDateString();
+                $to   = $alert->last_seen_at->copy()->timezone(AlertFeedReader::FEED_TZ)->toDateString();
+                $best = null;
+
+                for ($page = 1, $last = 1; $page <= $last && $page <= 20; $page++) {
+                    $payload = $this->detections->fetchPage($alert->type, $page, $alert->warehouse_code, $from, $to);
+                    $last    = (int) ($payload['pagination']['last_page'] ?? 1);
+
+                    foreach ($payload['data'] ?? [] as $row) {
+                        $detection = $this->normalize($row, $alert->type);
+                        if (!$detection || $detection['device_key'] !== $alert->device_key
+                            || $detection['at']->gt($alert->last_seen_at)
+                            || (!$detection['snapshot_base64'] && !$detection['snapshot_url'])) {
+                            continue;
+                        }
+                        if (!$best || $detection['at']->gt($best['at'])) {
+                            $best = $detection;
+                        }
+                    }
+                    unset($payload);
+                }
+
+                if ($best) {
+                    $this->storeSnapshot($alert, $best);
+                    $filled += $alert->snapshot !== null ? 1 : 0;
+                }
+            }
+        });
+
+        return ['checked' => $checked, 'filled' => $filled];
+    }
+
     private const MIME_EXT = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp'];
 
     /**
