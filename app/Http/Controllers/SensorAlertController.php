@@ -30,7 +30,7 @@ class SensorAlertController extends Controller
     {
         abort_unless(AlertManagementController::canViewAlert($sensorAlert->warehouse_code), 403);
 
-        $sensorAlert->load('actions.author:id,name');
+        $sensorAlert->load(['actions.author:id,name', 'readings']);
         $current = $this->alerts->currentReading($sensorAlert);
 
         return response()->json([
@@ -40,11 +40,13 @@ class SensorAlertController extends Controller
             'status'             => $sensorAlert->status,
             'device'             => $sensorAlert->device_label,
             'start_time'         => AlertManagementController::formatTime($sensorAlert->start_time),
+            'start_reading'      => $sensorAlert->start_reading,
             'max_reading'        => $sensorAlert->max_reading,
             'max_reading_at'     => AlertManagementController::formatTime($sensorAlert->max_reading_at),
             'current_reading'    => $current['value'],
             'current_reading_at' => AlertManagementController::formatTime($current['at']),
             'current_is_live'    => $current['live'],
+            'trend'              => $this->trend($sensorAlert, $current),
             'compartment_closed' => $this->alerts->isFumigationPending($sensorAlert),
             'close_block_reason' => $this->alerts->closeBlockReason($sensorAlert),
             'options'            => $this->alerts->options($sensorAlert->device_type),
@@ -55,6 +57,33 @@ class SensorAlertController extends Controller
                 'at'      => AlertManagementController::formatTime($action->created_at),
             ])->values(),
         ]);
+    }
+
+    /**
+     * Points for the reading graph: every stored reading, or for alerts synced
+     * before readings were stored, the start / max / last readings. The current
+     * reading is added at the end when it is newer.
+     *
+     * @return list<array{t: int, v: float}> t in epoch milliseconds
+     */
+    private function trend(SensorAlert $alert, array $current): array
+    {
+        $points = $alert->readings->map(fn ($r) => [$r->read_at, $r->value])->all();
+
+        if (!$points) {
+            $points = array_filter([
+                [$alert->start_time, $alert->start_reading],
+                [$alert->max_reading_at, $alert->max_reading],
+                [$alert->last_reading_at, $alert->last_reading],
+            ], fn ($p) => $p[0] && $p[1] !== null);
+        }
+        if ($current['at'] && $current['at']->gt($alert->last_reading_at)) {
+            $points[] = [$current['at'], $current['value']];
+        }
+
+        return collect($points)
+            ->map(fn ($p) => ['t' => $p[0]->getTimestampMs(), 'v' => (float) $p[1]])
+            ->unique('t')->sortBy('t')->values()->all();
     }
 
     public function storeAction(StoreSensorAlertActionRequest $request, SensorAlert $sensorAlert): JsonResponse

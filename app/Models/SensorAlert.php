@@ -21,6 +21,7 @@ class SensorAlert extends Model
 
     protected $casts = [
         'start_time'      => 'datetime',
+        'start_reading'   => 'float',
         'max_reading'     => 'float',
         'max_reading_at'  => 'datetime',
         'last_reading'    => 'float',
@@ -31,6 +32,11 @@ class SensorAlert extends Model
     public function actions(): HasMany
     {
         return $this->hasMany(AlertAction::class, 'alert_id')->orderBy('id');
+    }
+
+    public function readings(): HasMany
+    {
+        return $this->hasMany(SensorAlertReading::class, 'alert_id')->orderBy('read_at');
     }
 
     public function isClosed(): bool
