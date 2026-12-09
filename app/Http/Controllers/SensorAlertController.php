@@ -43,6 +43,10 @@ class SensorAlertController extends Controller
             'start_reading'      => $sensorAlert->start_reading,
             'max_reading'        => $sensorAlert->max_reading,
             'max_reading_at'     => AlertManagementController::formatTime($sensorAlert->max_reading_at),
+            // The last reading recorded while the alert was open; only final once it is closed.
+            'end_reading'        => $sensorAlert->isClosed() ? $sensorAlert->last_reading : null,
+            'end_reading_at'     => $sensorAlert->isClosed() ? AlertManagementController::formatTime($sensorAlert->last_reading_at) : null,
+            'closed_at'          => AlertManagementController::formatTime($sensorAlert->closed_at),
             'current_reading'    => $current['value'],
             'current_reading_at' => AlertManagementController::formatTime($current['at']),
             'current_is_live'    => $current['live'],
