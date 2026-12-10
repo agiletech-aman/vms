@@ -344,6 +344,12 @@
                 @if($isSuperAdmin || $user->hasRole('admin'))
                 <li class="menu-title">Alert Management</li>
                 @include('layout.sidebar-alert-management')
+                <li class="{{ $isActive('alert-mails.info') ? 'sb-active' : '' }}">
+                    <a href="{{ route('alert-mails.info') }}" class="waves-effect">
+                        <i class="ri-mail-send-line text-warning"></i>
+                        <span>Alert Mail Schedule</span>
+                    </a>
+                </li>
                 @endif
 
                 <li class="menu-title">CCTV</li>

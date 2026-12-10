@@ -80,6 +80,11 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
         Route::delete('/alert-mail/recipients/{recipient}',[\App\Http\Controllers\AlertMailController::class, 'destroyRecipient'])->name('alert-mail.recipients.destroy');
     });
 
+    /* ALERT MAILS — read-only info page: admin + superadmin */
+    Route::view('/alert-mails', 'mail-report.index')
+        ->middleware('role:superadmin|admin')
+        ->name('alert-mails.info');
+
     /* PROFILE */
     Route::get('/profile',    [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile',  [ProfileController::class, 'update'])->name('profile.update');
