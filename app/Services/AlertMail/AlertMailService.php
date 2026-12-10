@@ -145,8 +145,12 @@ class AlertMailService
         $counts = [];
         $sent = 0;
         $built = [];
-        foreach ($recipients->groupBy(fn (AlertMailRecipient $r) => implode(',', $r->reportTimes())) as $batch) {
+        // Batches share report times and report length (last N days, or since the previous send).
+        foreach ($recipients->groupBy(fn (AlertMailRecipient $r) => implode(',', $r->reportTimes()) . '|' . $r->report_days) as $batch) {
             [$from, $to] = $report->window($batch->first()->reportTimes(), $at);
+            if ($batch->first()->report_days) {
+                $from = $to->subDays($batch->first()->report_days);
+            }
             $key = $from->toIso8601String() . '|' . $to->toIso8601String();
             $sheets = $built[$key] ??= $report->sheets($from, $to);
             $counts = array_map('count', $sheets);

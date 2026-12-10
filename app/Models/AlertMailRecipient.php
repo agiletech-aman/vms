@@ -49,6 +49,7 @@ class AlertMailRecipient extends Model
         'days'          => 'array',
         'report_times'  => 'array',
         'offline_times' => 'array',
+        'report_days'   => 'integer',
     ];
 
     /** @var array{codes: array<string, true>, names: array<string, true>}|null */
@@ -95,7 +96,7 @@ class AlertMailRecipient extends Model
 
     public function hasOwnSchedule(): bool
     {
-        return !empty($this->days) || !empty($this->report_times);
+        return !empty($this->days) || !empty($this->report_times) || !empty($this->report_days);
     }
 
     /** @return string[] alert report sheets this recipient gets, from its groups */
@@ -117,7 +118,15 @@ class AlertMailRecipient extends Model
         $days = $this->days();
         $dayText = count($days) === 7 ? 'Every day' : implode(', ', array_map(fn ($d) => self::DAYS[$d], $days));
 
-        return $dayText . ' · ' . (implode(', ', $this->reportTimes()) ?: 'no time');
+        return $dayText . ' · ' . (implode(', ', $this->reportTimes()) ?: 'no time') . ' · ' . $this->periodText();
+    }
+
+    /** How much data the alert report covers, e.g. "last 7 days" or "since previous send". */
+    public function periodText(): string
+    {
+        return $this->report_days
+            ? 'last ' . $this->report_days . ' day' . ($this->report_days > 1 ? 's' : '')
+            : 'since previous send';
     }
 
     public function seesAll(): bool
