@@ -262,16 +262,6 @@
                             <label class="form-label small fw-semibold">Receives</label>
                             <div class="mb-3">
                                 @foreach ($groups as $key => $label)
-                                    @if ($key === 'offline')
-                                        <div class="small fw-semibold text-muted mt-2">{{ $label }}</div>
-                                        @foreach ($offlineTypes as $type)
-                                            <div class="form-check form-switch">
-                                                <input class="form-check-input" type="checkbox" name="offline_types[]" value="{{ $type }}" id="new_off_{{ \Illuminate\Support\Str::slug($type) }}" @checked(in_array($type, old('offline_types', $offlineTypes), true))>
-                                                <label class="form-check-label" for="new_off_{{ \Illuminate\Support\Str::slug($type) }}">{{ $type }}</label>
-                                            </div>
-                                        @endforeach
-                                        @continue
-                                    @endif
                                     <div class="form-check form-switch">
                                         <input class="form-check-input" type="checkbox" name="{{ $key }}" value="1" id="new_{{ $key }}" checked>
                                         <label class="form-check-label" for="new_{{ $key }}">{{ $label }}</label>
@@ -331,18 +321,6 @@
                                                 data-warehouses='@json($r->warehouse_ids ?? [])'>Edit</button>
                                     </td>
                                     @foreach ($groups as $key => $label)
-                                        @if ($key === 'offline')
-                                            @php $rTypes = $r->offlineTypes(); @endphp
-                                            <td class="small text-nowrap">
-                                                @foreach ($offlineTypes as $type)
-                                                    <div class="form-check form-switch mb-0">
-                                                        <input form="r{{ $r->id }}" type="checkbox" class="form-check-input" name="offline_types[]" value="{{ $type }}" id="r{{ $r->id }}_{{ \Illuminate\Support\Str::slug($type) }}" @checked(in_array($type, $rTypes, true)) onchange="this.form.submit()">
-                                                        <label class="form-check-label" for="r{{ $r->id }}_{{ \Illuminate\Support\Str::slug($type) }}">{{ $type }}</label>
-                                                    </div>
-                                                @endforeach
-                                            </td>
-                                            @continue
-                                        @endif
                                         <td class="text-center">
                                             <div class="form-check form-switch">
                                                 <input form="r{{ $r->id }}" type="checkbox" class="form-check-input" name="{{ $key }}" value="1" @checked($r->$key) onchange="this.form.submit()" title="{{ $label }}">
