@@ -158,7 +158,7 @@
         {{-- ============ RECIPIENTS ============ --}}
         <div class="tab-pane fade show active" id="tab-recipients">
             <div class="row g-4">
-                <div class="col-xl-4">
+                <div class="col-xl-7 col-xxl-6">
                     <div class="am-block">
                         <h6 class="mb-3"><i class="ri-user-add-line text-primary"></i> Add recipients</h6>
                         <form action="{{ route('alert-mail.recipients.store') }}" method="POST">
@@ -238,7 +238,90 @@
                     </div>
                 </div>
 
-                <div class="col-xl-8">
+            </div>
+        
+        </div>
+
+        {{-- ============ SENDER ============ --}}
+        <div class="tab-pane fade" id="tab-sender">
+            <div class="row g-4">
+                <div class="col-xl-7">
+                    <form action="{{ route('alert-mail.settings') }}" method="POST">
+                        @csrf
+                        <div class="am-block mb-3 d-flex align-items-center justify-content-between">
+                            <div>
+                                <div class="fw-semibold">Send alert e-mails</div>
+                                <div class="small text-muted">Master switch for every alert mail and report.</div>
+                            </div>
+                            <div class="form-check form-switch fs-4 mb-0">
+                                <input class="form-check-input" type="checkbox" name="enabled" value="1" id="enabled" @checked(old('enabled', $settings->enabled))>
+                            </div>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label small fw-semibold">SMTP Host</label>
+                                <input type="text" name="host" class="form-control" placeholder="smtp.gmail.com" value="{{ old('host', $settings->host) }}" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Port</label>
+                                <input type="number" name="port" id="smtpPort" class="form-control" value="{{ old('port', $settings->port) }}" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Encryption</label>
+                                <select name="encryption" id="smtpEnc" class="form-select">
+                                    @foreach (['tls' => 'TLS (587)', 'ssl' => 'SSL (465)', '' => 'None'] as $v => $l)
+                                        <option value="{{ $v }}" @selected(old('encryption', $settings->encryption ?? '') === $v)>{{ $l }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">Username</label>
+                                <input type="text" name="username" class="form-control" value="{{ old('username', $settings->username) }}" autocomplete="off">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Password / App password</label>
+                                <div class="input-group">
+                                    <input type="password" name="password" id="smtpPass" class="form-control" autocomplete="new-password"
+                                           placeholder="{{ $settings->exists && $settings->password ? '•••••••• saved — leave blank to keep' : '' }}">
+                                    <button type="button" class="btn btn-outline-secondary" id="togglePass" title="Show / hide"><i class="ri-eye-line"></i></button>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">From Address</label>
+                                <input type="email" name="from_address" class="form-control" value="{{ old('from_address', $settings->from_address) }}" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold">From Name</label>
+                                <input type="text" name="from_name" class="form-control" placeholder="{{ config('app.name') }}" value="{{ old('from_name', $settings->from_name) }}">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-success mt-3"><i class="ri-save-line"></i> Save Sender</button>
+                    </form>
+                </div>
+
+                <div class="col-xl-5">
+                    <div class="am-block">
+                        <h6 class="mb-1"><i class="ri-mail-check-line text-primary"></i> Send a test mail</h6>
+                        <div class="small text-muted mb-3">Uses the saved settings. Save first if you changed anything.</div>
+                        <form action="{{ route('alert-mail.test') }}" method="POST">
+                            @csrf
+                            <div class="input-group">
+                                <input type="email" name="test_email" class="form-control" placeholder="you@example.com" value="{{ old('test_email') }}" required>
+                                <button type="submit" class="btn btn-primary"><i class="ri-send-plane-line"></i> Send</button>
+                            </div>
+                        </form>
+                        <hr>
+                        <div class="small text-muted">
+                            <div class="fw-semibold text-body mb-1">Gmail tip</div>
+                            Host <code>smtp.gmail.com</code>, port <code>587</code>, TLS, and an <b>App password</b> (not your normal password).
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- ============ VIEW ============ --}}
+        <div class="tab-pane fade" id="tab-view">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <h6 class="mb-0">Recipients <span class="text-muted fw-normal small">· changes save instantly</span></h6>
                         <div class="input-group input-group-sm" style="max-width: 240px;">
@@ -329,98 +412,15 @@
                                 </tr>
                             @empty
                                 <tr><td colspan="{{ count($groups) + 5 }}" class="text-center text-muted py-5">
-                                    <i class="ri-mail-add-line fs-2 d-block mb-2"></i>No recipients yet. Add the first one on the left.
+                                    <i class="ri-mail-add-line fs-2 d-block mb-2"></i>No recipients yet. Add the first one under Recipients.
                                 </td></tr>
                             @endforelse
                             <tr id="noMatch" hidden><td colspan="{{ count($groups) + 5 }}" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
                             </tbody>
                         </table>
                     </div>
-                </div>
-            </div>
-        
-        </div>
 
-        {{-- ============ SENDER ============ --}}
-        <div class="tab-pane fade" id="tab-sender">
-            <div class="row g-4">
-                <div class="col-xl-7">
-                    <form action="{{ route('alert-mail.settings') }}" method="POST">
-                        @csrf
-                        <div class="am-block mb-3 d-flex align-items-center justify-content-between">
-                            <div>
-                                <div class="fw-semibold">Send alert e-mails</div>
-                                <div class="small text-muted">Master switch for every alert mail and report.</div>
-                            </div>
-                            <div class="form-check form-switch fs-4 mb-0">
-                                <input class="form-check-input" type="checkbox" name="enabled" value="1" id="enabled" @checked(old('enabled', $settings->enabled))>
-                            </div>
-                        </div>
-                        <div class="row g-3">
-                            <div class="col-md-8">
-                                <label class="form-label small fw-semibold">SMTP Host</label>
-                                <input type="text" name="host" class="form-control" placeholder="smtp.gmail.com" value="{{ old('host', $settings->host) }}" required>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label small fw-semibold">Port</label>
-                                <input type="number" name="port" id="smtpPort" class="form-control" value="{{ old('port', $settings->port) }}" required>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label small fw-semibold">Encryption</label>
-                                <select name="encryption" id="smtpEnc" class="form-select">
-                                    @foreach (['tls' => 'TLS (587)', 'ssl' => 'SSL (465)', '' => 'None'] as $v => $l)
-                                        <option value="{{ $v }}" @selected(old('encryption', $settings->encryption ?? '') === $v)>{{ $l }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label small fw-semibold">Username</label>
-                                <input type="text" name="username" class="form-control" value="{{ old('username', $settings->username) }}" autocomplete="off">
-                            </div>
-                            <div class="col-12">
-                                <label class="form-label small fw-semibold">Password / App password</label>
-                                <div class="input-group">
-                                    <input type="password" name="password" id="smtpPass" class="form-control" autocomplete="new-password"
-                                           placeholder="{{ $settings->exists && $settings->password ? '•••••••• saved — leave blank to keep' : '' }}">
-                                    <button type="button" class="btn btn-outline-secondary" id="togglePass" title="Show / hide"><i class="ri-eye-line"></i></button>
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label small fw-semibold">From Address</label>
-                                <input type="email" name="from_address" class="form-control" value="{{ old('from_address', $settings->from_address) }}" required>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label small fw-semibold">From Name</label>
-                                <input type="text" name="from_name" class="form-control" placeholder="{{ config('app.name') }}" value="{{ old('from_name', $settings->from_name) }}">
-                            </div>
-                        </div>
-                        <button type="submit" class="btn btn-success mt-3"><i class="ri-save-line"></i> Save Sender</button>
-                    </form>
-                </div>
-
-                <div class="col-xl-5">
-                    <div class="am-block">
-                        <h6 class="mb-1"><i class="ri-mail-check-line text-primary"></i> Send a test mail</h6>
-                        <div class="small text-muted mb-3">Uses the saved settings. Save first if you changed anything.</div>
-                        <form action="{{ route('alert-mail.test') }}" method="POST">
-                            @csrf
-                            <div class="input-group">
-                                <input type="email" name="test_email" class="form-control" placeholder="you@example.com" value="{{ old('test_email') }}" required>
-                                <button type="submit" class="btn btn-primary"><i class="ri-send-plane-line"></i> Send</button>
-                            </div>
-                        </form>
-                        <hr>
-                        <div class="small text-muted">
-                            <div class="fw-semibold text-body mb-1">Gmail tip</div>
-                            Host <code>smtp.gmail.com</code>, port <code>587</code>, TLS, and an <b>App password</b> (not your normal password).
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        {{-- ============ VIEW ============ --}}
-        <div class="tab-pane fade" id="tab-view">
+            <hr class="my-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div>
                     <h6 class="mb-1"><i class="ri-eye-line text-primary"></i> Who gets what, when</h6>
