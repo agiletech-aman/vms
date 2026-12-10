@@ -158,7 +158,7 @@
         {{-- ============ RECIPIENTS ============ --}}
         <div class="tab-pane fade show active" id="tab-recipients">
             <div class="row g-4">
-                <div class="col-xl-7 col-xxl-6">
+                <div class="col-12">
                     <div class="am-block">
                         <h6 class="mb-3"><i class="ri-user-add-line text-primary"></i> Add recipients</h6>
                         <form action="{{ route('alert-mail.recipients.store') }}" method="POST">
