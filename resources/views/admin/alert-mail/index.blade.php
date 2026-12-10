@@ -178,7 +178,7 @@
                             <div class="mb-3 js-email-box">
                                 <label class="form-label small fw-semibold">E-mail(s)</label>
                                 <textarea name="emails" rows="3" class="form-control" placeholder="a@x.com, b@x.com" required>{{ old('emails') }}</textarea>
-                                <div class="form-text">Several at once: separate with comma or new line. An existing e-mail is updated.</div>
+                                <div class="form-text">Several at once: separate with comma or new line. An e-mail already in the list is added again as a separate entry, with its own schedule.</div>
                             </div>
                             <div class="mb-3 js-email-box">
                                 <label class="form-label small fw-semibold">Name <span class="text-muted fw-normal">(optional)</span></label>

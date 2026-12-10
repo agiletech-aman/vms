@@ -473,11 +473,25 @@ class AlertMailService
             $batches[] = [[$r->email], fn () => $build($r)];
         }
 
+        // The same e-mail may be in several rows (each with its own schedule). Instant alerts
+        // (gas / camera / face) go to it once; scheduled reports go once per row on purpose.
+        $instant = in_array($group, ['gas', 'camera', 'face'], true);
+        $mailed = [];
+
         foreach ($batches as [$to, $make]) {
+            if ($instant) {
+                $to = array_values(array_diff($to, $mailed));
+                if ($to === []) {
+                    continue;
+                }
+            }
             try {
                 $mail = $make();
                 if ($mail === null) {
                     continue;
+                }
+                if ($instant) {
+                    array_push($mailed, ...$to);
                 }
                 $this->mailer($settings)->to($to)->send($mail);
                 $sent++;
