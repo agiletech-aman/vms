@@ -97,6 +97,14 @@ class AlertMailController extends Controller
         foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
             $flags[$g] = $request->boolean($g);
         }
+        // Days / times from the add form (sent only by the form; other callers keep the default).
+        if ($request->has('report_times')) {
+            $schedule = self::scheduleFrom($request);
+            if (is_string($schedule)) {
+                return back()->withInput()->with('error', $schedule);
+            }
+            $flags += $schedule;
+        }
 
         foreach ($emails as $email) {
             AlertMailRecipient::updateOrCreate(
@@ -142,6 +150,14 @@ class AlertMailController extends Controller
         $flags = [];
         foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
             $flags[$g] = $request->boolean($g);
+        }
+        // Days / times from the add form (sent only by the form; other callers keep the default).
+        if ($request->has('report_times')) {
+            $schedule = self::scheduleFrom($request);
+            if (is_string($schedule)) {
+                return back()->withInput()->with('error', $schedule);
+            }
+            $flags += $schedule;
         }
 
         $saved = $admins = 0;
@@ -207,6 +223,14 @@ class AlertMailController extends Controller
         foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
             $flags[$g] = $request->boolean($g);
         }
+        // Days / times from the add form (sent only by the form; other callers keep the default).
+        if ($request->has('report_times')) {
+            $schedule = self::scheduleFrom($request);
+            if (is_string($schedule)) {
+                return back()->withInput()->with('error', $schedule);
+            }
+            $flags += $schedule;
+        }
 
         $saved = $admins = 0;
         foreach ($byEmail as $email => $names) {
@@ -241,30 +265,11 @@ class AlertMailController extends Controller
     {
         // The schedule dialog: own days and times; a blank field means "use the default".
         if ($request->has('schedule')) {
-            $request->validate([
-                'days'          => 'nullable|array',
-                'days.*'        => Rule::in(array_keys(AlertMailRecipient::DAYS)),
-                'report_times'  => 'nullable|string|max:200',
-                'offline_times' => 'nullable|string|max:200',
-            ]);
-            $times = [];
-            foreach (['report_times', 'offline_times'] as $field) {
-                $raw = array_filter(array_map('trim', preg_split('/[\s,;]+/', (string) $request->input($field))));
-                $times[$field] = AlertMailSetting::normalizeTimes($raw);
-                if (count($times[$field]) !== count(array_unique($raw))) {
-                    return back()->with('error', 'Times must be HH:MM (24 hour), separated by comma, e.g. 09:30, 17:00.');
-                }
+            $schedule = self::scheduleFrom($request);
+            if (is_string($schedule)) {
+                return back()->with('error', $schedule);
             }
-            $days = array_values(array_map('intval', $request->input('days', [])));
-            if ($days === []) {
-                return back()->with('error', 'Select at least one day.');
-            }
-            sort($days);
-            $recipient->update([
-                'days'          => count($days) === count(AlertMailRecipient::DAYS) ? null : $days,
-                'report_times'  => $times['report_times'] ?: null,
-                'offline_times' => $times['offline_times'] ?: null,
-            ]);
+            $recipient->update($schedule);
 
             return back()->with('success', "{$recipient->email} schedule saved: {$recipient->scheduleSummary()}.");
         }
@@ -284,6 +289,38 @@ class AlertMailController extends Controller
         $recipient->update($data);
 
         return back()->with('success', "{$recipient->email} updated.");
+    }
+
+    /**
+     * Own days and times from the add form or the schedule dialog.
+     * All days ticked / blank times are stored as null = the default schedule.
+     * @return array{days: ?array, report_times: ?array, offline_times: ?array}|string the values, or an error message
+     */
+    private static function scheduleFrom(Request $request): array|string
+    {
+        $times = [];
+        foreach (['report_times', 'offline_times'] as $field) {
+            $raw = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\s,;]+/', (string) $request->input($field))))));
+            $times[$field] = AlertMailSetting::normalizeTimes($raw);
+            if (count($raw) !== count(array_filter($raw, fn ($t) => AlertMailSetting::normalizeTimes([$t]) !== []))) {
+                return 'Times must be HH:MM (24 hour), separated by comma, e.g. 09:30, 17:00.';
+            }
+        }
+
+        $days = array_values(array_unique(array_intersect(
+            array_keys(AlertMailRecipient::DAYS),
+            array_map('intval', (array) $request->input('days', [])),
+        )));
+        if ($days === []) {
+            return 'Select at least one day.';
+        }
+        sort($days);
+
+        return [
+            'days'          => count($days) === count(AlertMailRecipient::DAYS) ? null : $days,
+            'report_times'  => $times['report_times'] ?: null,
+            'offline_times' => $times['offline_times'] ?: null,
+        ];
     }
 
     private static function scopeRules(): array

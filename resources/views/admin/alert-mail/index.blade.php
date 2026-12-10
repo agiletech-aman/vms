@@ -120,106 +120,15 @@
 <div class="card">
     <div class="card-header bg-transparent p-0 border-bottom">
         <ul class="nav am-tabs px-2" role="tablist">
-            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-schedule" type="button" data-tab="schedule"><i class="ri-time-line me-1"></i> Schedule</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-recipients" type="button" data-tab="recipients"><i class="ri-group-line me-1"></i> Recipients <span class="badge bg-primary-subtle text-primary ms-1">{{ $recipients->count() }}</span></button></li>
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-recipients" type="button" data-tab="recipients"><i class="ri-group-line me-1"></i> Recipients &amp; Schedule <span class="badge bg-primary-subtle text-primary ms-1">{{ $recipients->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-sender" type="button" data-tab="sender"><i class="ri-mail-settings-line me-1"></i> Sender (SMTP)</button></li>
         </ul>
     </div>
 
     <div class="card-body tab-content p-3 p-md-4">
 
-        {{-- ============ SCHEDULE ============ --}}
-        <div class="tab-pane fade show active" id="tab-schedule">
-            <div class="alert alert-light border small py-2 mb-3">
-                <i class="ri-flashlight-line text-danger"></i> <b>Fire / Smoke / Rodent</b> mails always go out instantly. The reports below go out at the times you set here.
-            </div>
-
-            <form action="{{ route('alert-mail.schedule') }}" method="POST" id="scheduleForm">
-                @csrf
-                <div class="row g-3">
-                    {{-- Alert report --}}
-                    <div class="col-lg-6">
-                        <div class="am-block">
-                            <div class="am-block-head">
-                                <div class="ic bg-success-subtle text-success"><i class="ri-file-excel-2-line"></i></div>
-                                <div class="flex-grow-1">
-                                    <h6 class="mb-1">Alert Report</h6>
-                                    <div class="small text-muted">Excel of Fire, Smoke, Rodent, CO2, PH3 and Unknown Faces. Each mail covers the time since the previous one.</div>
-                                </div>
-                            </div>
-                            <label class="form-label small fw-semibold text-muted mb-2">SEND AT</label>
-                            <div class="am-chips" data-name="report_times[]">
-                                @foreach ($reportTimes as $t)
-                                    <span class="am-chip"><input type="time" name="report_times[]" value="{{ $t }}" required><button type="button" class="am-del" title="Remove"><i class="ri-close-line"></i></button></span>
-                                @endforeach
-                                <button type="button" class="am-add-chip"><i class="ri-add-line"></i> Add time</button>
-                            </div>
-                            <div class="small text-muted mt-3 am-preview" data-for="report"></div>
-                            <button type="submit" form="sendReportNow" class="btn btn-sm btn-outline-success mt-3" onclick="return confirm('Send the alert report to all recipients now?')">
-                                <i class="ri-send-plane-line"></i> Send now
-                            </button>
-                        </div>
-                    </div>
-
-                    {{-- Offline report --}}
-                    <div class="col-lg-6">
-                        <div class="am-block">
-                            <div class="am-block-head">
-                                <div class="ic bg-warning-subtle text-warning"><i class="ri-wifi-off-line"></i></div>
-                                <div class="flex-grow-1">
-                                    <h6 class="mb-1">Device Offline Report</h6>
-                                    <div class="small text-muted">Devices that are offline at the moment the mail goes out, one Excel sheet per type.</div>
-                                </div>
-                            </div>
-                            <label class="form-label small fw-semibold text-muted mb-2">SEND AT</label>
-                            <div class="am-chips" data-name="offline_times[]">
-                                @foreach ($offlineTimes as $t)
-                                    <span class="am-chip"><input type="time" name="offline_times[]" value="{{ $t }}" required><button type="button" class="am-del" title="Remove"><i class="ri-close-line"></i></button></span>
-                                @endforeach
-                                <button type="button" class="am-add-chip"><i class="ri-add-line"></i> Add time</button>
-                            </div>
-
-                            <div class="d-flex justify-content-between align-items-center mt-3 mb-2">
-                                <label class="form-label small fw-semibold text-muted mb-0">INCLUDE DEVICES</label>
-                                <div class="small">
-                                    <a href="#" class="text-decoration-none" data-am-types="all">All</a> &middot;
-                                    <a href="#" class="text-decoration-none" data-am-types="none">None</a>
-                                </div>
-                            </div>
-                            <div class="row g-2">
-                                @foreach ($offlineTypes as $type)
-                                    <div class="col-6 col-md-4">
-                                        <label class="am-type">
-                                            <input type="checkbox" name="offline_types[]" value="{{ $type }}" @checked(in_array($type, $chosenTypes, true))>
-                                            <span class="box">
-                                                <i class="{{ $typeIcons[$type] ?? 'ri-device-line' }} main"></i>
-                                                <span class="small fw-semibold">{{ $type }}</span>
-                                                <i class="ri-checkbox-circle-fill tick"></i>
-                                            </span>
-                                        </label>
-                                    </div>
-                                @endforeach
-                            </div>
-                            <div class="small text-muted mt-2"><i class="ri-information-line"></i> CO2 / PH3 sensors are listed per warehouse (offline count), as the sensor API gives no per-sensor list.</div>
-                            <button type="submit" form="sendOfflineNow" class="btn btn-sm btn-outline-warning mt-3" onclick="return confirm('Send the device offline report now? (uses the saved device types)')">
-                                <i class="ri-send-plane-line"></i> Send now
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="am-sticky-save d-flex align-items-center gap-3">
-                    <button type="submit" class="btn btn-success"><i class="ri-save-line"></i> Save Schedule</button>
-                    <span class="small text-muted" id="dirtyNote" hidden><i class="ri-error-warning-line text-warning"></i> Unsaved changes</span>
-                    <span class="small text-muted ms-auto d-none d-md-inline">No time = that mail is not sent.</span>
-                </div>
-            </form>
-            <form id="sendReportNow" action="{{ route('alert-mail.send-now') }}" method="POST" class="d-none">@csrf<input type="hidden" name="type" value="report"></form>
-            <form id="sendOfflineNow" action="{{ route('alert-mail.send-now') }}" method="POST" class="d-none">@csrf<input type="hidden" name="type" value="offline"></form>
-        </div>
-
         {{-- ============ RECIPIENTS ============ --}}
-        <div class="tab-pane fade" id="tab-recipients">
+        <div class="tab-pane fade show active" id="tab-recipients">
             <div class="row g-4">
                 <div class="col-xl-4">
                     <div class="am-block">
@@ -281,6 +190,26 @@
                                         <label class="form-check-label" for="new_{{ $key }}">{{ $label }}</label>
                                     </div>
                                 @endforeach
+                            </div>
+                            <label class="form-label small fw-semibold">Days</label>
+                            <div class="d-flex flex-wrap gap-2 mb-2">
+                                @foreach (\App\Models\AlertMailRecipient::DAYS as $num => $day)
+                                    <div class="form-check form-check-inline me-1">
+                                        <input class="form-check-input" type="checkbox" name="days[]" value="{{ $num }}" id="newDay{{ $num }}" @checked(in_array($num, array_map('intval', old('days', array_keys(\App\Models\AlertMailRecipient::DAYS)))))>
+                                        <label class="form-check-label small" for="newDay{{ $num }}">{{ $day }}</label>
+                                    </div>
+                                @endforeach
+                            </div>
+                            <div class="row g-2 mb-3">
+                                <div class="col-6">
+                                    <label class="form-label small fw-semibold">Report times</label>
+                                    <input type="text" name="report_times" class="form-control form-control-sm" value="{{ old('report_times') }}" placeholder="Default: {{ implode(', ', $settings->reportTimes()) ?: 'none' }}">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small fw-semibold">Offline times</label>
+                                    <input type="text" name="offline_times" class="form-control form-control-sm" value="{{ old('offline_times') }}" placeholder="Default: {{ implode(', ', $settings->offlineTimes()) ?: 'none' }}">
+                                </div>
+                                <div class="col-12 form-text mt-0">24 hour HH:MM, comma separated, e.g. 09:30, 17:00. Blank = default schedule.</div>
                             </div>
                             <button type="submit" class="btn btn-primary w-100"><i class="ri-add-line"></i> Add</button>
                         </form>
@@ -388,7 +317,99 @@
                     </div>
                 </div>
             </div>
-        </div>
+        
+            {{-- Default schedule: used by recipients that have no own days / times --}}
+            <hr class="my-4">
+            <h6 class="mb-1"><i class="ri-time-line text-primary"></i> Default schedule</h6>
+            <p class="small text-muted mb-3">Used for every recipient that has no own times (set them per recipient with <b>Schedule</b> in the table, or when adding).</p>
+
+            <div class="alert alert-light border small py-2 mb-3">
+                <i class="ri-flashlight-line text-danger"></i> <b>Fire / Smoke / Rodent</b> mails always go out instantly. The reports below go out at the times you set here.
+            </div>
+
+            <form action="{{ route('alert-mail.schedule') }}" method="POST" id="scheduleForm">
+                @csrf
+                <div class="row g-3">
+                    {{-- Alert report --}}
+                    <div class="col-lg-6">
+                        <div class="am-block">
+                            <div class="am-block-head">
+                                <div class="ic bg-success-subtle text-success"><i class="ri-file-excel-2-line"></i></div>
+                                <div class="flex-grow-1">
+                                    <h6 class="mb-1">Alert Report</h6>
+                                    <div class="small text-muted">Excel of Fire, Smoke, Rodent, CO2, PH3 and Unknown Faces. Each mail covers the time since the previous one.</div>
+                                </div>
+                            </div>
+                            <label class="form-label small fw-semibold text-muted mb-2">SEND AT</label>
+                            <div class="am-chips" data-name="report_times[]">
+                                @foreach ($reportTimes as $t)
+                                    <span class="am-chip"><input type="time" name="report_times[]" value="{{ $t }}" required><button type="button" class="am-del" title="Remove"><i class="ri-close-line"></i></button></span>
+                                @endforeach
+                                <button type="button" class="am-add-chip"><i class="ri-add-line"></i> Add time</button>
+                            </div>
+                            <div class="small text-muted mt-3 am-preview" data-for="report"></div>
+                            <button type="submit" form="sendReportNow" class="btn btn-sm btn-outline-success mt-3" onclick="return confirm('Send the alert report to all recipients now?')">
+                                <i class="ri-send-plane-line"></i> Send now
+                            </button>
+                        </div>
+                    </div>
+
+                    {{-- Offline report --}}
+                    <div class="col-lg-6">
+                        <div class="am-block">
+                            <div class="am-block-head">
+                                <div class="ic bg-warning-subtle text-warning"><i class="ri-wifi-off-line"></i></div>
+                                <div class="flex-grow-1">
+                                    <h6 class="mb-1">Device Offline Report</h6>
+                                    <div class="small text-muted">Devices that are offline at the moment the mail goes out, one Excel sheet per type.</div>
+                                </div>
+                            </div>
+                            <label class="form-label small fw-semibold text-muted mb-2">SEND AT</label>
+                            <div class="am-chips" data-name="offline_times[]">
+                                @foreach ($offlineTimes as $t)
+                                    <span class="am-chip"><input type="time" name="offline_times[]" value="{{ $t }}" required><button type="button" class="am-del" title="Remove"><i class="ri-close-line"></i></button></span>
+                                @endforeach
+                                <button type="button" class="am-add-chip"><i class="ri-add-line"></i> Add time</button>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center mt-3 mb-2">
+                                <label class="form-label small fw-semibold text-muted mb-0">INCLUDE DEVICES</label>
+                                <div class="small">
+                                    <a href="#" class="text-decoration-none" data-am-types="all">All</a> &middot;
+                                    <a href="#" class="text-decoration-none" data-am-types="none">None</a>
+                                </div>
+                            </div>
+                            <div class="row g-2">
+                                @foreach ($offlineTypes as $type)
+                                    <div class="col-6 col-md-4">
+                                        <label class="am-type">
+                                            <input type="checkbox" name="offline_types[]" value="{{ $type }}" @checked(in_array($type, $chosenTypes, true))>
+                                            <span class="box">
+                                                <i class="{{ $typeIcons[$type] ?? 'ri-device-line' }} main"></i>
+                                                <span class="small fw-semibold">{{ $type }}</span>
+                                                <i class="ri-checkbox-circle-fill tick"></i>
+                                            </span>
+                                        </label>
+                                    </div>
+                                @endforeach
+                            </div>
+                            <div class="small text-muted mt-2"><i class="ri-information-line"></i> CO2 / PH3 sensors are listed per warehouse (offline count), as the sensor API gives no per-sensor list.</div>
+                            <button type="submit" form="sendOfflineNow" class="btn btn-sm btn-outline-warning mt-3" onclick="return confirm('Send the device offline report now? (uses the saved device types)')">
+                                <i class="ri-send-plane-line"></i> Send now
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="am-sticky-save d-flex align-items-center gap-3">
+                    <button type="submit" class="btn btn-success"><i class="ri-save-line"></i> Save Schedule</button>
+                    <span class="small text-muted" id="dirtyNote" hidden><i class="ri-error-warning-line text-warning"></i> Unsaved changes</span>
+                    <span class="small text-muted ms-auto d-none d-md-inline">No time = that mail is not sent.</span>
+                </div>
+            </form>
+            <form id="sendReportNow" action="{{ route('alert-mail.send-now') }}" method="POST" class="d-none">@csrf<input type="hidden" name="type" value="report"></form>
+            <form id="sendOfflineNow" action="{{ route('alert-mail.send-now') }}" method="POST" class="d-none">@csrf<input type="hidden" name="type" value="offline"></form>
+                </div>
 
         {{-- ============ SENDER ============ --}}
         <div class="tab-pane fade" id="tab-sender">
@@ -519,7 +540,7 @@
 {{-- Per-recipient schedule --}}
 <div class="modal fade" id="scheduleModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
-        <form method="POST" id="scheduleForm" class="modal-content">
+        <form method="POST" id="recipientScheduleForm" class="modal-content">
             @csrf
             <input type="hidden" name="schedule" value="1">
             <div class="modal-header">
@@ -604,7 +625,7 @@
     });
 
     var schedModal = document.getElementById('scheduleModal');
-    var schedForm = document.getElementById('scheduleForm');
+    var schedForm = document.getElementById('recipientScheduleForm');
     document.querySelectorAll('.js-edit-schedule').forEach(function (btn) {
         btn.addEventListener('click', function () {
             schedForm.action = btn.dataset.action;
@@ -652,6 +673,7 @@
         b.addEventListener('shown.bs.tab', function () { localStorage.setItem(KEY, b.dataset.tab); });
     });
     var start = location.hash.replace('#', '') || localStorage.getItem(KEY);
+    if (start === 'schedule') start = 'recipients'; // Schedule is now part of Recipients
     if (start) showTab(start);
     document.querySelectorAll('[data-am-goto]').forEach(function (b) {
         b.addEventListener('click', function () { showTab(b.dataset.amGoto); });
