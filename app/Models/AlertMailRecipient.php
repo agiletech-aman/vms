@@ -73,16 +73,16 @@ class AlertMailRecipient extends Model
         return in_array((int) $at->format('N'), $this->days(), true);
     }
 
-    /** @return string[] own alert report times, or the default ones */
+    /** @return string[] own send times, or the default ones (alert report and offline report go out together) */
     public function reportTimes(): array
     {
         return AlertMailSetting::normalizeTimes($this->report_times ?? []) ?: self::defaults()->reportTimes();
     }
 
-    /** @return string[] own device offline report times, or the default ones */
+    /** @return string[] same as the send times: one set of times per recipient */
     public function offlineTimes(): array
     {
-        return AlertMailSetting::normalizeTimes($this->offline_times ?? []) ?: self::defaults()->offlineTimes();
+        return $this->reportTimes();
     }
 
     /** Default schedule, read once per request / command run (many recipients are checked every minute). */
@@ -95,7 +95,7 @@ class AlertMailRecipient extends Model
 
     public function hasOwnSchedule(): bool
     {
-        return !empty($this->days) || !empty($this->report_times) || !empty($this->offline_times);
+        return !empty($this->days) || !empty($this->report_times);
     }
 
     /** @return string[] alert report sheets this recipient gets, from its groups */
@@ -111,21 +111,13 @@ class AlertMailRecipient extends Model
         return $sheets;
     }
 
-    /** Short text for the list page, e.g. "Mon–Fri · Report 10:00, 15:00 · Offline 10:00". */
+    /** Short text for the list page, e.g. "Mon, Tue · 10:00, 15:00". */
     public function scheduleSummary(): string
     {
         $days = $this->days();
         $dayText = count($days) === 7 ? 'Every day' : implode(', ', array_map(fn ($d) => self::DAYS[$d], $days));
 
-        $parts = [$dayText];
-        if ($this->reportSheets()) {
-            $parts[] = 'Report ' . implode(', ', $this->reportTimes());
-        }
-        if ($this->offline) {
-            $parts[] = 'Offline ' . implode(', ', $this->offlineTimes());
-        }
-
-        return implode(' · ', $parts);
+        return $dayText . ' · ' . (implode(', ', $this->reportTimes()) ?: 'no time');
     }
 
     public function seesAll(): bool

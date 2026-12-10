@@ -98,7 +98,7 @@ class AlertMailController extends Controller
             $flags[$g] = $request->boolean($g);
         }
         // Days / times from the add form (sent only by the form; other callers keep the default).
-        if ($request->has('report_times')) {
+        if ($request->has('send_times')) {
             $schedule = self::scheduleFrom($request);
             if (is_string($schedule)) {
                 return back()->withInput()->with('error', $schedule);
@@ -152,7 +152,7 @@ class AlertMailController extends Controller
             $flags[$g] = $request->boolean($g);
         }
         // Days / times from the add form (sent only by the form; other callers keep the default).
-        if ($request->has('report_times')) {
+        if ($request->has('send_times')) {
             $schedule = self::scheduleFrom($request);
             if (is_string($schedule)) {
                 return back()->withInput()->with('error', $schedule);
@@ -224,7 +224,7 @@ class AlertMailController extends Controller
             $flags[$g] = $request->boolean($g);
         }
         // Days / times from the add form (sent only by the form; other callers keep the default).
-        if ($request->has('report_times')) {
+        if ($request->has('send_times')) {
             $schedule = self::scheduleFrom($request);
             if (is_string($schedule)) {
                 return back()->withInput()->with('error', $schedule);
@@ -294,18 +294,15 @@ class AlertMailController extends Controller
     /**
      * Own days and times from the add form or the schedule dialog.
      * All days ticked / blank times are stored as null = the default schedule.
-     * @return array{days: ?array, report_times: ?array, offline_times: ?array}|string the values, or an error message
+     * @return array{days: ?array, report_times: ?array, offline_times: null}|string the values, or an error message
      */
     private static function scheduleFrom(Request $request): array|string
     {
-        $times = [];
-        foreach (['report_times', 'offline_times'] as $field) {
-            $raw = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\s,;]+/', (string) $request->input($field))))));
-            $times[$field] = AlertMailSetting::normalizeTimes($raw);
-            if (count($raw) !== count(array_filter($raw, fn ($t) => AlertMailSetting::normalizeTimes([$t]) !== []))) {
-                return 'Times must be HH:MM (24 hour), separated by comma, e.g. 09:30, 17:00.';
-            }
+        $raw = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\s,;]+/', (string) $request->input('send_times'))))));
+        if (count($raw) !== count(array_filter($raw, fn ($t) => AlertMailSetting::normalizeTimes([$t]) !== []))) {
+            return 'Times must be HH:MM (24 hour), separated by comma, e.g. 09:30, 17:00.';
         }
+        $times = AlertMailSetting::normalizeTimes($raw);
 
         $days = array_values(array_unique(array_intersect(
             array_keys(AlertMailRecipient::DAYS),
@@ -318,8 +315,8 @@ class AlertMailController extends Controller
 
         return [
             'days'          => count($days) === count(AlertMailRecipient::DAYS) ? null : $days,
-            'report_times'  => $times['report_times'] ?: null,
-            'offline_times' => $times['offline_times'] ?: null,
+            'report_times'  => $times ?: null, // one set of times for both reports
+            'offline_times' => null,
         ];
     }
 

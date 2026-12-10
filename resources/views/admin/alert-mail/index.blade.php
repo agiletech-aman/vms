@@ -5,9 +5,18 @@
 @section('content')
 @php
     $isOn         = $settings->enabled && $settings->isConfigured();
-    $reportTimes  = old('report_times', $settings->reportTimes());
-    $offlineTimes = old('offline_times', $settings->offlineTimes());
-    $chosenTypes  = old('offline_types', $settings->offlineTypes());
+    $defaultTimes = $settings->reportTimes();
+    // View page: every send time in use, with the active recipients that get mail then.
+    $timeline = [];
+    foreach ($recipients->where('active', true) as $rcp) {
+        if (!$rcp->reportSheets() && !$rcp->offline) {
+            continue;
+        }
+        foreach ($rcp->reportTimes() as $t) {
+            $timeline[$t][] = $rcp;
+        }
+    }
+    ksort($timeline);
     $activeCount  = $recipients->where('active', true)->count();
     $typeIcons    = [
         'NVR'         => 'ri-hard-drive-2-line',
@@ -61,6 +70,14 @@
     .am-table td .form-switch .form-check-input { margin-left: 0; cursor: pointer; }
     .am-avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: rgba(var(--bs-primary-rgb), .12); color: var(--bs-primary); flex-shrink: 0; }
     tr.am-inactive td { opacity: .55; }
+    .am-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px; align-items: start; }
+    @media (max-width: 991.98px) { .am-layout { grid-template-columns: 1fr; } }
+    .am-side { position: sticky; top: 80px; }
+    .am-side .nav-link { display: flex; align-items: center; gap: 10px; text-align: left; border: 0; border-radius: 8px; padding: 10px 12px; margin-bottom: 2px; color: #495057; font-weight: 600; }
+    .am-side .nav-link i { font-size: 18px; }
+    .am-side .nav-link:hover { background: #f4f5f7; }
+    .am-side .nav-link.active { background: rgba(var(--bs-primary-rgb), .1); color: var(--bs-primary); border: 0; }
+    .am-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
     .am-sticky-save { position: sticky; bottom: 0; background: #fff; border-top: 1px solid rgba(0,0,0,.08); margin: 18px -20px -20px; padding: 12px 20px; border-radius: 0 0 .5rem .5rem; z-index: 2; }
 </style>
 
@@ -104,9 +121,9 @@
 <div class="row g-3 mb-3">
     @foreach ([
         ['ri-group-line', 'primary', $activeCount . ' / ' . $recipients->count(), 'Active recipients'],
-        ['ri-file-excel-2-line', 'success', count($settings->reportTimes()) . '× / day', 'Alert report'],
-        ['ri-wifi-off-line', 'warning', count($settings->offlineTimes()) . '× / day', 'Offline report'],
-        ['ri-device-line', 'info', count($settings->offlineTypes()) . ' / ' . count($offlineTypes), 'Device types in offline mail'],
+        ['ri-time-line', 'success', count($timeline), 'Send times in use'],
+        ['ri-calendar-schedule-line', 'warning', $recipients->filter->hasOwnSchedule()->count(), 'Own schedules'],
+        ['ri-user-star-line', 'info', $recipients->reject->seesAll()->count(), 'Warehouse / regional managers'],
     ] as [$icon, $color, $val, $label])
         <div class="col-6 col-xl-3">
             <div class="am-stat d-flex align-items-center gap-3">
@@ -117,14 +134,25 @@
     @endforeach
 </div>
 
-<div class="card">
-    <div class="card-header bg-transparent p-0 border-bottom">
-        <ul class="nav am-tabs px-2" role="tablist">
-            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-recipients" type="button" data-tab="recipients"><i class="ri-group-line me-1"></i> Recipients &amp; Schedule <span class="badge bg-primary-subtle text-primary ms-1">{{ $recipients->count() }}</span></button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-sender" type="button" data-tab="sender"><i class="ri-mail-settings-line me-1"></i> Sender (SMTP)</button></li>
-        </ul>
+<div class="am-layout">
+    {{-- Mini sidebar: the right side shows the active page --}}
+    <div class="card am-side mb-0">
+        <div class="nav flex-column am-tabs p-2" role="tablist">
+            <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-recipients" type="button" data-tab="recipients">
+                <i class="ri-group-line"></i><span>Recipients</span>
+                <span class="badge bg-primary-subtle text-primary ms-auto">{{ $recipients->count() }}</span>
+            </button>
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-sender" type="button" data-tab="sender">
+                <i class="ri-mail-settings-line"></i><span>Sender</span>
+                <span class="am-dot ms-auto {{ $isOn ? 'bg-success' : 'bg-secondary' }}" title="{{ $isOn ? 'Sending ON' : 'Sending OFF' }}"></span>
+            </button>
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-view" type="button" data-tab="view">
+                <i class="ri-eye-line"></i><span>View</span>
+            </button>
+        </div>
     </div>
 
+<div class="card mb-0 am-main">
     <div class="card-body tab-content p-3 p-md-4">
 
         {{-- ============ RECIPIENTS ============ --}}
@@ -200,16 +228,10 @@
                                     </div>
                                 @endforeach
                             </div>
-                            <div class="row g-2 mb-3">
-                                <div class="col-6">
-                                    <label class="form-label small fw-semibold">Report times</label>
-                                    <input type="text" name="report_times" class="form-control form-control-sm" value="{{ old('report_times') }}" placeholder="Default: {{ implode(', ', $settings->reportTimes()) ?: 'none' }}">
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label small fw-semibold">Offline times</label>
-                                    <input type="text" name="offline_times" class="form-control form-control-sm" value="{{ old('offline_times') }}" placeholder="Default: {{ implode(', ', $settings->offlineTimes()) ?: 'none' }}">
-                                </div>
-                                <div class="col-12 form-text mt-0">24 hour HH:MM, comma separated, e.g. 09:30, 17:00. Blank = default schedule.</div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Send times</label>
+                                <input type="text" name="send_times" class="form-control form-control-sm" value="{{ old('send_times') }}" placeholder="Default: {{ implode(', ', $defaultTimes) ?: 'none' }}">
+                                <div class="form-text">24 hour HH:MM, comma separated, e.g. 09:30, 17:00. Blank = default. At each time the recipient gets the mails switched on above.</div>
                             </div>
                             <button type="submit" class="btn btn-primary w-100"><i class="ri-add-line"></i> Add</button>
                         </form>
@@ -284,8 +306,7 @@
                                                 data-action="{{ route('alert-mail.recipients.update', $r) }}"
                                                 data-email="{{ $r->email }}"
                                                 data-days='@json($r->days())'
-                                                data-report="{{ implode(', ', $r->report_times ?? []) }}"
-                                                data-offline="{{ implode(', ', $r->offline_times ?? []) }}">Schedule</button>
+                                                data-times="{{ implode(', ', $r->report_times ?? []) }}">Schedule</button>
                                     </td>
                                     @foreach ($groups as $key => $label)
                                         <td class="text-center">
@@ -318,98 +339,7 @@
                 </div>
             </div>
         
-            {{-- Default schedule: used by recipients that have no own days / times --}}
-            <hr class="my-4">
-            <h6 class="mb-1"><i class="ri-time-line text-primary"></i> Default schedule</h6>
-            <p class="small text-muted mb-3">Used for every recipient that has no own times (set them per recipient with <b>Schedule</b> in the table, or when adding).</p>
-
-            <div class="alert alert-light border small py-2 mb-3">
-                <i class="ri-flashlight-line text-danger"></i> <b>Fire / Smoke / Rodent</b> mails always go out instantly. The reports below go out at the times you set here.
-            </div>
-
-            <form action="{{ route('alert-mail.schedule') }}" method="POST" id="scheduleForm">
-                @csrf
-                <div class="row g-3">
-                    {{-- Alert report --}}
-                    <div class="col-lg-6">
-                        <div class="am-block">
-                            <div class="am-block-head">
-                                <div class="ic bg-success-subtle text-success"><i class="ri-file-excel-2-line"></i></div>
-                                <div class="flex-grow-1">
-                                    <h6 class="mb-1">Alert Report</h6>
-                                    <div class="small text-muted">Excel of Fire, Smoke, Rodent, CO2, PH3 and Unknown Faces. Each mail covers the time since the previous one.</div>
-                                </div>
-                            </div>
-                            <label class="form-label small fw-semibold text-muted mb-2">SEND AT</label>
-                            <div class="am-chips" data-name="report_times[]">
-                                @foreach ($reportTimes as $t)
-                                    <span class="am-chip"><input type="time" name="report_times[]" value="{{ $t }}" required><button type="button" class="am-del" title="Remove"><i class="ri-close-line"></i></button></span>
-                                @endforeach
-                                <button type="button" class="am-add-chip"><i class="ri-add-line"></i> Add time</button>
-                            </div>
-                            <div class="small text-muted mt-3 am-preview" data-for="report"></div>
-                            <button type="submit" form="sendReportNow" class="btn btn-sm btn-outline-success mt-3" onclick="return confirm('Send the alert report to all recipients now?')">
-                                <i class="ri-send-plane-line"></i> Send now
-                            </button>
-                        </div>
-                    </div>
-
-                    {{-- Offline report --}}
-                    <div class="col-lg-6">
-                        <div class="am-block">
-                            <div class="am-block-head">
-                                <div class="ic bg-warning-subtle text-warning"><i class="ri-wifi-off-line"></i></div>
-                                <div class="flex-grow-1">
-                                    <h6 class="mb-1">Device Offline Report</h6>
-                                    <div class="small text-muted">Devices that are offline at the moment the mail goes out, one Excel sheet per type.</div>
-                                </div>
-                            </div>
-                            <label class="form-label small fw-semibold text-muted mb-2">SEND AT</label>
-                            <div class="am-chips" data-name="offline_times[]">
-                                @foreach ($offlineTimes as $t)
-                                    <span class="am-chip"><input type="time" name="offline_times[]" value="{{ $t }}" required><button type="button" class="am-del" title="Remove"><i class="ri-close-line"></i></button></span>
-                                @endforeach
-                                <button type="button" class="am-add-chip"><i class="ri-add-line"></i> Add time</button>
-                            </div>
-
-                            <div class="d-flex justify-content-between align-items-center mt-3 mb-2">
-                                <label class="form-label small fw-semibold text-muted mb-0">INCLUDE DEVICES</label>
-                                <div class="small">
-                                    <a href="#" class="text-decoration-none" data-am-types="all">All</a> &middot;
-                                    <a href="#" class="text-decoration-none" data-am-types="none">None</a>
-                                </div>
-                            </div>
-                            <div class="row g-2">
-                                @foreach ($offlineTypes as $type)
-                                    <div class="col-6 col-md-4">
-                                        <label class="am-type">
-                                            <input type="checkbox" name="offline_types[]" value="{{ $type }}" @checked(in_array($type, $chosenTypes, true))>
-                                            <span class="box">
-                                                <i class="{{ $typeIcons[$type] ?? 'ri-device-line' }} main"></i>
-                                                <span class="small fw-semibold">{{ $type }}</span>
-                                                <i class="ri-checkbox-circle-fill tick"></i>
-                                            </span>
-                                        </label>
-                                    </div>
-                                @endforeach
-                            </div>
-                            <div class="small text-muted mt-2"><i class="ri-information-line"></i> CO2 / PH3 sensors are listed per warehouse (offline count), as the sensor API gives no per-sensor list.</div>
-                            <button type="submit" form="sendOfflineNow" class="btn btn-sm btn-outline-warning mt-3" onclick="return confirm('Send the device offline report now? (uses the saved device types)')">
-                                <i class="ri-send-plane-line"></i> Send now
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="am-sticky-save d-flex align-items-center gap-3">
-                    <button type="submit" class="btn btn-success"><i class="ri-save-line"></i> Save Schedule</button>
-                    <span class="small text-muted" id="dirtyNote" hidden><i class="ri-error-warning-line text-warning"></i> Unsaved changes</span>
-                    <span class="small text-muted ms-auto d-none d-md-inline">No time = that mail is not sent.</span>
-                </div>
-            </form>
-            <form id="sendReportNow" action="{{ route('alert-mail.send-now') }}" method="POST" class="d-none">@csrf<input type="hidden" name="type" value="report"></form>
-            <form id="sendOfflineNow" action="{{ route('alert-mail.send-now') }}" method="POST" class="d-none">@csrf<input type="hidden" name="type" value="offline"></form>
-                </div>
+        </div>
 
         {{-- ============ SENDER ============ --}}
         <div class="tab-pane fade" id="tab-sender">
@@ -488,7 +418,54 @@
                 </div>
             </div>
         </div>
+
+        {{-- ============ VIEW ============ --}}
+        <div class="tab-pane fade" id="tab-view">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h6 class="mb-1"><i class="ri-eye-line text-primary"></i> Who gets what, when</h6>
+                    <div class="small text-muted">Active recipients by send time (IST). Fire / Smoke / Rodent and Unknown Face mails also go out instantly.</div>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="submit" form="sendReportNow" class="btn btn-sm btn-outline-success" onclick="return confirm('Send the alert report to all recipients now?')"><i class="ri-send-plane-line"></i> Send report now</button>
+                    <button type="submit" form="sendOfflineNow" class="btn btn-sm btn-outline-warning" onclick="return confirm('Send the device offline report now?')"><i class="ri-send-plane-line"></i> Send offline now</button>
+                </div>
+            </div>
+            <form id="sendReportNow" action="{{ route('alert-mail.send-now') }}" method="POST" class="d-none">@csrf<input type="hidden" name="type" value="report"></form>
+            <form id="sendOfflineNow" action="{{ route('alert-mail.send-now') }}" method="POST" class="d-none">@csrf<input type="hidden" name="type" value="offline"></form>
+
+            @forelse ($timeline as $time => $list)
+                <div class="am-block mb-3" style="height:auto">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="badge bg-primary fs-6">{{ \Carbon\Carbon::createFromFormat('H:i', $time)->format('h:i A') }}</span>
+                        <span class="small text-muted">{{ count($list) }} recipient(s)</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm am-table align-middle mb-0">
+                            <thead><tr><th>Recipient</th><th>Type</th><th>Days</th><th>Gets</th></tr></thead>
+                            <tbody>
+                            @foreach ($list as $rcp)
+                                @php $d = $rcp->days(); @endphp
+                                <tr>
+                                    <td class="small"><b>{{ $rcp->name ?: $rcp->email }}</b>@if ($rcp->name)<div class="text-muted">{{ $rcp->email }}</div>@endif</td>
+                                    <td class="small">{{ $rcp->seesAll() ? 'All Data' : ($rcp->scope === 'region' ? 'Regional Manager' : 'Warehouse Manager') }}</td>
+                                    <td class="small">{{ count($d) === 7 ? 'Every day' : implode(', ', array_map(fn ($n) => \App\Models\AlertMailRecipient::DAYS[$n], $d)) }}</td>
+                                    <td class="small">
+                                        @foreach ($rcp->reportSheets() as $sheet)<span class="badge bg-success-subtle text-success me-1">{{ $sheet }}</span>@endforeach
+                                        @if ($rcp->offline)<span class="badge bg-warning-subtle text-warning-emphasis">Device Offline</span>@endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            @empty
+                <div class="text-center text-muted py-5"><i class="ri-calendar-close-line fs-2 d-block mb-2"></i>No active recipient gets scheduled mail yet.</div>
+            @endforelse
+        </div>
     </div>
+</div>
 </div>
 
 {{-- Edit recipient type --}}
@@ -557,17 +534,12 @@
                         </div>
                     @endforeach
                 </div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Alert report times</label>
-                    <input type="text" name="report_times" class="form-control" placeholder="Default: {{ implode(', ', $settings->reportTimes()) }}">
-                    <div class="form-text">24 hour HH:MM, comma separated. Blank = default. Each mail covers the alerts since this recipient's previous report time.</div>
-                </div>
                 <div>
-                    <label class="form-label small fw-semibold">Device offline report times</label>
-                    <input type="text" name="offline_times" class="form-control" placeholder="Default: {{ implode(', ', $settings->offlineTimes()) }}">
-                    <div class="form-text">Blank = default.</div>
+                    <label class="form-label small fw-semibold">Send times</label>
+                    <input type="text" name="send_times" class="form-control" placeholder="Default: {{ implode(', ', $defaultTimes) ?: 'none' }}">
+                    <div class="form-text">24 hour HH:MM, comma separated. Blank = default. Each alert report covers the alerts since this recipient's previous send time.</div>
                 </div>
-                <div class="small text-muted mt-3"><i class="ri-information-line"></i> What is sent follows the switches in the table: CO2/PH3, Fire/Smoke/Rodent and Unknown Face pick the report sheets; Device Offline turns the offline report on. Days and times apply to these two scheduled reports; instant alerts still go out as they happen.</div>
+                <div class="small text-muted mt-3"><i class="ri-information-line"></i> What is sent follows the switches in the table: CO2/PH3, Fire/Smoke/Rodent and Unknown Face pick the report sheets; Device Offline turns the offline report on. Days and times apply to the alert report and the offline report; instant alerts still go out as they happen.</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
@@ -632,8 +604,7 @@
             document.getElementById('scheduleEmail').textContent = btn.dataset.email;
             var days = JSON.parse(btn.dataset.days || '[]').map(String);
             schedForm.querySelectorAll('.js-day').forEach(function (cb) { cb.checked = days.indexOf(cb.value) !== -1; });
-            schedForm.querySelector('[name="report_times"]').value = btn.dataset.report || '';
-            schedForm.querySelector('[name="offline_times"]').value = btn.dataset.offline || '';
+            schedForm.querySelector('[name="send_times"]').value = btn.dataset.times || '';
             bootstrap.Modal.getOrCreateInstance(schedModal).show();
         });
     });
@@ -678,64 +649,6 @@
     document.querySelectorAll('[data-am-goto]').forEach(function (b) {
         b.addEventListener('click', function () { showTab(b.dataset.amGoto); });
     });
-
-    // ----- time chips
-    var form = document.getElementById('scheduleForm');
-    var dirty = document.getElementById('dirtyNote');
-    function markDirty() { dirty.hidden = false; updatePreview(); }
-
-    function chip(name, value) {
-        var c = document.createElement('span');
-        c.className = 'am-chip';
-        c.innerHTML = '<input type="time" required><button type="button" class="am-del" title="Remove"><i class="ri-close-line"></i></button>';
-        c.querySelector('input').name = name;
-        c.querySelector('input').value = value || '';
-        return c;
-    }
-    form.addEventListener('click', function (e) {
-        var add = e.target.closest('.am-add-chip');
-        if (add) {
-            var list = add.parentElement;
-            var c = chip(list.dataset.name, '');
-            list.insertBefore(c, add);
-            c.querySelector('input').focus();
-            if (c.querySelector('input').showPicker) { try { c.querySelector('input').showPicker(); } catch (err) {} }
-            markDirty();
-        }
-        var del = e.target.closest('.am-del');
-        if (del) { del.closest('.am-chip').remove(); markDirty(); }
-    });
-    form.addEventListener('input', markDirty);
-    form.addEventListener('change', markDirty);
-    form.addEventListener('submit', function () { dirty.hidden = true; window.onbeforeunload = null; });
-    window.onbeforeunload = function () { return dirty.hidden ? undefined : 'You have unsaved schedule changes.'; };
-
-    document.querySelectorAll('[data-am-types]').forEach(function (a) {
-        a.addEventListener('click', function (e) {
-            e.preventDefault();
-            form.querySelectorAll('input[name="offline_types[]"]').forEach(function (cb) { cb.checked = a.dataset.amTypes === 'all'; });
-            markDirty();
-        });
-    });
-
-    // Plain-language summary of what the report times mean
-    function fmt(t) {
-        var p = t.split(':'), h = +p[0], ap = h >= 12 ? 'PM' : 'AM';
-        return ((h % 12) || 12) + ':' + p[1] + ' ' + ap;
-    }
-    function updatePreview() {
-        var box = document.querySelector('.am-preview[data-for="report"]');
-        var times = Array.from(form.querySelectorAll('input[name="report_times[]"]'))
-            .map(function (i) { return i.value; }).filter(Boolean)
-            .filter(function (v, i, a) { return a.indexOf(v) === i; }).sort();
-        if (!times.length) { box.innerHTML = '<i class="ri-information-line"></i> No time set — the alert report will not be sent.'; return; }
-        if (times.length === 1) { box.innerHTML = '<i class="ri-information-line"></i> Daily at <b>' + fmt(times[0]) + '</b>, covering the last 24 hours.'; return; }
-        box.innerHTML = '<i class="ri-information-line"></i> ' + times.map(function (t, i) {
-            var prev = i ? times[i - 1] : times[times.length - 1];
-            return '<b>' + fmt(t) + '</b> covers ' + fmt(prev) + (i ? '' : ' (prev. day)') + ' → ' + fmt(t);
-        }).join(' &middot; ');
-    }
-    updatePreview();
 
     // ----- recipients search
     var search = document.getElementById('recipientSearch');

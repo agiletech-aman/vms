@@ -186,7 +186,8 @@ class AlertMailService
      */
     public function sendOfflineReport(?array $onlyIds = null): array
     {
-        $types = AlertMailSetting::current()->offlineTypes();
+        // Every device type (the per-type choice was removed from the Alert Mail page).
+        $types = AlertMailSetting::OFFLINE_TYPES;
         if ($types === []) {
             Log::warning('Offline mail skipped: no device type selected');
             return [];
