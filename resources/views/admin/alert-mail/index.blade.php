@@ -346,6 +346,17 @@
                                                 data-email="{{ $r->email }}" data-scope="{{ $r->scope ?? 'all' }}"
                                                 data-warehouses='@json($r->warehouse_ids ?? [])'
                                                 data-regions='@json($r->region_names ?? [])'>Edit</button>
+                                        <div class="mt-1 text-muted">
+                                            <i class="ri-calendar-schedule-line"></i>
+                                            {{ $r->scheduleSummary() }}
+                                            @unless ($r->hasOwnSchedule())<span class="fst-italic">(default)</span>@endunless
+                                        </div>
+                                        <button type="button" class="btn btn-link btn-sm p-0 js-edit-schedule"
+                                                data-action="{{ route('alert-mail.recipients.update', $r) }}"
+                                                data-email="{{ $r->email }}"
+                                                data-days='@json($r->days())'
+                                                data-report="{{ implode(', ', $r->report_times ?? []) }}"
+                                                data-offline="{{ implode(', ', $r->offline_times ?? []) }}">Schedule</button>
                                     </td>
                                     @foreach ($groups as $key => $label)
                                         <td class="text-center">
@@ -505,6 +516,46 @@
     </div>
 </div>
 
+{{-- Per-recipient schedule --}}
+<div class="modal fade" id="scheduleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="POST" id="scheduleForm" class="modal-content">
+            @csrf
+            <input type="hidden" name="schedule" value="1">
+            <div class="modal-header">
+                <h6 class="modal-title">Schedule · <span class="text-muted" id="scheduleEmail"></span></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label small fw-semibold">Days</label>
+                <div class="d-flex flex-wrap gap-3 mb-3">
+                    @foreach (\App\Models\AlertMailRecipient::DAYS as $num => $day)
+                        <div class="form-check">
+                            <input class="form-check-input js-day" type="checkbox" name="days[]" value="{{ $num }}" id="day{{ $num }}">
+                            <label class="form-check-label small" for="day{{ $num }}">{{ $day }}</label>
+                        </div>
+                    @endforeach
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Alert report times</label>
+                    <input type="text" name="report_times" class="form-control" placeholder="Default: {{ implode(', ', $settings->reportTimes()) }}">
+                    <div class="form-text">24 hour HH:MM, comma separated. Blank = default. Each mail covers the alerts since this recipient's previous report time.</div>
+                </div>
+                <div>
+                    <label class="form-label small fw-semibold">Device offline report times</label>
+                    <input type="text" name="offline_times" class="form-control" placeholder="Default: {{ implode(', ', $settings->offlineTimes()) }}">
+                    <div class="form-text">Blank = default.</div>
+                </div>
+                <div class="small text-muted mt-3"><i class="ri-information-line"></i> What is sent follows the switches in the table: CO2/PH3, Fire/Smoke/Rodent and Unknown Face pick the report sheets; Device Offline turns the offline report on. Days and times apply to these two scheduled reports; instant alerts still go out as they happen.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 @endsection
 
 @push('scripts')
@@ -549,6 +600,20 @@
             input.parentNode.querySelectorAll('.js-wh-select option').forEach(function (o) {
                 o.hidden = q !== '' && !o.selected && o.textContent.toLowerCase().indexOf(q) === -1;
             });
+        });
+    });
+
+    var schedModal = document.getElementById('scheduleModal');
+    var schedForm = document.getElementById('scheduleForm');
+    document.querySelectorAll('.js-edit-schedule').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            schedForm.action = btn.dataset.action;
+            document.getElementById('scheduleEmail').textContent = btn.dataset.email;
+            var days = JSON.parse(btn.dataset.days || '[]').map(String);
+            schedForm.querySelectorAll('.js-day').forEach(function (cb) { cb.checked = days.indexOf(cb.value) !== -1; });
+            schedForm.querySelector('[name="report_times"]').value = btn.dataset.report || '';
+            schedForm.querySelector('[name="offline_times"]').value = btn.dataset.offline || '';
+            bootstrap.Modal.getOrCreateInstance(schedModal).show();
         });
     });
 

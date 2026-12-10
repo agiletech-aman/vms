@@ -350,7 +350,7 @@
 
                 @if($isSuperAdmin || $user->hasRole('admin'))
                 <li class="menu-title">Alert Management</li>
-                @include('layout.sidebar-alert-management')
+                @include('layout.sidebar-alert-management', ['withMail' => $isSuperAdmin])
                 <li class="{{ $isActive('alert-mails.info') ? 'sb-active' : '' }}">
                     <a href="{{ route('alert-mails.info') }}" class="waves-effect">
                         <i class="ri-mail-send-line text-warning"></i>
@@ -382,12 +382,6 @@
                             <a href="{{ route('users.create') }}"><i class="ri-user-add-line"></i> Create User</a>
                         </li>
                     </ul>
-                </li>
-                <li class="{{ str_starts_with($currentRoute, 'alert-mail.') ? 'sb-active' : '' }}">
-                    <a href="{{ route('alert-mail.index') }}" class="waves-effect">
-                        <i class="ri-mail-settings-line text-info"></i>
-                        <span>Alert Mail</span>
-                    </a>
                 </li>
                 @endif
 

@@ -42,6 +42,10 @@ Route::get('/gate-wb-activity/today', [NmsPagesController::class, 'getGateWbActi
 // ----------------------------------------------------
 // Authenticated Routes
 // ----------------------------------------------------
+// Alert snapshot linked from alert e-mails: no login, the signed URL is the permission.
+Route::get('/alert-image/{alert}', [\App\Http\Controllers\AlertManagementController::class, 'mailSnapshot'])
+    ->middleware(['signed', 'throttle:120,1'])->name('alert.image');
+
 Route::middleware(['auth', 'warehouse.officer'])->group(function () {
 
     /* DASHBOARD AJAX API */

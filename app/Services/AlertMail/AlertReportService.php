@@ -86,6 +86,17 @@ class AlertReportService
             $sheet->fromArray(array_keys($rows[0]), null, 'A1');
             $sheet->fromArray(array_map('array_values', $rows), null, 'A2', true);
 
+            // Image URLs become clickable links.
+            foreach ($sheet->getRowIterator(2) as $row) {
+                foreach ($row->getCellIterator() as $cell) {
+                    $v = $cell->getValue();
+                    if (is_string($v) && str_starts_with($v, 'http')) {
+                        $cell->getHyperlink()->setUrl($v);
+                        $cell->getStyle()->getFont()->setUnderline(true)->getColor()->setARGB('FF0563C1');
+                    }
+                }
+            }
+
             $lastCol = $sheet->getHighestColumn();
             $sheet->getStyle("A1:{$lastCol}1")->getFont()->setBold(true);
             $sheet->setAutoFilter("A1:{$lastCol}1");
@@ -117,6 +128,7 @@ class AlertReportService
                 'Occurrences'  => (string) $a->occurrences,
                 'Status'       => (string) $a->status,
                 'Remark'       => (string) ($a->remark ?? ''),
+                'Image'        => $a->imageUrl(),
             ])->values()->all();
     }
 
@@ -175,7 +187,7 @@ class AlertReportService
                 'Warehouse'  => (string) ($log['warehouse'] ?? '-'),
                 'Camera'     => (string) ($log['camera_label'] ?? '-'),
                 'Confidence' => (string) ($log['confidence'] ?? '-'),
-                'Image'      => (string) ($log['frame_path'] ?? $log['crop_path'] ?? '-'),
+                'Image'      => \App\Services\FrsService::imageUrl($log['frame_path'] ?? $log['crop_path'] ?? null),
                 '_sort'      => $at->timestamp,
             ];
         }

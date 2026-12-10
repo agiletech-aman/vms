@@ -16,6 +16,16 @@ class AlertMailRecipient extends Model
         'offline' => 'Device Offline',
     ];
 
+    /** ISO weekday => label */
+    public const DAYS = [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun'];
+
+    /** Alert report sheets each group gets. */
+    public const REPORT_SHEETS = [
+        'gas'    => ['CO2', 'PH3'],
+        'camera' => ['Fire', 'Smoke', 'Rodent'],
+        'face'   => ['Unknown Faces'],
+    ];
+
     public const SCOPE_ALL       = 'all';
     public const SCOPE_WAREHOUSE = 'warehouse';
     public const SCOPE_REGION    = 'region';
@@ -36,6 +46,9 @@ class AlertMailRecipient extends Model
         'active' => 'boolean',
         'warehouse_ids' => 'array',
         'region_names'  => 'array',
+        'days'          => 'array',
+        'report_times'  => 'array',
+        'offline_times' => 'array',
     ];
 
     /** @var array{codes: array<string, true>, names: array<string, true>}|null */
@@ -45,6 +58,74 @@ class AlertMailRecipient extends Model
     public static function emailsFor(string $group): array
     {
         return static::where('active', true)->where($group, true)->pluck('email')->all();
+    }
+
+    /** @return int[] ISO weekdays this recipient gets the scheduled reports on (default: every day) */
+    public function days(): array
+    {
+        $days = array_values(array_intersect(array_keys(self::DAYS), array_map('intval', $this->days ?? [])));
+
+        return $days ?: array_keys(self::DAYS);
+    }
+
+    public function sendsOn(\DateTimeInterface $at): bool
+    {
+        return in_array((int) $at->format('N'), $this->days(), true);
+    }
+
+    /** @return string[] own alert report times, or the default ones */
+    public function reportTimes(): array
+    {
+        return AlertMailSetting::normalizeTimes($this->report_times ?? []) ?: self::defaults()->reportTimes();
+    }
+
+    /** @return string[] own device offline report times, or the default ones */
+    public function offlineTimes(): array
+    {
+        return AlertMailSetting::normalizeTimes($this->offline_times ?? []) ?: self::defaults()->offlineTimes();
+    }
+
+    /** Default schedule, read once per request / command run (many recipients are checked every minute). */
+    private static function defaults(): AlertMailSetting
+    {
+        static $settings = null;
+
+        return $settings ??= AlertMailSetting::current();
+    }
+
+    public function hasOwnSchedule(): bool
+    {
+        return !empty($this->days) || !empty($this->report_times) || !empty($this->offline_times);
+    }
+
+    /** @return string[] alert report sheets this recipient gets, from its groups */
+    public function reportSheets(): array
+    {
+        $sheets = [];
+        foreach (self::REPORT_SHEETS as $group => $titles) {
+            if ($this->$group) {
+                array_push($sheets, ...$titles);
+            }
+        }
+
+        return $sheets;
+    }
+
+    /** Short text for the list page, e.g. "Mon–Fri · Report 10:00, 15:00 · Offline 10:00". */
+    public function scheduleSummary(): string
+    {
+        $days = $this->days();
+        $dayText = count($days) === 7 ? 'Every day' : implode(', ', array_map(fn ($d) => self::DAYS[$d], $days));
+
+        $parts = [$dayText];
+        if ($this->reportSheets()) {
+            $parts[] = 'Report ' . implode(', ', $this->reportTimes());
+        }
+        if ($this->offline) {
+            $parts[] = 'Offline ' . implode(', ', $this->offlineTimes());
+        }
+
+        return implode(' · ', $parts);
     }
 
     public function seesAll(): bool

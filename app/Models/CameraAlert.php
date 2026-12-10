@@ -7,6 +7,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CameraAlert extends Model
 {
+    /**
+     * Full image URL for e-mails and the Excel report: the remote snapshot URL as is, otherwise
+     * a signed link to this app (APP_URL) that works without login.
+     */
+    public function imageUrl(): string
+    {
+        return $this->snapshot && str_starts_with($this->snapshot, 'http')
+            ? $this->snapshot
+            : \Illuminate\Support\Facades\URL::signedRoute('alert.image', $this->id);
+    }
+
     public const STATUS_PENDING      = 'Pending';
     public const STATUS_ACKNOWLEDGED = 'Acknowledged';
 

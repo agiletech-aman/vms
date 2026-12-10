@@ -83,6 +83,7 @@ class AlertMailService
                 'Camera'      => $alert->device_label ?? $alert->device_key,
                 'Confidence'  => $alert->confidence === null ? '-' : $alert->confidence . '%',
                 'Detected At' => $this->time($alert->first_seen_at),
+                'Image'       => $alert->imageUrl(),
             ]],
             $alert->type === 'rodent' ? '#8e44ad' : '#c0392b',
         );
@@ -113,7 +114,7 @@ class AlertMailService
             'Warehouse'  => (string) ($log['warehouse'] ?? '-'),
             'Camera'     => (string) ($log['camera_label'] ?? '-'),
             'Confidence' => (string) ($log['confidence'] ?? '-'),
-            'Image'      => (string) ($log['frame_path'] ?? $log['crop_path'] ?? '-'),
+            'Image'      => \App\Services\FrsService::imageUrl($log['frame_path'] ?? $log['crop_path'] ?? null),
         ], $logs);
 
         return new AlertMail(
@@ -131,32 +132,49 @@ class AlertMailService
      * @param string|null $at "HH:MM" end of the window; null = latest scheduled time already passed
      * @return array<string, int> sheet => row count, or [] if nothing was sent
      */
-    public function sendAlertReport(?string $at = null): array
+    public function sendAlertReport(?string $at = null, ?array $onlyIds = null): array
     {
         $report = app(AlertReportService::class);
-        [$from, $to] = $report->window(AlertMailSetting::current()->reportTimes(), $at);
-        $sheets = $report->sheets($from, $to);
-        $counts = array_map('count', $sheets);
-        $period = $from->format('d M Y h:i A') . ' to ' . $to->format('d M Y h:i A');
+        $recipients = AlertMailRecipient::where('active', true)
+            ->where(fn ($q) => $q->where('gas', true)->orWhere('camera', true)->orWhere('face', true))
+            ->when($onlyIds !== null, fn ($q) => $q->whereIn('id', $onlyIds))
+            ->get();
 
-        // Sent even when a recipient's sheets are empty, as before: it confirms there were no alerts.
-        $sent = $this->deliver(null, function (?AlertMailRecipient $r) use ($sheets, $period, $report, $to) {
-            $mine = $this->sheetsFor($r, $sheets);
-            $summary = [];
-            foreach ($mine as $title => $rows) {
-                $summary[] = ['Alert' => $title, 'Count' => (string) count($rows)];
-            }
+        // Each recipient's window runs from its own previous report time, so recipients
+        // are handled in batches that share the same report times.
+        $counts = [];
+        $sent = 0;
+        $built = [];
+        foreach ($recipients->groupBy(fn (AlertMailRecipient $r) => implode(',', $r->reportTimes())) as $batch) {
+            [$from, $to] = $report->window($batch->first()->reportTimes(), $at);
+            $key = $from->toIso8601String() . '|' . $to->toIso8601String();
+            $sheets = $built[$key] ??= $report->sheets($from, $to);
+            $counts = array_map('count', $sheets);
+            $period = $from->format('d M Y h:i A') . ' to ' . $to->format('d M Y h:i A');
 
-            return new AlertMail(
-                '[ALERT REPORT] ' . array_sum(array_map('count', $mine)) . ' alert(s) - ' . $period,
-                'Alert Report',
-                "Alerts from {$period} IST. Details are in the attached Excel file, one sheet per alert type.",
-                $summary,
-                '#2c3e50',
-                $report->workbook($mine),
-                'alert-report-' . $to->format('Y-m-d-Hi') . '.xlsx',
-            );
-        });
+            // Sent even when a recipient's sheets are empty, as before: it confirms there were no alerts.
+            $sent += $this->deliver(null, function (?AlertMailRecipient $r, ?AlertMailRecipient $sample = null) use ($sheets, $period, $report, $to) {
+                $who = $r ?? $sample;
+                $mine = $this->sheetsFor($r, array_intersect_key($sheets, array_flip($who->reportSheets())));
+                if ($mine === []) {
+                    return null;
+                }
+                $summary = [];
+                foreach ($mine as $title => $rows) {
+                    $summary[] = ['Alert' => $title, 'Count' => (string) count($rows)];
+                }
+
+                return new AlertMail(
+                    '[ALERT REPORT] ' . array_sum(array_map('count', $mine)) . ' alert(s) - ' . $period,
+                    'Alert Report',
+                    "Alerts from {$period} IST. Details are in the attached Excel file, one sheet per alert type.",
+                    $summary,
+                    '#2c3e50',
+                    $report->workbook($mine),
+                    'alert-report-' . $to->format('Y-m-d-Hi') . '.xlsx',
+                );
+            }, fn (AlertMailRecipient $r) => implode(',', $r->reportSheets()), $batch->pluck('id')->all());
+        }
 
         return $sent ? $counts : [];
     }
@@ -166,7 +184,7 @@ class AlertMailService
      * to recipients of the "offline" group.
      * @return array<string, int> type => offline count, or [] if nothing was sent
      */
-    public function sendOfflineReport(): array
+    public function sendOfflineReport(?array $onlyIds = null): array
     {
         $types = AlertMailSetting::current()->offlineTypes();
         if ($types === []) {
@@ -220,7 +238,7 @@ class AlertMailService
                 app(AlertReportService::class)->workbook($mine),
                 'device-offline-' . $now->format('Y-m-d-Hi') . '.xlsx',
             );
-        });
+        }, null, $onlyIds);
 
         return $sent ? $counts : [];
     }
@@ -408,10 +426,12 @@ class AlertMailService
      * recipient with no warehouses never receives anything.
      *
      * @param string|null $group null = every active recipient of the gas, camera or face groups
-     * @param callable(?AlertMailRecipient): ?AlertMail $build
+     * @param callable(?AlertMailRecipient, ?AlertMailRecipient): ?AlertMail $build
+     * @param callable(AlertMailRecipient): string|null $adminKey splits All Data recipients into batches
+     * @param int[]|null $onlyIds only these recipients (null = everyone in the group)
      * @return int mails sent
      */
-    private function deliver(?string $group, callable $build): int
+    private function deliver(?string $group, callable $build, ?callable $adminKey = null, ?array $onlyIds = null): int
     {
         try {
             $settings = AlertMailSetting::current();
@@ -424,6 +444,7 @@ class AlertMailService
                 ->where(fn ($q) => $group === null
                     ? $q->where('gas', true)->orWhere('camera', true)->orWhere('face', true)
                     : $q->where($group, true))
+                ->when($onlyIds !== null, fn ($q) => $q->whereIn('id', $onlyIds))
                 ->get();
             if ($recipients->isEmpty()) {
                 Log::warning('Alert mail skipped: no recipients for group', ['group' => $group]);
@@ -438,8 +459,10 @@ class AlertMailService
         $sent = 0;
 
         $batches = [];
-        if ($admins->isNotEmpty()) {
-            $batches[] = [$admins->pluck('email')->unique()->values()->all(), fn () => $build(null)];
+        // All Data recipients share one mail; $adminKey splits them when their mails differ
+        // (e.g. which report sheets they get). $build gets one of the batch as its second argument.
+        foreach ($admins->groupBy(fn (AlertMailRecipient $r) => $adminKey ? $adminKey($r) : '') as $batch) {
+            $batches[] = [$batch->pluck('email')->unique()->values()->all(), fn () => $build(null, $batch->first())];
         }
         foreach ($managers as $r) {
             $batches[] = [[$r->email], fn () => $build($r)];
