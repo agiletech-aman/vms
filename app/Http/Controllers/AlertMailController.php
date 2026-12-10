@@ -22,6 +22,7 @@ class AlertMailController extends Controller
             'offlineTypes' => AlertMailSetting::OFFLINE_TYPES,
             'scopes'     => AlertMailRecipient::SCOPES,
             'warehouses' => DB::table('warehouses')->orderBy('warehouse')->get(['id', 'warehouse', 'location']),
+            'regions'    => app(\App\Services\RegionResolverService::class)->regions(),
         ]);
     }
 
@@ -75,6 +76,9 @@ class AlertMailController extends Controller
     {
         if ($request->input('scope') === AlertMailRecipient::SCOPE_WAREHOUSE) {
             return $this->storeWarehouseManagers($request);
+        }
+        if ($request->input('scope') === AlertMailRecipient::SCOPE_REGION) {
+            return $this->storeRegionalManagers($request);
         }
 
         $request->validate([
@@ -169,6 +173,70 @@ class AlertMailController extends Controller
         return back()->with($saved ? 'success' : 'error', $message);
     }
 
+    /**
+     * "Regional Manager": no e-mail is typed. Each chosen region's manager e-mail
+     * (NMS regions API, the same one the Regional Manager login uses) becomes a
+     * recipient that gets every warehouse of that region. Someone already set to
+     * "All Data" is left as is.
+     */
+    private function storeRegionalManagers(Request $request)
+    {
+        $request->validate([
+            'all_regions'    => 'nullable|boolean',
+            'region_names'   => 'required_unless:all_regions,1|array',
+            'region_names.*' => 'string|distinct',
+        ], ['region_names.required_unless' => 'Select at least one region.']);
+
+        $chosen = array_map('strtoupper', $request->input('region_names', []));
+        $regions = array_filter(
+            app(\App\Services\RegionResolverService::class)->regions(),
+            fn ($r) => $request->boolean('all_regions') || in_array(strtoupper($r['region_name']), $chosen, true),
+        );
+
+        $byEmail = [];
+        $missing = [];
+        foreach ($regions as $r) {
+            if (!filter_var($r['manager_email'], FILTER_VALIDATE_EMAIL)) {
+                $missing[] = $r['region_name'];
+                continue;
+            }
+            $byEmail[$r['manager_email']][] = $r['region_name'];
+        }
+
+        $flags = [];
+        foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
+            $flags[$g] = $request->boolean($g);
+        }
+
+        $saved = $admins = 0;
+        foreach ($byEmail as $email => $names) {
+            $recipient = AlertMailRecipient::firstOrNew(['email' => $email]);
+            if ($recipient->exists && $recipient->seesAll()) {
+                $admins++; // already receives every warehouse's data
+                continue;
+            }
+            $keep = $recipient->scope === AlertMailRecipient::SCOPE_REGION ? ($recipient->region_names ?? []) : [];
+            $recipient->fill($flags + [
+                'name'          => $recipient->name ?: mb_substr(implode(', ', $names), 0, 255),
+                'scope'         => AlertMailRecipient::SCOPE_REGION,
+                'warehouse_ids' => null,
+                'region_names'  => array_values(array_unique(array_merge($keep, $names))),
+                'active'        => true,
+            ])->save();
+            $saved++;
+        }
+
+        $message = "{$saved} regional manager(s) saved.";
+        if ($admins) {
+            $message .= " {$admins} already get All Data, left unchanged.";
+        }
+        if ($missing) {
+            $message .= ' No manager e-mail in NMS for ' . count($missing) . ' region(s): ' . implode(', ', $missing) . '.';
+        }
+
+        return back()->with($saved ? 'success' : 'error', $message);
+    }
+
     public function updateRecipient(Request $request, AlertMailRecipient $recipient)
     {
         // The edit dialog sends the recipient type; the switches in the table send the groups.
@@ -194,17 +262,22 @@ class AlertMailController extends Controller
             'scope'           => ['required', Rule::in(array_keys(AlertMailRecipient::SCOPES))],
             'warehouse_ids'   => 'required_if:scope,' . AlertMailRecipient::SCOPE_WAREHOUSE . '|array|min:1',
             'warehouse_ids.*' => 'integer|distinct|exists:warehouses,id',
+            'region_names'    => 'required_if:scope,' . AlertMailRecipient::SCOPE_REGION . '|array|min:1',
+            'region_names.*'  => 'string|distinct',
         ];
     }
 
-    /** scope=all always stores no warehouses. */
+    /** scope=all stores no warehouses or regions; each scope keeps only its own list. */
     private static function scopeData(Request $request): array
     {
-        $warehouse = $request->input('scope') === AlertMailRecipient::SCOPE_WAREHOUSE;
+        $scope = $request->input('scope');
+        $warehouse = $scope === AlertMailRecipient::SCOPE_WAREHOUSE;
+        $region = $scope === AlertMailRecipient::SCOPE_REGION;
 
         return [
-            'scope'         => $warehouse ? AlertMailRecipient::SCOPE_WAREHOUSE : AlertMailRecipient::SCOPE_ALL,
+            'scope'         => $warehouse || $region ? $scope : AlertMailRecipient::SCOPE_ALL,
             'warehouse_ids' => $warehouse ? array_values(array_map('intval', $request->input('warehouse_ids', []))) : null,
+            'region_names'  => $region ? array_values($request->input('region_names', [])) : null,
         ];
     }
 
