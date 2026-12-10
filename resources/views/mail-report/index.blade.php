@@ -6,8 +6,7 @@
 @php
     $people = [
         'WM' => ['Warehouse Manager', '#34c38f'],
-        'RM' => ['Regional Manager',  '#f1b44c'],
-        'RO' => ['Regional Office',   '#50a5f1'],
+        'RM' => ['Regional Manager (Regional Office)', '#f1b44c'],
         'CO' => ['Corporate Office',  '#f46a6a'],
     ];
 
@@ -18,7 +17,7 @@
             'dashboard' => 'Real time',
             'mail' => 'Instantly when a device or sensor goes offline + daily summary at 10:00 AM & 3:00 PM',
             'to' => ['WM'],
-            'escalate' => 'To RM if open after 24 hours',
+            'escalate' => 'To RM at 10 AM if open after 24 hours',
             'why' => 'WM knows right away when a device or sensor drops, and gets a daily list of everything still offline.',
         ],
         [
@@ -27,7 +26,7 @@
             'dashboard' => 'Every 5 minutes',
             'mail' => 'One combined mail at 10:00 AM & 3:00 PM (2 mails / day)',
             'to' => ['WM'],
-            'escalate' => 'To RM if open after 24 hours',
+            'escalate' => 'To RM at 10 AM if open after 24 hours',
             'why' => 'All severe and critical readings in one mail, instead of a mail every 5 minutes.',
         ],
         [
@@ -36,7 +35,7 @@
             'dashboard' => 'Every 5 minutes',
             'mail' => 'One combined mail at 10:00 AM & 3:00 PM (2 mails / day)',
             'to' => ['WM'],
-            'escalate' => 'To RM if open after 24 hours',
+            'escalate' => 'To RM at 10 AM if open after 24 hours',
             'why' => 'All severe and critical readings in one mail. Ranges raised from 601 – 1500 / 1500+.',
         ],
         [
@@ -45,7 +44,7 @@
             'dashboard' => 'Instant',
             'mail' => 'Instantly, 1 mail per detection',
             'to' => ['WM'],
-            'escalate' => 'To RM if open after 24 hours',
+            'escalate' => 'To RM at 10 AM if open after 24 hours',
             'why' => 'Rodents damage stock, so the WM is told right away and closes it from the dashboard.',
         ],
         [
@@ -85,7 +84,6 @@
     .am-row i { font-size: 17px; color: #74788d; width: 20px; text-align: center; }
     .am-row .k { color: #74788d; width: 70px; flex-shrink: 0; }
     .am-row .v { font-weight: 600; }
-    .am-why { background: #f8f9fa; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; color: #495057; margin-top: 6px; }
 
     .am-flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; }
     .am-step { flex: 1 1 180px; background: #fff; border: 1px solid rgba(0,0,0,.07); border-radius: 12px; padding: 14px; text-align: center; }
@@ -107,15 +105,14 @@
 <div class="am-section"><i class="ri-team-line"></i> Who receives mails</div>
 <div class="row g-3 mb-4">
     @foreach ([
-        ['WM', 'Instant: offline, fire, smoke, rodent · Daily: 10 AM & 3 PM · closes alerts within 24 h'],
-        ['RM', 'Open alerts after 24 h · Fire & Smoke after 30 min'],
-        ['RO', 'Weekly compiled report'],
-        ['CO', 'Fortnightly compiled report'],
+        ['WM', 'Instant: offline devices & sensors, fire, smoke, rodent · Daily: 10 AM & 3 PM · Closes alerts within 24 h'],
+        ['RM', 'Open alerts after 24 h at 10 AM · Fire & Smoke after 30 min · Regional report: Wed 12 PM'],
+        ['CO', 'Corporate report: every Wednesday 12 PM'],
     ] as [$code, $desc])
-        <div class="col-6 col-xl-3">
+        <div class="col-md-4">
             <div class="am-person">
                 <div class="am-avatar" style="background: {{ $people[$code][1] }}">{{ $code }}</div>
-                <div><div class="nm">{{ $people[$code][0] }}</div><div class="ds">{{ $desc }}</div></div>
+                <div><div class="nm">{{ $people[$code][0] }}</div><div class="ds">@foreach (explode(' · ', $desc) as $line)<div>{{ $line }}</div>@endforeach</div></div>
             </div>
         </div>
     @endforeach
@@ -148,7 +145,6 @@
                             @endforeach
                         </span>
                     </div>
-                    <div class="am-why"><i class="ri-information-line"></i> {{ $m['why'] }}</div>
                 </div>
             </div>
         </div>
@@ -161,7 +157,7 @@
     <div class="am-step">
         <i class="ri-notification-3-line fs-3 text-danger"></i>
         <div class="t">Alert raised</div>
-        <div class="s">Shows on the dashboard; instant mail to WM for offline, fire, smoke &amp; rodent</div>
+        <div class="s">Shows on the dashboard<br>Instant mail to WM for offline devices &amp; sensors, fire, smoke &amp; rodent</div>
     </div>
     <div class="am-arrow"><i class="ri-arrow-right-line"></i></div>
     <div class="am-step">
@@ -173,24 +169,40 @@
     <div class="am-step">
         <i class="ri-user-shared-line fs-3 text-warning"></i>
         <div class="t">Regional Manager</div>
-        <div class="s">Gets a mail if still open after <b>24 hours</b><br>Fire &amp; Smoke: after <b>30 minutes</b></div>
+        <div class="s">Gets a mail at <b>10 AM</b> if still open after <b>24 hours</b><br>Fire &amp; Smoke: after <b>30 minutes</b></div>
     </div>
 </div>
 
 {{-- Summary reports --}}
 <div class="am-section"><i class="ri-file-chart-line"></i> Summary reports</div>
-<div class="row g-3">
-    <div class="col-md-6">
-        <div class="am-report">
-            <div class="ic"><i class="ri-calendar-line"></i></div>
-            <div><div class="fw-bold">Weekly report → Regional Office</div><div class="small text-muted">All alerts of the week and how they were closed.</div></div>
+<div class="row g-3 mb-4">
+    @foreach ([
+        ['Regional Report',  'ri-map-pin-2-line',  'Every Wednesday · 12:00 PM', 'Last 7 days (own region)', ['RM']],
+        ['Corporate Report', 'ri-government-line', 'Every Wednesday · 12:00 PM', 'Last 7 days (all regions)', ['CO']],
+    ] as [$title, $icon, $freq, $covers, $toList])
+        @php $c = $people[$toList[0]][1]; @endphp
+        <div class="col-md-6">
+            <div class="am-card">
+                <div class="top" style="border-top-color: {{ $c }}">
+                    <div class="ic" style="background: {{ $c }}1a; color: {{ $c }}"><i class="{{ $icon }}"></i></div>
+                    <div>
+                        <div class="ttl">{{ $title }}</div>
+                        <span class="am-tag" style="background: {{ $c }}1f; color: {{ $c }}">{{ $freq }}</span>
+                    </div>
+                </div>
+                <div class="body">
+                    <div class="am-row"><i class="ri-user-received-2-line"></i><span class="k">Sent to</span>
+                        <span class="v">
+                            @foreach ($toList as $to)
+                                <span class="am-tag" style="background: {{ $people[$to][1] }}; color:#fff">{{ $to }}</span> {{ $people[$to][0] }}@if (!$loop->last)<span class="mx-1"></span>@endif
+                            @endforeach
+                        </span></div>
+                    <div class="am-row"><i class="ri-time-line"></i><span class="k">When</span><span class="v">Every Wednesday at 12:00 PM</span></div>
+                    <div class="am-row"><i class="ri-calendar-event-line"></i><span class="k">Covers</span><span class="v">{{ $covers }}</span></div>
+                    <div class="am-row"><i class="ri-file-list-3-line"></i><span class="k">Contains</span><span class="v">All alerts raised, closed and escalated</span></div>
+                </div>
+            </div>
         </div>
-    </div>
-    <div class="col-md-6">
-        <div class="am-report">
-            <div class="ic"><i class="ri-calendar-2-line"></i></div>
-            <div><div class="fw-bold">Fortnightly report → Corporate Office</div><div class="small text-muted">All alerts of the period and how they were closed.</div></div>
-        </div>
-    </div>
+    @endforeach
 </div>
 @endsection
