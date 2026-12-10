@@ -239,6 +239,11 @@
                                 <input type="text" name="send_times" class="form-control" value="{{ old('send_times') }}" placeholder="Default: {{ implode(', ', $defaultTimes) ?: 'none' }}">
                                 <div class="form-text">24 hour HH:MM, comma separated, e.g. 09:30, 17:00. Blank = default. At each time the recipient gets the mails switched on above.</div>
                             </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Data of last (days)</label>
+                                <input type="number" name="report_days" min="1" max="365" class="form-control" value="{{ old('report_days') }}" placeholder="Blank = since previous send time">
+                                <div class="form-text">How many days of alerts the alert report carries, up to the send time. E.g. 7 = last 7 days.</div>
+                            </div>
                             </div>
                             </div>
                             <div class="d-flex justify-content-end border-top pt-3 mt-1">
@@ -399,7 +404,8 @@
                                                 data-action="{{ route('alert-mail.recipients.update', $r) }}"
                                                 data-email="{{ $r->email }}"
                                                 data-days='@json($r->days())'
-                                                data-times="{{ implode(', ', $r->report_times ?? []) }}">Schedule</button>
+                                                data-times="{{ implode(', ', $r->report_times ?? []) }}"
+                                                data-report-days="{{ $r->report_days }}">Schedule</button>
                                     </td>
                                     @foreach ($groups as $key => $label)
                                         <td class="text-center">
@@ -452,7 +458,7 @@
                     </div>
                     <div class="table-responsive">
                         <table class="table table-sm am-table align-middle mb-0">
-                            <thead><tr><th>Recipient</th><th>Type</th><th>Days</th><th>Gets</th></tr></thead>
+                            <thead><tr><th>Recipient</th><th>Type</th><th>Days</th><th>Data</th><th>Gets</th></tr></thead>
                             <tbody>
                             @foreach ($list as $rcp)
                                 @php $d = $rcp->days(); @endphp
@@ -460,6 +466,7 @@
                                     <td class="small"><b>{{ $rcp->name ?: $rcp->email }}</b>@if ($rcp->name)<div class="text-muted">{{ $rcp->email }}</div>@endif</td>
                                     <td class="small">{{ $rcp->seesAll() ? 'All Data' : ($rcp->scope === 'region' ? 'Regional Manager' : 'Warehouse Manager') }}</td>
                                     <td class="small">{{ count($d) === 7 ? 'Every day' : implode(', ', array_map(fn ($n) => \App\Models\AlertMailRecipient::DAYS[$n], $d)) }}</td>
+                                    <td class="small">{{ ucfirst($rcp->periodText()) }}</td>
                                     <td class="small">
                                         @foreach ($rcp->reportSheets() as $sheet)<span class="badge bg-success-subtle text-success me-1">{{ $sheet }}</span>@endforeach
                                         @if ($rcp->offline)<span class="badge bg-warning-subtle text-warning-emphasis">Device Offline</span>@endif
@@ -547,7 +554,12 @@
                 <div>
                     <label class="form-label small fw-semibold">Send times</label>
                     <input type="text" name="send_times" class="form-control" placeholder="Default: {{ implode(', ', $defaultTimes) ?: 'none' }}">
-                    <div class="form-text">24 hour HH:MM, comma separated. Blank = default. Each alert report covers the alerts since this recipient's previous send time.</div>
+                    <div class="form-text">24 hour HH:MM, comma separated. Blank = default.</div>
+                </div>
+                <div class="mt-3">
+                    <label class="form-label small fw-semibold">Data of last (days)</label>
+                    <input type="number" name="report_days" min="1" max="365" class="form-control" placeholder="Blank = since previous send time">
+                    <div class="form-text">How many days of alerts the alert report carries, up to the send time.</div>
                 </div>
                 <div class="small text-muted mt-3"><i class="ri-information-line"></i> What is sent follows the switches in the table: CO2/PH3, Fire/Smoke/Rodent and Unknown Face pick the report sheets; Device Offline turns the offline report on. Days and times apply to the alert report and the offline report; instant alerts still go out as they happen.</div>
             </div>
@@ -615,6 +627,7 @@
             var days = JSON.parse(btn.dataset.days || '[]').map(String);
             schedForm.querySelectorAll('.js-day').forEach(function (cb) { cb.checked = days.indexOf(cb.value) !== -1; });
             schedForm.querySelector('[name="send_times"]').value = btn.dataset.times || '';
+            schedForm.querySelector('[name="report_days"]').value = btn.dataset.reportDays || '';
             bootstrap.Modal.getOrCreateInstance(schedModal).show();
         });
     });

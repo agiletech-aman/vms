@@ -294,7 +294,7 @@ class AlertMailController extends Controller
     /**
      * Own days and times from the add form or the schedule dialog.
      * All days ticked / blank times are stored as null = the default schedule.
-     * @return array{days: ?array, report_times: ?array, offline_times: null}|string the values, or an error message
+     * @return array{days: ?array, report_times: ?array, offline_times: null, report_days: ?int}|string the values, or an error message
      */
     private static function scheduleFrom(Request $request): array|string
     {
@@ -303,6 +303,12 @@ class AlertMailController extends Controller
             return 'Times must be HH:MM (24 hour), separated by comma, e.g. 09:30, 17:00.';
         }
         $times = AlertMailSetting::normalizeTimes($raw);
+
+        $reportDays = trim((string) $request->input('report_days'));
+        if ($reportDays !== '' && (!ctype_digit($reportDays) || (int) $reportDays < 1 || (int) $reportDays > 365)) {
+            return 'Data of last (days) must be a whole number from 1 to 365, or blank.';
+        }
+        $reportDays = $reportDays === '' ? null : (int) $reportDays;
 
         $days = array_values(array_unique(array_intersect(
             array_keys(AlertMailRecipient::DAYS),
@@ -317,6 +323,7 @@ class AlertMailController extends Controller
             'days'          => count($days) === count(AlertMailRecipient::DAYS) ? null : $days,
             'report_times'  => $times ?: null, // one set of times for both reports
             'offline_times' => null,
+            'report_days'   => $reportDays,
         ];
     }
 
