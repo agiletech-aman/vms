@@ -307,7 +307,7 @@
                             <thead class="table-light">
                                 <tr>
                                     <th class="ps-3" style="width:1%"><input type="checkbox" class="form-check-input js-check-all" title="Select all"></th>
-                                    <th>Recipient</th>
+                                    <th style="min-width:220px">Recipient</th>
                                     <th>Type</th>
                                     @foreach ($groups as $label)
                                         <th class="text-center">{{ $label }}</th>
@@ -505,6 +505,9 @@
     </div>
 </div>
 
+@endsection
+
+@push('scripts')
 <script>
 (function () {
     // Warehouse list only for "Warehouse Manager"; a hidden list is disabled so it is not submitted.
@@ -712,4 +715,4 @@
     });
 })();
 </script>
-@endsection
+@endpush
