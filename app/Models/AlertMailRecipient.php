@@ -18,10 +18,12 @@ class AlertMailRecipient extends Model
 
     public const SCOPE_ALL       = 'all';
     public const SCOPE_WAREHOUSE = 'warehouse';
+    public const SCOPE_REGION    = 'region';
 
     public const SCOPES = [
         self::SCOPE_ALL       => 'All Data (Admin)',
         self::SCOPE_WAREHOUSE => 'Warehouse Manager',
+        self::SCOPE_REGION    => 'Regional Manager',
     ];
 
     protected $guarded = ['id'];
@@ -33,6 +35,7 @@ class AlertMailRecipient extends Model
         'offline' => 'boolean',
         'active' => 'boolean',
         'warehouse_ids' => 'array',
+        'region_names'  => 'array',
     ];
 
     /** @var array{codes: array<string, true>, names: array<string, true>}|null */
@@ -46,7 +49,7 @@ class AlertMailRecipient extends Model
 
     public function seesAll(): bool
     {
-        return $this->scope !== self::SCOPE_WAREHOUSE;
+        return !in_array($this->scope, [self::SCOPE_WAREHOUSE, self::SCOPE_REGION], true);
     }
 
     /**
@@ -106,6 +109,24 @@ class AlertMailRecipient extends Model
         }
 
         $codes = $names = [];
+
+        if ($this->scope === self::SCOPE_REGION) {
+            // Same rule as the Regional Manager login: warehouses whose NMS region name matches.
+            $regions = array_map(fn ($r) => strtoupper(trim((string) $r)), $this->region_names ?? []);
+            $rows = $regions
+                ? DB::table('warehouse_id_maps')->whereIn(DB::raw('UPPER(TRIM(region_name))'), $regions)->get(['location_id', 'warehouse_name'])
+                : collect();
+            foreach ($rows as $row) {
+                if (!empty($row->location_id)) {
+                    $codes[self::norm('WH' . str_pad((string) $row->location_id, 3, '0', STR_PAD_LEFT))] = true;
+                }
+                $names[self::norm($row->warehouse_name ?? null)] = true;
+            }
+            unset($names['']);
+
+            return $this->warehouseKeys = ['codes' => $codes, 'names' => $names];
+        }
+
         $resolver = app(WarehouseResolverService::class);
 
         foreach (DB::table('warehouses')->whereIn('id', $this->warehouse_ids ?? [])->get() as $wh) {

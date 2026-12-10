@@ -120,6 +120,20 @@ class RegionResolverService
         });
     }
 
+    /** @return array<int, array{region_name: string, manager_email: string}> NMS regions, sorted by name */
+    public function regions(): array
+    {
+        return collect($this->nmsRegions())
+            ->filter(fn ($r) => !empty($r['region_name']))
+            ->map(fn ($r) => [
+                'region_name'   => (string) $r['region_name'],
+                'manager_email' => strtolower(trim((string) ($r['manager_email'] ?? ''))),
+            ])
+            ->sortBy('region_name')
+            ->values()
+            ->all();
+    }
+
     /* ------------------------------------------------------------------ */
 
     private function nmsRegions(): array

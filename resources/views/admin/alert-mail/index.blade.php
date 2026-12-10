@@ -233,7 +233,7 @@
                                         <option value="{{ $key }}" @selected(old('scope', 'all') === $key)>{{ $label }}</option>
                                     @endforeach
                                 </select>
-                                <div class="form-text js-scope-help" data-all="Gets every warehouse's data." data-warehouse="No e-mail needed: each selected warehouse's manager (manager e-mail from NMS) is added and gets only that warehouse's data."></div>
+                                <div class="form-text js-scope-help" data-all="Gets every warehouse's data." data-warehouse="No e-mail needed: each selected warehouse's manager (manager e-mail from NMS) is added and gets only that warehouse's data." data-region="No e-mail needed: each selected region's manager (manager e-mail from NMS, same as the Regional Manager login) is added and gets the data of every warehouse in that region."></div>
                             </div>
                             <div class="mb-3 js-email-box">
                                 <label class="form-label small fw-semibold">E-mail(s)</label>
@@ -258,6 +258,20 @@
                                 </select>
                                 <div class="form-text">Hold Ctrl to select more than one.</div>
                                 @error('warehouse_ids')<div class="text-danger small">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="mb-3 js-region-box">
+                                <label class="form-label small fw-semibold">Regions</label>
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input js-all-rg" type="checkbox" name="all_regions" value="1" id="allRg" @checked(old('all_regions'))>
+                                    <label class="form-check-label small" for="allRg">All regions</label>
+                                </div>
+                                <select name="region_names[]" class="form-select js-rg-select" multiple size="7">
+                                    @foreach ($regions as $rg)
+                                        <option value="{{ $rg['region_name'] }}" @selected(in_array($rg['region_name'], old('region_names', [])))>{{ $rg['region_name'] }}{{ $rg['manager_email'] ? ' · ' . $rg['manager_email'] : ' · no manager e-mail' }}</option>
+                                    @endforeach
+                                </select>
+                                <div class="form-text">Hold Ctrl to select more than one.</div>
+                                @error('region_names')<div class="text-danger small">{{ $message }}</div>@enderror
                             </div>
                             <label class="form-label small fw-semibold">Receives</label>
                             <div class="mb-3">
@@ -310,6 +324,9 @@
                                     <td class="small">
                                         @if ($r->seesAll())
                                             <span class="badge bg-primary-subtle text-primary">All Data</span>
+                                        @elseif ($r->scope === 'region')
+                                            <span class="badge bg-info-subtle text-info-emphasis">Regional Manager</span>
+                                            <div class="text-muted mt-1">{{ $r->region_names ? implode(', ', $r->region_names) : 'No region — gets no mail' }}</div>
                                         @else
                                             @php $whNames = $r->warehouseNames(); @endphp
                                             <span class="badge bg-warning-subtle text-warning-emphasis">Warehouse Manager</span>
@@ -318,7 +335,8 @@
                                         <button type="button" class="btn btn-link btn-sm p-0 js-edit-scope"
                                                 data-action="{{ route('alert-mail.recipients.update', $r) }}"
                                                 data-email="{{ $r->email }}" data-scope="{{ $r->scope ?? 'all' }}"
-                                                data-warehouses='@json($r->warehouse_ids ?? [])'>Edit</button>
+                                                data-warehouses='@json($r->warehouse_ids ?? [])'
+                                                data-regions='@json($r->region_names ?? [])'>Edit</button>
                                     </td>
                                     @foreach ($groups as $key => $label)
                                         <td class="text-center">
@@ -460,6 +478,15 @@
                     </select>
                     <div class="form-text">Hold Ctrl to select more than one.</div>
                 </div>
+                <div class="js-region-box">
+                    <label class="form-label small fw-semibold">Regions</label>
+                    <select name="region_names[]" class="form-select js-rg-select" multiple size="9">
+                        @foreach ($regions as $rg)
+                            <option value="{{ $rg['region_name'] }}">{{ $rg['region_name'] }}</option>
+                        @endforeach
+                    </select>
+                    <div class="form-text">Hold Ctrl to select more than one.</div>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
@@ -475,24 +502,33 @@
     function syncScope(form) {
         var scope = form.querySelector('.js-scope');
         var box = form.querySelector('.js-warehouse-box');
+        var rbox = form.querySelector('.js-region-box');
         if (!scope || !box) return;
         var show = scope.value === 'warehouse';
+        var showRg = scope.value === 'region';
         box.classList.toggle('d-none', !show);
         var all = form.querySelector('.js-all-wh');
         box.querySelector('.js-wh-select').disabled = !show || (all && all.checked);
-        // Add form: a warehouse manager's e-mail comes from the warehouse, so no e-mail box.
+        if (all) all.disabled = !show;
+        if (rbox) {
+            rbox.classList.toggle('d-none', !showRg);
+            var allRg = form.querySelector('.js-all-rg');
+            rbox.querySelector('.js-rg-select').disabled = !showRg || (allRg && allRg.checked);
+            if (allRg) allRg.disabled = !showRg;
+        }
+        // Add form: a manager's e-mail comes from NMS, so no e-mail box.
         form.querySelectorAll('.js-email-box').forEach(function (el) {
-            el.classList.toggle('d-none', show);
-            el.querySelectorAll('textarea, input').forEach(function (i) { i.disabled = show; });
+            el.classList.toggle('d-none', show || showRg);
+            el.querySelectorAll('textarea, input').forEach(function (i) { i.disabled = show || showRg; });
         });
         var help = form.querySelector('.js-scope-help');
-        if (help) help.textContent = help.dataset[show ? 'warehouse' : 'all'];
+        if (help) help.textContent = help.dataset[show ? 'warehouse' : (showRg ? 'region' : 'all')];
     }
     document.querySelectorAll('.js-scope').forEach(function (sel) {
         syncScope(sel.form);
         sel.addEventListener('change', function () { syncScope(sel.form); });
     });
-    document.querySelectorAll('.js-all-wh').forEach(function (cb) {
+    document.querySelectorAll('.js-all-wh, .js-all-rg').forEach(function (cb) {
         cb.addEventListener('change', function () { syncScope(cb.form); });
     });
     document.querySelectorAll('.js-wh-filter').forEach(function (input) {
@@ -515,6 +551,10 @@
             form.querySelectorAll('.js-wh-select option').forEach(function (o) {
                 o.selected = chosen.indexOf(o.value) !== -1;
                 o.hidden = false;
+            });
+            var regions = JSON.parse(btn.dataset.regions || '[]');
+            form.querySelectorAll('.js-rg-select option').forEach(function (o) {
+                o.selected = regions.indexOf(o.value) !== -1;
             });
             form.querySelector('.js-wh-filter').value = '';
             syncScope(form);
