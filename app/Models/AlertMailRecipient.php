@@ -33,7 +33,6 @@ class AlertMailRecipient extends Model
         'offline' => 'boolean',
         'active' => 'boolean',
         'warehouse_ids' => 'array',
-        'offline_types' => 'array',
     ];
 
     /** @var array{codes: array<string, true>, names: array<string, true>}|null */
@@ -43,32 +42,6 @@ class AlertMailRecipient extends Model
     public static function emailsFor(string $group): array
     {
         return static::where('active', true)->where($group, true)->pluck('email')->all();
-    }
-
-    /** @return string[] device types this recipient gets in the offline mail ([] = none) */
-    public function offlineTypes(): array
-    {
-        if (!$this->offline) {
-            return [];
-        }
-
-        return $this->offline_types === null
-            ? AlertMailSetting::OFFLINE_TYPES
-            : array_values(array_intersect(AlertMailSetting::OFFLINE_TYPES, $this->offline_types));
-    }
-
-    /** Group flags plus offline device types from a request (offline = at least one type chosen). */
-    public static function flagsFrom(\Illuminate\Http\Request $request): array
-    {
-        $flags = [];
-        foreach (array_keys(self::GROUPS) as $g) {
-            $flags[$g] = $request->boolean($g);
-        }
-        $types = array_values(array_intersect(AlertMailSetting::OFFLINE_TYPES, (array) $request->input('offline_types', [])));
-        $flags['offline_types'] = $types;
-        $flags['offline'] = $types !== [];
-
-        return $flags;
     }
 
     public function seesAll(): bool

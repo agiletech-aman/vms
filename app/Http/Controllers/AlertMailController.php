@@ -79,8 +79,6 @@ class AlertMailController extends Controller
 
         $request->validate([
             'emails' => 'required|string',
-            'offline_types'   => 'nullable|array',
-            'offline_types.*' => Rule::in(AlertMailSetting::OFFLINE_TYPES),
             'name'   => 'nullable|string|max:255',
         ] + self::scopeRules());
 
@@ -91,7 +89,10 @@ class AlertMailController extends Controller
             return back()->withInput()->withErrors(['emails' => 'Invalid e-mail: ' . implode(', ', $invalid)]);
         }
 
-        $flags = AlertMailRecipient::flagsFrom($request);
+        $flags = [];
+        foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
+            $flags[$g] = $request->boolean($g);
+        }
 
         foreach ($emails as $email) {
             AlertMailRecipient::updateOrCreate(
@@ -134,7 +135,10 @@ class AlertMailController extends Controller
             $byEmail[$email]['names'][] = $wh->warehouse;
         }
 
-        $flags = AlertMailRecipient::flagsFrom($request);
+        $flags = [];
+        foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
+            $flags[$g] = $request->boolean($g);
+        }
 
         $saved = $admins = 0;
         foreach ($byEmail as $email => $info) {
@@ -175,7 +179,11 @@ class AlertMailController extends Controller
             return back()->with('success', "{$recipient->email} updated.");
         }
 
-        $recipient->update(['active' => $request->boolean('active')] + AlertMailRecipient::flagsFrom($request));
+        $data = ['active' => $request->boolean('active')];
+        foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
+            $data[$g] = $request->boolean($g);
+        }
+        $recipient->update($data);
 
         return back()->with('success', "{$recipient->email} updated.");
     }
