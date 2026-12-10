@@ -203,9 +203,18 @@ class AlertMailService
         $now = now(self::TZ);
         $counts = $this->offlineCounts($types, $sheets);
 
-        $sent = $this->deliver('offline', function (?AlertMailRecipient $r) use ($types, $sheets, $now) {
-            $mine = $this->sheetsFor($r, $sheets);
-            $mineCounts = $this->offlineCounts($types, $mine);
+        $sent = $this->deliver('offline', function (?AlertMailRecipient $r, ?AlertMailRecipient $sample = null) use ($types, $sheets, $now) {
+            // Only the device types this recipient chose (All Data recipients are batched by their types).
+            $myTypes = array_values(array_intersect($types, ($r ?? $sample)?->offlineTypes() ?? $types));
+            if ($myTypes === []) {
+                return null;
+            }
+            $keep = $myTypes;
+            if (in_array('NVR', $myTypes, true)) {
+                array_push($keep, 'NVR Camera Summary', 'Offline Cameras');
+            }
+            $mine = $this->sheetsFor($r, array_intersect_key($sheets, array_flip($keep)));
+            $mineCounts = $this->offlineCounts($myTypes, $mine);
             $summary = [];
             foreach ($mineCounts as $type => $n) {
                 $summary[] = ['Device Type' => $type, 'Offline' => (string) $n];
@@ -220,7 +229,7 @@ class AlertMailService
                 app(AlertReportService::class)->workbook($mine),
                 'device-offline-' . $now->format('Y-m-d-Hi') . '.xlsx',
             );
-        });
+        }, fn (AlertMailRecipient $r) => implode('|', $r->offlineTypes()));
 
         return $sent ? $counts : [];
     }
@@ -408,10 +417,11 @@ class AlertMailService
      * recipient with no warehouses never receives anything.
      *
      * @param string|null $group null = every active recipient of the gas, camera or face groups
-     * @param callable(?AlertMailRecipient): ?AlertMail $build
+     * @param callable(?AlertMailRecipient, ?AlertMailRecipient): ?AlertMail $build
+     * @param callable(AlertMailRecipient): string|null $adminKey splits All Data recipients into batches
      * @return int mails sent
      */
-    private function deliver(?string $group, callable $build): int
+    private function deliver(?string $group, callable $build, ?callable $adminKey = null): int
     {
         try {
             $settings = AlertMailSetting::current();
@@ -438,8 +448,10 @@ class AlertMailService
         $sent = 0;
 
         $batches = [];
-        if ($admins->isNotEmpty()) {
-            $batches[] = [$admins->pluck('email')->unique()->values()->all(), fn () => $build(null)];
+        // All Data recipients share one mail; $adminKey splits them when their mails differ
+        // (e.g. offline device types). $build gets one of the batch as its second argument.
+        foreach ($admins->groupBy(fn (AlertMailRecipient $r) => $adminKey ? $adminKey($r) : '') as $batch) {
+            $batches[] = [$batch->pluck('email')->unique()->values()->all(), fn () => $build(null, $batch->first())];
         }
         foreach ($managers as $r) {
             $batches[] = [[$r->email], fn () => $build($r)];
