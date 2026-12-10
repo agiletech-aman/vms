@@ -325,6 +325,23 @@ class AlertManagementController extends Controller
         ]]);
     }
 
+    /** Snapshot opened from an alert e-mail (signed link, no login). */
+    public function mailSnapshot(CameraAlert $alert)
+    {
+        if (!$alert->snapshot) {
+            app(\App\Services\CameraAlertSyncService::class)->fillSnapshot($alert, 5);
+        }
+        abort_if(!$alert->snapshot, 404, 'No image for this alert.');
+        if (str_starts_with($alert->snapshot, 'http')) {
+            return redirect()->away($alert->snapshot);
+        }
+        abort_unless(\Illuminate\Support\Facades\Storage::disk('local')->exists($alert->snapshot), 404);
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response($alert->snapshot, null, [
+            'Cache-Control' => 'private, max-age=86400',
+        ]);
+    }
+
     /** Serves a camera alert's locally stored snapshot to users who can see the alert. */
     public function snapshot(CameraAlert $alert)
     {

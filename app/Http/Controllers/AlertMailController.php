@@ -239,6 +239,36 @@ class AlertMailController extends Controller
 
     public function updateRecipient(Request $request, AlertMailRecipient $recipient)
     {
+        // The schedule dialog: own days and times; a blank field means "use the default".
+        if ($request->has('schedule')) {
+            $request->validate([
+                'days'          => 'nullable|array',
+                'days.*'        => Rule::in(array_keys(AlertMailRecipient::DAYS)),
+                'report_times'  => 'nullable|string|max:200',
+                'offline_times' => 'nullable|string|max:200',
+            ]);
+            $times = [];
+            foreach (['report_times', 'offline_times'] as $field) {
+                $raw = array_filter(array_map('trim', preg_split('/[\s,;]+/', (string) $request->input($field))));
+                $times[$field] = AlertMailSetting::normalizeTimes($raw);
+                if (count($times[$field]) !== count(array_unique($raw))) {
+                    return back()->with('error', 'Times must be HH:MM (24 hour), separated by comma, e.g. 09:30, 17:00.');
+                }
+            }
+            $days = array_values(array_map('intval', $request->input('days', [])));
+            if ($days === []) {
+                return back()->with('error', 'Select at least one day.');
+            }
+            sort($days);
+            $recipient->update([
+                'days'          => count($days) === count(AlertMailRecipient::DAYS) ? null : $days,
+                'report_times'  => $times['report_times'] ?: null,
+                'offline_times' => $times['offline_times'] ?: null,
+            ]);
+
+            return back()->with('success', "{$recipient->email} schedule saved: {$recipient->scheduleSummary()}.");
+        }
+
         // The edit dialog sends the recipient type; the switches in the table send the groups.
         if ($request->has('scope')) {
             $request->validate(self::scopeRules());

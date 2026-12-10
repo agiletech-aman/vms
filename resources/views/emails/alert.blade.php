@@ -15,7 +15,13 @@
             @foreach ($rows as $row)
                 <tr>
                     @foreach ($row as $val)
-                        <td style="border:1px solid #ddd;">{{ $val }}</td>
+                        <td style="border:1px solid #ddd;">
+                            @if (is_string($val) && str_starts_with($val, 'http'))
+                                <a href="{{ $val }}" target="_blank" style="color:#0563c1;">View image</a>
+                            @else
+                                {{ $val }}
+                            @endif
+                        </td>
                     @endforeach
                 </tr>
             @endforeach

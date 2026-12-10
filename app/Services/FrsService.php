@@ -11,6 +11,20 @@ use Illuminate\Support\Facades\Log;
 
 class FrsService
 {
+    /** Where FRS serves its crop / frame images (same base as the FRS page). */
+    public const IMAGE_BASE = 'https://frsbag.cwcnewiot.in/frs/';
+
+    /** Full URL of an FRS image path, or '-' when there is none. */
+    public static function imageUrl(?string $path): string
+    {
+        $path = trim((string) $path);
+        if ($path === '') {
+            return '-';
+        }
+
+        return str_starts_with($path, 'http') ? $path : self::IMAGE_BASE . ltrim($path, '/');
+    }
+
     private function baseUrl(): string
     {
         return config('external-apis.frs_base');

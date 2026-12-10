@@ -2,14 +2,16 @@
 
 namespace App\Console\Commands;
 
+use App\Models\AlertMailRecipient;
 use App\Models\AlertMailSetting;
+use App\Services\AlertMail\AlertMailService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Runs every minute. Sends the alert report and/or the device offline report when the
- * current IST minute is one of the times chosen in the Alert Mail module.
+ * Runs every minute. Sends the alert report and/or the device offline report to the
+ * recipients whose days and times (their own, or the Alert Mail defaults) match the current IST minute.
  */
 class MailScheduled extends Command
 {
@@ -27,23 +29,34 @@ class MailScheduled extends Command
         $hm  = $now->format('H:i');
         $key = $now->format('Y-m-d') . ' ' . $hm;
 
+        // Each recipient has its own days and times (or the defaults); only those due now get the mail.
         // Cache::add makes each mail go out once per minute even if the scheduler fires twice.
-        if (in_array($hm, $settings->reportTimes(), true) && Cache::add("alert-mail:report:{$key}", 1, 7200)) {
-            $this->runMail('alerts:mail-report', ['--at' => $hm]);
+        $recipients = AlertMailRecipient::where('active', true)->get()->filter(fn (AlertMailRecipient $r) => $r->sendsOn($now));
+
+        $reportIds = $recipients
+            ->filter(fn (AlertMailRecipient $r) => $r->reportSheets() !== [] && in_array($hm, $r->reportTimes(), true))
+            ->pluck('id')->all();
+        if ($reportIds && Cache::add("alert-mail:report:{$key}", 1, 7200)) {
+            $this->runMail('alert report', fn (AlertMailService $m) => $m->sendAlertReport($hm, $reportIds));
         }
-        if (in_array($hm, $settings->offlineTimes(), true) && Cache::add("alert-mail:offline:{$key}", 1, 7200)) {
-            $this->runMail('alerts:mail-offline');
+
+        $offlineIds = $recipients
+            ->filter(fn (AlertMailRecipient $r) => $r->offline && in_array($hm, $r->offlineTimes(), true))
+            ->pluck('id')->all();
+        if ($offlineIds && Cache::add("alert-mail:offline:{$key}", 1, 7200)) {
+            $this->runMail('offline report', fn (AlertMailService $m) => $m->sendOfflineReport($offlineIds));
         }
 
         return self::SUCCESS;
     }
 
-    private function runMail(string $command, array $args = []): void
+    private function runMail(string $what, callable $send): void
     {
         try {
-            $this->call($command, $args);
+            $counts = $send(app(AlertMailService::class));
+            $this->line($counts === [] ? "{$what}: not sent" : "{$what}: sent");
         } catch (\Throwable $e) {
-            Log::error("{$command} failed", ['message' => $e->getMessage()]);
+            Log::error("Scheduled {$what} failed", ['message' => $e->getMessage()]);
             $this->error($e->getMessage());
         }
     }

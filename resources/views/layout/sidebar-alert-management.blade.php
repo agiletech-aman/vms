@@ -1,5 +1,7 @@
 @php
-    $amActive = $currentRoute === 'alert.management';
+    $withMail = $withMail ?? false; // Alert Mail settings: superadmin only
+    $mailActive = $withMail && str_starts_with($currentRoute, 'alert-mail.');
+    $amActive = $currentRoute === 'alert.management' || $mailActive;
     $amType   = $amActive ? request()->route('type') : null;
     $amItems  = [
         'fire'   => ['Fire',   'ri-fire-line'],
@@ -21,5 +23,10 @@
             <a href="{{ route('alert.management', $type) }}"><i class="{{ $icon }}"></i> {{ $label }}</a>
         </li>
         @endforeach
+        @if($withMail)
+        <li class="{{ $mailActive ? 'mm-active' : '' }}">
+            <a href="{{ route('alert-mail.index') }}"><i class="ri-mail-settings-line"></i> Alert Mail</a>
+        </li>
+        @endif
     </ul>
 </li>
