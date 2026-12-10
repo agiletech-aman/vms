@@ -281,6 +281,26 @@ class AlertMailController extends Controller
         ];
     }
 
+    /** Activate, deactivate or delete several recipients at once. */
+    public function bulkRecipients(Request $request)
+    {
+        $request->validate([
+            'action' => ['required', Rule::in(['activate', 'deactivate', 'delete'])],
+            'ids'    => 'required|array|min:1',
+            'ids.*'  => 'integer',
+        ], ['ids.required' => 'Select at least one recipient.']);
+
+        $query = AlertMailRecipient::whereIn('id', $request->ids);
+        $n = match ($request->action) {
+            'activate'   => $query->update(['active' => true]),
+            'deactivate' => $query->update(['active' => false]),
+            'delete'     => $query->delete(),
+        };
+        $done = ['activate' => 'activated', 'deactivate' => 'deactivated', 'delete' => 'removed'][$request->action];
+
+        return back()->with('success', "{$n} recipient(s) {$done}.");
+    }
+
     public function destroyRecipient(AlertMailRecipient $recipient)
     {
         $recipient->delete();
