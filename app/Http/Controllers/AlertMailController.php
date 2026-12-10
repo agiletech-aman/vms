@@ -106,14 +106,14 @@ class AlertMailController extends Controller
             $flags += $schedule;
         }
 
+        // Always a new row: the same e-mail may be added again with another schedule or data.
         foreach ($emails as $email) {
-            AlertMailRecipient::updateOrCreate(
-                ['email' => $email],
-                $flags + self::scopeData($request) + ['name' => $request->name ?: null, 'active' => true],
+            AlertMailRecipient::create(
+                ['email' => $email] + $flags + self::scopeData($request) + ['name' => $request->name ?: null, 'active' => true],
             );
         }
 
-        return back()->with('success', count($emails) . ' recipient(s) saved.');
+        return back()->with('success', count($emails) . ' recipient(s) added.');
     }
 
     /**
@@ -160,26 +160,21 @@ class AlertMailController extends Controller
             $flags += $schedule;
         }
 
-        $saved = $admins = 0;
+        // Always new rows (one per manager, holding all their chosen warehouses), so the same
+        // manager can be added again with another schedule or data.
+        $saved = 0;
         foreach ($byEmail as $email => $info) {
-            $recipient = AlertMailRecipient::firstOrNew(['email' => $email]);
-            if ($recipient->exists && $recipient->seesAll()) {
-                $admins++; // already receives every warehouse's data
-                continue;
-            }
-            $recipient->fill($flags + [
-                'name'          => $recipient->name ?: mb_substr(implode(', ', array_unique($info['names'])), 0, 255),
+            AlertMailRecipient::create($flags + [
+                'email'         => $email,
+                'name'          => mb_substr(implode(', ', array_unique($info['names'])), 0, 255),
                 'scope'         => AlertMailRecipient::SCOPE_WAREHOUSE,
-                'warehouse_ids' => array_values(array_unique(array_merge($recipient->warehouse_ids ?? [], $info['ids']))),
+                'warehouse_ids' => array_values(array_unique($info['ids'])),
                 'active'        => true,
-            ])->save();
+            ]);
             $saved++;
         }
 
-        $message = "{$saved} warehouse manager(s) saved.";
-        if ($admins) {
-            $message .= " {$admins} already get All Data, left unchanged.";
-        }
+        $message = "{$saved} warehouse manager(s) added.";
         if ($missing) {
             $shown = array_slice($missing, 0, 10);
             $message .= ' No manager e-mail for ' . count($missing) . ' warehouse(s): ' . implode(', ', $shown)
@@ -232,28 +227,21 @@ class AlertMailController extends Controller
             $flags += $schedule;
         }
 
-        $saved = $admins = 0;
+        // Always new rows, so the same manager can be added again with another schedule or data.
+        $saved = 0;
         foreach ($byEmail as $email => $names) {
-            $recipient = AlertMailRecipient::firstOrNew(['email' => $email]);
-            if ($recipient->exists && $recipient->seesAll()) {
-                $admins++; // already receives every warehouse's data
-                continue;
-            }
-            $keep = $recipient->scope === AlertMailRecipient::SCOPE_REGION ? ($recipient->region_names ?? []) : [];
-            $recipient->fill($flags + [
-                'name'          => $recipient->name ?: mb_substr(implode(', ', $names), 0, 255),
+            AlertMailRecipient::create($flags + [
+                'email'         => $email,
+                'name'          => mb_substr(implode(', ', $names), 0, 255),
                 'scope'         => AlertMailRecipient::SCOPE_REGION,
                 'warehouse_ids' => null,
-                'region_names'  => array_values(array_unique(array_merge($keep, $names))),
+                'region_names'  => array_values(array_unique($names)),
                 'active'        => true,
-            ])->save();
+            ]);
             $saved++;
         }
 
-        $message = "{$saved} regional manager(s) saved.";
-        if ($admins) {
-            $message .= " {$admins} already get All Data, left unchanged.";
-        }
+        $message = "{$saved} regional manager(s) added.";
         if ($missing) {
             $message .= ' No manager e-mail in NMS for ' . count($missing) . ' region(s): ' . implode(', ', $missing) . '.';
         }
