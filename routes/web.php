@@ -76,6 +76,7 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
         Route::post('/alert-mail/send-now',                [\App\Http\Controllers\AlertMailController::class, 'sendNow'])->name('alert-mail.send-now');
         Route::post('/alert-mail/test',                    [\App\Http\Controllers\AlertMailController::class, 'test'])->name('alert-mail.test');
         Route::post('/alert-mail/recipients',              [\App\Http\Controllers\AlertMailController::class, 'storeRecipients'])->name('alert-mail.recipients.store');
+        Route::post('/alert-mail/recipients/bulk',         [\App\Http\Controllers\AlertMailController::class, 'bulkRecipients'])->name('alert-mail.recipients.bulk');
         Route::post('/alert-mail/recipients/{recipient}',  [\App\Http\Controllers\AlertMailController::class, 'updateRecipient'])->name('alert-mail.recipients.update');
         Route::delete('/alert-mail/recipients/{recipient}',[\App\Http\Controllers\AlertMailController::class, 'destroyRecipient'])->name('alert-mail.recipients.destroy');
     });

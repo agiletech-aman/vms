@@ -295,11 +295,19 @@
                             <input type="search" class="form-control" id="recipientSearch" placeholder="Search e-mail or name">
                         </div>
                     </div>
+                    <form id="bulkForm" action="{{ route('alert-mail.recipients.bulk') }}" method="POST" class="d-none">@csrf<input type="hidden" name="action"></form>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2 js-bulk-bar">
+                        <span class="small text-muted"><span class="js-bulk-count">0</span> selected</span>
+                        <button type="button" class="btn btn-sm btn-outline-success js-bulk" data-action="activate" disabled><i class="ri-checkbox-circle-line"></i> Activate</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary js-bulk" data-action="deactivate" disabled><i class="ri-forbid-line"></i> Deactivate</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger js-bulk" data-action="delete" disabled><i class="ri-delete-bin-line"></i> Delete</button>
+                    </div>
                     <div class="table-responsive border rounded">
                         <table class="table am-table align-middle mb-0">
                             <thead class="table-light">
                                 <tr>
-                                    <th class="ps-3">Recipient</th>
+                                    <th class="ps-3" style="width:1%"><input type="checkbox" class="form-check-input js-check-all" title="Select all"></th>
+                                    <th>Recipient</th>
                                     <th>Type</th>
                                     @foreach ($groups as $label)
                                         <th class="text-center">{{ $label }}</th>
@@ -311,7 +319,8 @@
                             <tbody>
                             @forelse ($recipients as $r)
                                 <tr class="{{ $r->active ? '' : 'am-inactive' }}" data-search="{{ strtolower($r->email . ' ' . $r->name) }}">
-                                    <td class="ps-3">
+                                    <td class="ps-3"><input type="checkbox" class="form-check-input js-check" value="{{ $r->id }}"></td>
+                                    <td>
                                         <form id="r{{ $r->id }}" action="{{ route('alert-mail.recipients.update', $r) }}" method="POST">@csrf</form>
                                         <div class="d-flex align-items-center gap-2">
                                             <div class="am-avatar">{{ strtoupper(substr($r->name ?: $r->email, 0, 1)) }}</div>
@@ -358,11 +367,11 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="{{ count($groups) + 4 }}" class="text-center text-muted py-5">
+                                <tr><td colspan="{{ count($groups) + 5 }}" class="text-center text-muted py-5">
                                     <i class="ri-mail-add-line fs-2 d-block mb-2"></i>No recipients yet. Add the first one on the left.
                                 </td></tr>
                             @endforelse
-                            <tr id="noMatch" hidden><td colspan="{{ count($groups) + 4 }}" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
+                            <tr id="noMatch" hidden><td colspan="{{ count($groups) + 5 }}" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -647,7 +656,48 @@
             tr.hidden = !ok; if (ok) shown++;
         });
         document.getElementById('noMatch').hidden = shown > 0 || !document.querySelector('tr[data-search]');
+        // Rows hidden by the search are unselected, so a bulk action only touches what is shown.
+        document.querySelectorAll('tr[data-search][hidden] .js-check').forEach(function (cb) { cb.checked = false; });
+        syncBulk();
     });
+
+    // ----- bulk select: activate / deactivate / delete
+    var checkAll = document.querySelector('.js-check-all');
+    function visibleChecks() {
+        return Array.prototype.filter.call(document.querySelectorAll('.js-check'), function (cb) { return !cb.closest('tr').hidden; });
+    }
+    function syncBulk() {
+        var boxes = visibleChecks(), n = boxes.filter(function (cb) { return cb.checked; }).length;
+        document.querySelector('.js-bulk-count').textContent = document.querySelectorAll('.js-check:checked').length;
+        document.querySelectorAll('.js-bulk').forEach(function (b) { b.disabled = !document.querySelector('.js-check:checked'); });
+        if (checkAll) {
+            checkAll.checked = boxes.length > 0 && n === boxes.length;
+            checkAll.indeterminate = n > 0 && n < boxes.length;
+        }
+    }
+    checkAll && checkAll.addEventListener('change', function () {
+        visibleChecks().forEach(function (cb) { cb.checked = checkAll.checked; });
+        syncBulk();
+    });
+    document.querySelectorAll('.js-check').forEach(function (cb) { cb.addEventListener('change', syncBulk); });
+    document.querySelectorAll('.js-bulk').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var ids = Array.prototype.map.call(document.querySelectorAll('.js-check:checked'), function (cb) { return cb.value; });
+            if (!ids.length) return;
+            var act = btn.dataset.action;
+            if (!confirm(act.charAt(0).toUpperCase() + act.slice(1) + ' ' + ids.length + ' recipient(s)?' + (act === 'delete' ? ' This cannot be undone.' : ''))) return;
+            var f = document.getElementById('bulkForm');
+            f.querySelector('[name="action"]').value = act;
+            f.querySelectorAll('input[name="ids[]"]').forEach(function (i) { i.remove(); });
+            ids.forEach(function (id) {
+                var i = document.createElement('input');
+                i.type = 'hidden'; i.name = 'ids[]'; i.value = id;
+                f.appendChild(i);
+            });
+            f.submit();
+        });
+    });
+    syncBulk();
 
     // ----- sender
     document.getElementById('togglePass').addEventListener('click', function () {
