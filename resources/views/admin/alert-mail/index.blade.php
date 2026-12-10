@@ -163,6 +163,9 @@
                         <h6 class="mb-3"><i class="ri-user-add-line text-primary"></i> Add recipients</h6>
                         <form action="{{ route('alert-mail.recipients.store') }}" method="POST">
                             @csrf
+                            <div class="row g-4">
+                            {{-- Left: who --}}
+                            <div class="col-lg-6">
                             <div class="mb-3">
                                 <label class="form-label small fw-semibold">Recipient Type</label>
                                 <select name="scope" class="form-select js-scope">
@@ -210,13 +213,16 @@
                                 <div class="form-text">Hold Ctrl to select more than one.</div>
                                 @error('region_names')<div class="text-danger small">{{ $message }}</div>@enderror
                             </div>
+                            </div>
+                            {{-- Right: what and when --}}
+                            <div class="col-lg-6">
                             <label class="form-label small fw-semibold">Receives</label>
-                            <div class="mb-3">
+                            <div class="row row-cols-1 row-cols-sm-2 g-2 mb-3">
                                 @foreach ($groups as $key => $label)
-                                    <div class="form-check form-switch">
+                                    <div class="col"><div class="form-check form-switch mb-0">
                                         <input class="form-check-input" type="checkbox" name="{{ $key }}" value="1" id="new_{{ $key }}" checked>
                                         <label class="form-check-label" for="new_{{ $key }}">{{ $label }}</label>
-                                    </div>
+                                    </div></div>
                                 @endforeach
                             </div>
                             <label class="form-label small fw-semibold">Days</label>
@@ -230,10 +236,14 @@
                             </div>
                             <div class="mb-3">
                                 <label class="form-label small fw-semibold">Send times</label>
-                                <input type="text" name="send_times" class="form-control form-control-sm" value="{{ old('send_times') }}" placeholder="Default: {{ implode(', ', $defaultTimes) ?: 'none' }}">
+                                <input type="text" name="send_times" class="form-control" value="{{ old('send_times') }}" placeholder="Default: {{ implode(', ', $defaultTimes) ?: 'none' }}">
                                 <div class="form-text">24 hour HH:MM, comma separated, e.g. 09:30, 17:00. Blank = default. At each time the recipient gets the mails switched on above.</div>
                             </div>
-                            <button type="submit" class="btn btn-primary w-100"><i class="ri-add-line"></i> Add</button>
+                            </div>
+                            </div>
+                            <div class="d-flex justify-content-end border-top pt-3 mt-1">
+                                <button type="submit" class="btn btn-primary px-5"><i class="ri-add-line"></i> Add</button>
+                            </div>
                         </form>
                     </div>
                 </div>
