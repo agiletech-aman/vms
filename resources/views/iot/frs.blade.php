@@ -523,6 +523,9 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
 }
 </style>
 
+<script>
+    const FRS_ALL_LOGS = @json($allLogsForExport);
+</script>
 
 {{-- ── Page Header ── --}}
 
@@ -622,7 +625,7 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
                 type="date"
                 name="from_date"
                 class="form-control"
-                value="{{ $fromDate }}" max="{{ $maxDate }}"
+                value="{{ request('from_date') }}"
             >
 
         </div>
@@ -638,7 +641,7 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
                 type="date"
                 name="to_date"
                 class="form-control"
-                value="{{ $toDate }}" max="{{ $maxDate }}"
+                value="{{ request('to_date') }}"
             >
 
         </div>
@@ -723,7 +726,7 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
                 type="date"
                 name="from_date"
                 class="form-control"
-                value="{{ $fromDate }}" max="{{ $maxDate }}"
+                value="{{ request('from_date') }}"
             >
 
         </div>
@@ -739,7 +742,7 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
                 type="date"
                 name="to_date"
                 class="form-control"
-                value="{{ $toDate }}" max="{{ $maxDate }}"
+                value="{{ request('to_date') }}"
             >
 
         </div>
@@ -819,7 +822,7 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
                 type="date"
                 name="from_date"
                 class="form-control"
-                value="{{ $fromDate }}" max="{{ $maxDate }}"
+                value="{{ request('from_date') }}"
             >
 
         </div>
@@ -835,7 +838,7 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
                 type="date"
                 name="to_date"
                 class="form-control"
-                value="{{ $toDate }}" max="{{ $maxDate }}"
+                value="{{ request('to_date') }}"
             >
 
         </div>
@@ -872,14 +875,6 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
 </div>
 
 {{-- ── Data Table ── --}}
-
-@if(!empty($failedDays))
-<div class="alert alert-warning py-2 px-3 mb-3" style="font-size:13px;">
-    <i class="ri-error-warning-line"></i>
-    The FRS server did not respond for {{ implode(', ', array_map(fn ($d) => \Carbon\Carbon::parse($d)->format('d-m-Y'), $failedDays)) }},
-    so those days are missing from this page. Refresh to try again.
-</div>
-@endif
 
 <div class="table-card">
 
@@ -949,17 +944,31 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
         </form>
 
 
-        {{-- RECORD COUNT (page-wise: the full total isn't known without loading the whole range) --}}
+        {{-- RECORD COUNT --}}
         <span class="record-count-badge">
-            {{ $paginatedLogs->count() }} record(s) · Page {{ $paginatedLogs->currentPage() }}
+
+            {{ $paginatedLogs->count() }}
+            of
+            {{ $total }}
+            records
+
         </span>
 
-        {{-- EXPORT (server streams every matching record for the current filters) --}}
-        @if($paginatedLogs->count() > 0)
-            <a href="{{ route('frs.logs.export', request()->except('page')) }}" class="btn-export">
+
+        {{-- EXPORT --}}
+        @if($total > 0)
+
+            <button
+                onclick="exportFrsExcel()"
+                class="btn-export"
+            >
+
                 <i class="ri-file-excel-line"></i>
-                Export Excel
-            </a>
+
+                Export Excel ({{ $total }})
+
+            </button>
+
         @endif
 
     </div>
@@ -1074,6 +1083,11 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
                             ? $altBase . $framePath
                             : null;
 
+//                        // Unknown persons: hide images, show "No Image"
+//                        if (strtolower($log['status'] ?? 'unknown') === 'unknown') {
+//                            $cropUrl = $frameUrl = $cropAlt = $frameAlt = null;
+//                        }
+
                     @endphp
 
 
@@ -1178,7 +1192,7 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
                             @else
 
                                 <span class="no-img">
-                                    -
+                                    No Image
                                 </span>
 
                             @endif
@@ -1203,7 +1217,7 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
                             @else
 
                                 <span class="no-img">
-                                    -
+                                    No Image
                                 </span>
 
                             @endif
@@ -1232,7 +1246,7 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
 <div class="mt-3">
 
 
-{{ $paginatedLogs->appends(request()->query())->links('pagination::simple-bootstrap-5') }}
+{{ $paginatedLogs->appends(request()->query())->links('pagination::bootstrap-5') }}
 
 
 </div>
@@ -1296,6 +1310,7 @@ $roRegionName = $isRO ? session('ro_region_name') : null;
 
 <script src="https://cdn.datatables.net/1.13.6/js/dataTables.bootstrap5.min.js"></script>
 
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
 
 <script>
 
@@ -2010,6 +2025,144 @@ document.addEventListener(
     }
 );
 
+
+/*
+|--------------------------------------------------------------------------
+| EXPORT EXCEL
+|--------------------------------------------------------------------------
+*/
+
+function exportFrsExcel() {
+
+    if (
+        !FRS_ALL_LOGS ||
+        !FRS_ALL_LOGS.length
+    ) {
+
+        alert(
+            'No data to export.'
+        );
+
+        return;
+
+    }
+
+
+    const headers = [
+        '#',
+        'Date & Time',
+        'Name',
+        'CPF Code',
+        'Cadre',
+        'Status',
+        'Region',
+        'Warehouse',
+        'Camera',
+        'Crop Image URL',
+        'Frame Image URL'
+    ];
+
+
+    const data = [
+        headers
+    ];
+
+
+    FRS_ALL_LOGS.forEach(
+        (row, i) => {
+
+            data.push([
+
+                i + 1,
+
+                row.datetime,
+
+                row.name,
+
+                row.cpf_code,
+
+                row.cadre,
+
+                row.status,
+
+                row.region,
+
+                row.warehouse,
+
+                row.camera,
+
+                row.crop_url || '-',
+
+                row.frame_url || '-'
+
+            ]);
+
+        }
+    );
+
+
+    const ws =
+        XLSX.utils.aoa_to_sheet(
+            data
+        );
+
+
+    // Make Crop / Frame image URLs clickable in Excel
+    for (let r = 1; r < data.length; r++) {
+        [9, 10].forEach(c => {
+            const ref  = XLSX.utils.encode_cell({ r: r, c: c });
+            const cell = ws[ref];
+            if (cell && typeof cell.v === 'string' && cell.v.startsWith('http')) {
+                cell.l = { Target: cell.v, Tooltip: 'Open image' };
+            }
+        });
+    }
+
+
+    ws['!cols'] = [
+
+        { wch: 5 },
+        { wch: 20 },
+        { wch: 25 },
+        { wch: 18 },
+        { wch: 15 },
+        { wch: 12 },
+        { wch: 15 },
+        { wch: 18 },
+        { wch: 25 },
+        { wch: 65 },
+        { wch: 65 }
+
+    ];
+
+
+    ws['!freeze'] = {
+        xSplit: 0,
+        ySplit: 1
+    };
+
+
+    const wb =
+        XLSX.utils.book_new();
+
+
+    XLSX.utils.book_append_sheet(
+        wb,
+        ws,
+        'FRS Logs'
+    );
+
+
+    XLSX.writeFile(
+        wb,
+        'FRS_Logs_' +
+        new Date()
+            .toISOString()
+            .slice(0, 10) +
+        '.xlsx'
+    );
+
+}
 
 </script>
 

@@ -62,6 +62,15 @@ return [
     |-------------------------------------------------------------------------- */
     'nms_api_base'            => env('NMS_API_BASE', 'https://nms.cwcnewcctv.in/api/nms/v1'),
 
+    // Primary NMS (cwcnms.in:82) — warehouse-detail checks this first and
+    // falls back to nms_api_base when the warehouse is not found there.
+    'nms_primary_base'        => env('NMS_PRIMARY_BASE', 'https://cwcnms.in:82/api/nms/v1'),
+
+    // CCTV live streaming for warehouses found in nms_primary_base.
+    // Others keep using the old SSO link: route('sso.redirect', 'new').
+    // Base URL only — SSO appends /sso-login?token=... (route('sso.redirect', 'newiot')).
+    'cctv_primary_url'        => env('CCTV_PRIMARY_URL', 'https://cwcnewiot.in/newcctv'),
+
     /*
     |--------------------------------------------------------------------------
     | FNS API Endpoints
@@ -83,6 +92,8 @@ return [
     'timeout_default'         => env('API_TIMEOUT_DEFAULT', 20),
     'timeout_slow'            => env('API_TIMEOUT_SLOW',    30),
     'timeout_fast'            => env('API_TIMEOUT_FAST',    10),
+    'timeout_sack'            => env('API_TIMEOUT_SACK', 90),
+    'sack_limit'              => env('API_SACK_LIMIT', 5000),
 
     /*
     |--------------------------------------------------------------------------

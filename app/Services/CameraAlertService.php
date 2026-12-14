@@ -6,7 +6,6 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -25,26 +24,6 @@ class CameraAlertService
     private function locationsUrl(string $state): string
     {
         return config('external-apis.master_alert_states') . '/' . rawurlencode($state) . '/locations';
-    }
-
-    /**
-     * fetch(), cached for two minutes per filter set: reports pull the whole
-     * feed and paginate locally, so moving between pages reuses one download.
-     * Failed calls are not cached.
-     */
-    public function fetchCached(int $page, int $size, ?string $location = null, ?string $alertType = null, ?string $state = null): array
-    {
-        $key = 'camera_alerts_' . md5(json_encode(func_get_args()));
-        if (($cached = Cache::get($key)) !== null) {
-            return $cached;
-        }
-
-        $result = $this->fetch($page, $size, $location, $alertType, $state);
-        if (!empty($result['data'])) {
-            Cache::put($key, $result, 120);
-        }
-
-        return $result;
     }
 
     public function fetch(
@@ -139,21 +118,6 @@ class CameraAlertService
      * Uses Http::pool() to fetch all state-location requests in parallel.
      */
     public function getLocationsAndStates(): array
-    {
-        $cached = Cache::get('camera_alert_locations_states');
-        if ($cached !== null) {
-            return $cached;
-        }
-
-        $result = $this->getLocationsAndStatesUncached();
-        if (!empty($result['states'])) {
-            Cache::put('camera_alert_locations_states', $result, 3600);
-        }
-
-        return $result;
-    }
-
-    private function getLocationsAndStatesUncached(): array
     {
         try {
             $timeout = config('external-apis.timeout_default', 20);

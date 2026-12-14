@@ -105,11 +105,15 @@ class WarehouseOfficerMiddleware
 
         // ── WAREHOUSE OFFICER ────────────────────────────────
         if ($user->hasRole('warehouse_officer')) {
-            // Resolve NMS warehouse ID: warehouse set in User Management first,
-            // then email. Rebuilt automatically when the assignment changes.
-            $warehouseId = app(WarehouseResolverService::class)->ensureSession($user);
+            // Resolve warehouse ID
+            $warehouseId = $user->warehouse_id ?? session('wo_warehouse_id');
+            if (!$warehouseId) {
+                $resolver    = app(WarehouseResolverService::class);
+                $warehouseId = $resolver->resolveByEmail($user->email);
+                if ($warehouseId) session(['wo_warehouse_id' => $warehouseId]);
+            }
 
-            if (!$warehouseId) abort(403, 'No warehouse assigned, or the assigned warehouse is not linked to NMS. Contact administrator.');
+            if (!$warehouseId) abort(403, 'No warehouse assigned. Contact administrator.');
 
             // Block non-allowed routes
             if ($currentRoute && !in_array($currentRoute, self::WO_ALLOWED_ROUTES)) {
@@ -168,10 +172,28 @@ class WarehouseOfficerMiddleware
 
         // ── REGION OFFICER ───────────────────────────────────
         if ($user->hasRole('region_officer')) {
-            // Resolve region: region set in User Management first, then email.
-            // Rebuilt automatically when the assignment changes.
-            $scope    = app(RegionResolverService::class)->ensureSession($user);
-            $regionId = $scope['region_id'] ?? null;
+            // Resolve region ID
+            $regionId = $user->region_id ?? session('ro_region_id');
+            if (!$regionId) {
+                $resolver = app(RegionResolverService::class);
+                $ids      = $resolver->resolveByEmail($user->email);
+                $regionId = $ids['region_id'] ?? null;
+                if ($regionId) {
+                    session([
+                        'ro_region_id'   => $regionId,
+                        'ro_region_name' => $ids['region_name'] ?? null,
+                    ]);
+                    // Also set frs_region_id from DB
+                    $row = \Illuminate\Support\Facades\DB::table('warehouse_id_maps')
+                        ->where('region_name', $ids['region_name'] ?? '')
+                        ->orWhere('region_name', strtoupper($ids['region_name'] ?? ''))
+                        ->whereNotNull('frs_region_id')
+                        ->first();
+                    if ($row?->frs_region_id) {
+                        session(['ro_frs_region_id' => $row->frs_region_id]);
+                    }
+                }
+            }
 
             if (!$regionId) abort(403, 'No region assigned. Contact administrator.');
 

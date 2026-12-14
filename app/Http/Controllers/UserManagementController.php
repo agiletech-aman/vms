@@ -5,64 +5,22 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\Region;
 use App\Models\Warehouse;
-use App\Services\WarehouseResolverService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
 
 class UserManagementController extends Controller
 {
     /**
-     * List users with search, filters and pagination
+     * List users
      */
-    public function index(Request $request)
+    public function index()
     {
         $this->authorizeSuperAdmin();
 
-        $roleNames = Role::orderBy('name')->pluck('name');
-
-        $search   = trim((string) $request->get('q', ''));
-        $role     = $request->get('role');
-        $regionId = $request->get('region_id');
-
-        $query = User::with('roles', 'region', 'warehouse.region')->orderBy('name');
-
-        if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%");
-            });
-        }
-
-        if ($role && $roleNames->contains($role)) {
-            $query->role($role);
-        }
-
-        if ($regionId) {
-            $query->where(function ($q) use ($regionId) {
-                $q->where('region_id', $regionId)
-                  ->orWhereHas('warehouse', fn ($w) => $w->where('region_id', $regionId));
-            });
-        }
-
-        // Counts per role for the summary cards
-        $roleCounts = [];
-        foreach ($roleNames as $name) {
-            $roleCounts[$name] = User::role($name)->count();
-        }
-
         return view('admin.users.index', [
-            'users'      => $query->paginate(15)->withQueryString(),
-            'totalUsers' => User::count(),
-            'roleCounts' => $roleCounts,
-            'roleNames'  => $roleNames,
-            'regions'    => Region::orderBy('name')->get(),
-            'filters'    => ['q' => $search, 'role' => $role, 'region_id' => $regionId],
-            'linkedWarehouseIds' => $this->linkedWarehouseIds(),
+            'users' => User::with('roles', 'region', 'warehouse')->get()
         ]);
     }
 
@@ -73,7 +31,12 @@ class UserManagementController extends Controller
     {
         $this->authorizeSuperAdmin();
 
-        return view('admin.users.create', $this->formData());
+        return view('admin.users.create', [
+            'roles' => Role::all(),
+            'permissions' => Permission::all(),
+            'regions' => Region::orderBy('name')->get(),
+            'warehouses' => Warehouse::with('region')->orderBy('warehouse')->get(),
+        ]);
     }
 
     /**
@@ -83,34 +46,42 @@ class UserManagementController extends Controller
     {
         $this->authorizeSuperAdmin();
 
-        $data = $request->validate([
-            'name'          => 'required|string|max:255',
-            'email'         => 'required|email|max:255|unique:users,email',
-            'password'      => 'required|string|min:6|confirmed',
-            'roles'         => 'required|array|min:1',
-            'roles.*'       => 'string|exists:roles,name',
-            'permissions'   => 'nullable|array',
-            'permissions.*' => 'string|exists:permissions,name',
-            'region_id'     => 'nullable|exists:regions,id',
-            'warehouse_id'  => 'nullable|exists:warehouses,id',
-        ], $this->messages());
-
-        $assignment = $this->resolveAssignment($request);
-
-        $user = User::create([
-            'name'         => $data['name'],
-            'email'        => strtolower(trim($data['email'])),
-            'password'     => Hash::make($data['password']),
-            'region_id'    => $assignment['region_id'],
-            'warehouse_id' => $assignment['warehouse_id'],
+        $request->validate([
+            'name'     => 'required|string|max:255',
+            'email'    => 'required|email|unique:users,email',
+            'password' => 'required|min:6',
+            'roles'    => 'required|array',
+            'region_id' => 'nullable|exists:regions,id',
+            'warehouse_id' => 'nullable|exists:warehouses,id',
         ]);
 
-        $user->syncRoles($data['roles']);
-        $user->syncPermissions($data['permissions'] ?? []);
+        // ❌ Prevent assigning superadmin role accidentally
+        if (in_array('superadmin', $request->roles)) {
+            return back()->withErrors([
+                'roles' => 'You cannot assign SuperAdmin role.'
+            ])->withInput();
+        }
+
+        // ✅ Validate role assignments
+        $this->validateRoleAssignment($request);
+
+        $user = User::create([
+            'name'     => $request->name,
+            'email'    => $request->email,
+            'password' => Hash::make($request->password),
+            'region_id' => $request->region_id,
+            'warehouse_id' => $request->warehouse_id,
+        ]);
+
+        $user->syncRoles($request->roles);
+
+        if ($request->permissions) {
+            $user->syncPermissions($request->permissions);
+        }
 
         return redirect()
             ->route('users.index')
-            ->with('success', "User \"{$user->name}\" created successfully.");
+            ->with('success', 'User created successfully.');
     }
 
     /**
@@ -120,64 +91,59 @@ class UserManagementController extends Controller
     {
         $this->authorizeSuperAdmin();
 
+        // ❌ Prevent editing superadmin
         if ($user->hasRole('superadmin')) {
             abort(403, 'SuperAdmin cannot be modified.');
         }
 
-        return view('admin.users.edit', array_merge($this->formData(), [
-            'user' => $user->load('roles', 'permissions', 'region', 'warehouse.region'),
-        ]));
+        return view('admin.users.edit', [
+            'user' => $user->load('roles', 'permissions', 'region', 'warehouse'),
+            'roles' => Role::all(),
+            'permissions' => Permission::all(),
+            'regions' => Region::orderBy('name')->get(),
+            'warehouses' => Warehouse::with('region')->orderBy('warehouse')->get(),
+        ]);
     }
 
     /**
-     * Update user details, roles, assignment & permissions
+     * Update user roles & permissions
      */
     public function update(Request $request, User $user)
     {
         $this->authorizeSuperAdmin();
 
+        // ❌ Prevent modifying superadmin
         if ($user->hasRole('superadmin')) {
             abort(403, 'SuperAdmin cannot be modified.');
         }
 
-        $data = $request->validate([
-            'name'          => 'required|string|max:255',
-            'email'         => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'password'      => 'nullable|string|min:6|confirmed',
-            'roles'         => 'required|array|min:1',
-            'roles.*'       => 'string|exists:roles,name',
-            'permissions'   => 'nullable|array',
-            'permissions.*' => 'string|exists:permissions,name',
-            'region_id'     => 'nullable|exists:regions,id',
-            'warehouse_id'  => 'nullable|exists:warehouses,id',
-        ], $this->messages());
+        $request->validate([
+            'roles' => 'required|array',
+            'region_id' => 'nullable|exists:regions,id',
+            'warehouse_id' => 'nullable|exists:warehouses,id',
+        ]);
 
-        $assignment = $this->resolveAssignment($request);
-        $oldEmail   = $user->email;
-
-        $update = [
-            'name'         => $data['name'],
-            'email'        => strtolower(trim($data['email'])),
-            'region_id'    => $assignment['region_id'],
-            'warehouse_id' => $assignment['warehouse_id'],
-        ];
-
-        if (!empty($data['password'])) {
-            $update['password'] = Hash::make($data['password']);
+        // ❌ Prevent assigning superadmin role
+        if (in_array('superadmin', $request->roles)) {
+            return back()->withErrors([
+                'roles' => 'You cannot assign SuperAdmin role.'
+            ])->withInput();
         }
 
-        $user->update($update);
-        $user->syncRoles($data['roles']);
-        $user->syncPermissions($data['permissions'] ?? []);
+        // ✅ Validate role assignments
+        $this->validateRoleAssignment($request);
 
-        // Drop cached region/warehouse lookups so the change is picked up
-        $this->clearAssignmentCache($oldEmail);
-        $this->clearAssignmentCache($user->email);
+        $user->update([
+            'region_id' => $request->region_id,
+            'warehouse_id' => $request->warehouse_id,
+        ]);
+
+        $user->syncRoles($request->roles);
+        $user->syncPermissions($request->permissions ?? []);
 
         return redirect()
             ->route('users.index')
-            ->with('success', "User \"{$user->name}\" updated successfully."
-                . (!empty($data['password']) ? ' Password was changed.' : ''));
+            ->with('success', 'User updated successfully.');
     }
 
     /**
@@ -187,25 +153,30 @@ class UserManagementController extends Controller
     {
         $this->authorizeSuperAdmin();
 
+        // ❌ Prevent deleting SuperAdmin
         if ($user->hasRole('superadmin')) {
-            return back()->withErrors(['error' => 'SuperAdmin cannot be deleted.']);
+            return back()->withErrors([
+                'error' => 'SuperAdmin cannot be deleted.'
+            ]);
         }
 
+        // Prevent deleting yourself
         if ($user->id === auth()->id()) {
-            return back()->withErrors(['error' => 'You cannot delete yourself.']);
+            return back()->withErrors([
+                'error' => 'You cannot delete yourself.'
+            ]);
         }
 
-        $name = $user->name;
-        $this->clearAssignmentCache($user->email);
         $user->delete();
 
         return redirect()
             ->route('users.index')
-            ->with('success', "User \"{$name}\" deleted successfully.");
+            ->with('success', 'User deleted successfully.');
     }
 
-    /* ------------------------------------------------------------------ */
-
+    /**
+     * Internal check
+     */
     private function authorizeSuperAdmin()
     {
         if (!auth()->user()->hasRole('superadmin')) {
@@ -214,98 +185,40 @@ class UserManagementController extends Controller
     }
 
     /**
-     * Data shared by the create and edit forms
+     * Validate region/warehouse assignment based on role
      */
-    private function formData(): array
+    private function validateRoleAssignment(Request $request)
     {
-        return [
-            'roles'       => Role::where('name', '!=', 'superadmin')->orderBy('name')->get(),
-            'permissions' => Permission::orderBy('name')->get(),
-            'regions'     => Region::orderBy('name')->get(),
-            'warehouses'  => Warehouse::with('region')->orderBy('warehouse')->get(),
-            'linkedWarehouseIds' => $this->linkedWarehouseIds(),
-        ];
-    }
+        $roles = $request->roles;
 
-    /**
-     * Local warehouses that are linked to an NMS warehouse (warehouse_id_maps).
-     * Officers assigned to an unlinked warehouse fall back to the email lookup.
-     */
-    private function linkedWarehouseIds(): array
-    {
-        try {
-            return app(WarehouseResolverService::class)->linkedLocalWarehouseIds();
-        } catch (\Throwable $e) {
-            return []; // never break the page over this
-        }
-    }
-
-    /**
-     * Validate the region/warehouse assignment for the chosen roles and
-     * return the values to save. Throws a validation error (shown next to
-     * the field) when something is wrong.
-     */
-    private function resolveAssignment(Request $request): array
-    {
-        $roles       = (array) $request->roles;
-        $regionId    = $request->region_id ?: null;
-        $warehouseId = $request->warehouse_id ?: null;
-
-        if (in_array('superadmin', $roles, true)) {
-            throw ValidationException::withMessages(['roles' => 'You cannot assign the SuperAdmin role.']);
-        }
-
-        $isRO = in_array('region_officer', $roles, true);
-        $isWO = in_array('warehouse_officer', $roles, true);
-
-        if ($isRO && $isWO) {
-            throw ValidationException::withMessages([
-                'roles' => 'A user cannot be both Region Officer and Warehouse Officer.',
-            ]);
-        }
-
-        if ($isRO) {
-            if (!$regionId) {
-                throw ValidationException::withMessages(['region_id' => 'Region Officer must be assigned to a region.']);
+        // Region Officer MUST have a region assigned
+        if (in_array('region_officer', $roles)) {
+            if (!$request->region_id) {
+                return back()->withErrors([
+                    'region_id' => 'Region Officer must be assigned to a region.'
+                ])->withInput();
             }
-            return ['region_id' => $regionId, 'warehouse_id' => null];
         }
 
-        if ($isWO) {
-            if (!$warehouseId) {
-                throw ValidationException::withMessages(['warehouse_id' => 'Warehouse Officer must be assigned to a warehouse.']);
+        // Warehouse Officer MUST have a warehouse assigned
+        if (in_array('warehouse_officer', $roles)) {
+            if (!$request->warehouse_id) {
+                return back()->withErrors([
+                    'warehouse_id' => 'Warehouse Officer must be assigned to a warehouse.'
+                ])->withInput();
             }
-            $warehouse = Warehouse::find($warehouseId);
-            if ($regionId && $warehouse && (string) $warehouse->region_id !== (string) $regionId) {
-                throw ValidationException::withMessages(['warehouse_id' => 'Selected warehouse does not belong to the selected region.']);
+
+            // Validate that warehouse belongs to the selected region (if region is also selected)
+            if ($request->region_id) {
+                $warehouse = Warehouse::find($request->warehouse_id);
+                if ($warehouse && $warehouse->region_id != $request->region_id) {
+                    return back()->withErrors([
+                        'warehouse_id' => 'Selected warehouse does not belong to the selected region.'
+                    ])->withInput();
+                }
             }
-            // Region always follows the warehouse
-            return ['region_id' => $warehouse?->region_id, 'warehouse_id' => $warehouseId];
         }
 
-        // Other roles (admin etc.) have no assignment
-        return ['region_id' => null, 'warehouse_id' => null];
-    }
-
-    /**
-     * Forget the cached lookups used by the resolvers/middleware
-     */
-    private function clearAssignmentCache(?string $email): void
-    {
-        if (!$email) return;
-
-        $clean = strtolower(trim($email));
-        Cache::forget('ro_ids_' . md5($clean));
-        Cache::forget('wo_ids_' . str_replace(' ', '', $clean));
-        Cache::forget('wh_map_email_' . md5($clean));
-    }
-
-    private function messages(): array
-    {
-        return [
-            'roles.required'     => 'Select at least one role.',
-            'password.confirmed' => 'The two passwords do not match.',
-            'email.unique'       => 'A user with this email already exists.',
-        ];
+        return true;
     }
 }

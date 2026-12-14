@@ -4,311 +4,418 @@
 @include('nms.partials.styles')
 
 <style>
-.wh-page { font-family: 'DM Sans', -apple-system, sans-serif; }
+@import url('https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap');
 
-/* Tab nav */
-.wh-tabs { display:flex; align-items:center; gap:2px; background:var(--card); border:1.5px solid var(--border); border-radius:10px; padding:4px; margin-bottom:16px; }
-.wh-tab  { padding:7px 16px; font-size:12.5px; font-weight:600; color:var(--muted); border-radius:7px; cursor:pointer; text-decoration:none; transition:all .15s; border:none; background:none; }
-.wh-tab:hover  { color:var(--text); background:var(--bg, #f1f5f9); }
-.wh-tab.active { color:var(--blue,#2563eb); background:var(--blue-l,#eff6ff); font-weight:700; }
-.wh-tab-right  { margin-left:auto; display:flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:var(--green,#059669); }
-
-/* Summary strip */
-.wh-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; margin-bottom:16px; }
-.wh-kpi   { background:var(--card); border:1.5px solid var(--border); border-radius:10px; padding:12px 14px; }
-.wh-kpi-lbl { font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); margin-bottom:4px; }
-.wh-kpi-val { font-family:'IBM Plex Mono',monospace; font-size:22px; font-weight:800; color:var(--text); line-height:1; }
-.wh-kpi-sub { font-size:10px; color:var(--muted); margin-top:2px; font-weight:500; }
-
-/* Filter bar */
-.wh-filter-bar { background:var(--card); border:1.5px solid var(--border); border-radius:10px; padding:12px 16px; margin-bottom:14px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-.wh-filter-lbl { font-size:10px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; display:block; margin-bottom:3px; }
-.wh-filter-sel, .wh-filter-inp { font-size:12px; padding:6px 10px; border:1.5px solid var(--border); border-radius:7px; background:var(--card); color:var(--text); outline:none; }
-.wh-filter-sel:focus, .wh-filter-inp:focus { border-color:var(--blue,#2563eb); }
-.wh-cnt { margin-left:auto; font-size:11.5px; font-weight:700; color:var(--muted); }
-
-/* Table card */
-.wh-card { background:var(--card); border:1.5px solid var(--border); border-radius:12px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,.04); }
-.wh-card-hdr { padding:12px 18px; border-bottom:1.5px solid var(--border); background:#f8fafc; display:flex; align-items:center; gap:8px; }
-.wh-card-title { font-size:12px; font-weight:800; color:var(--text); text-transform:uppercase; letter-spacing:.06em; }
-
-/* Table */
-.wh-tbl { width:100%; border-collapse:collapse; }
-.wh-tbl thead th {
-    background:#f8fafc; color:var(--muted);
-    font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:.07em;
-    padding:9px 14px; border-bottom:1.5px solid var(--border);
-    text-align:left; white-space:nowrap; position:sticky; top:0; z-index:1;
+/* Tokens shared with the NMS dashboard, regions and warehouse-detail pages */
+.nd {
+    --navy:#123152; --navy-2:#1B4C7A; --navy-3:#0E3457;
+    --paper:#F5F4F1; --paper-2:#ECEAE5; --line:#DCD8D0;
+    --ok:#1FA75E;   --ok-soft:#DFF3E7;   --ok-ink:#155C34;
+    --warn:#F0A63A; --warn-soft:#FDEDD3; --warn-ink:#8A5A0B;
+    --bad:#E5484D;  --bad-soft:#FBE1E1;  --bad-ink:#96262A;
+    --hazard:#FFB020;
+    --hi:#14171C; --mid:#5B6470; --low:#8A9099;
+    font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    color:var(--hi);
 }
-.wh-tbl tbody td { padding:11px 14px; border-bottom:1px solid #f0f4f8; font-size:12.5px; color:var(--text); vertical-align:middle; }
-.wh-tbl tbody tr:last-child td { border-bottom:none; }
-.wh-tbl tbody tr { cursor:pointer; transition:background .12s; }
-.wh-tbl tbody tr:hover td { background:#f8fafc; }
+.nd * { box-sizing:border-box; }
+.nd .num { font-family:'IBM Plex Mono',monospace; font-variant-numeric:tabular-nums; }
+.nd a { color:inherit; }
+.nd a:focus-visible, .nd button:focus-visible, .nd input:focus-visible, .nd select:focus-visible {
+    outline:2px solid var(--hazard); outline-offset:2px; border-radius:6px;
+}
 
-/* Device pill */
-.dev-pill { display:inline-flex; flex-direction:column; align-items:center; gap:1px; min-width:36px; }
-.dev-tot  { font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:800; color:var(--text); line-height:1; }
-.dev-stat { font-size:10px; font-weight:600; display:flex; gap:3px; }
-.dev-on   { color:#059669; }
-.dev-off  { color:#dc2626; }
-.dev-none { color:var(--muted); font-size:12px; }
+/* ── Hero ───────────────────────────────────────────── */
+.nd-hero {
+    background:linear-gradient(135deg,var(--navy) 0%,var(--navy-2) 58%,var(--navy-3) 100%);
+    border-radius:14px; color:#fff; padding:24px 26px 22px; margin-bottom:20px;
+    box-shadow:0 10px 28px rgba(18,49,82,.25);
+}
+.nd-hero-top { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:22px; }
+.nd .nd-title { font-family:'Oswald',sans-serif; font-weight:500; font-size:26px; line-height:1.1; margin:0; letter-spacing:.01em; color:#fff; }
+.nd-meta { font-size:13px; color:rgba(255,255,255,.62); margin-top:6px; }
+.nd-overall { display:flex; align-items:center; gap:14px; }
+.nd-overall-pct { font-size:38px; font-weight:700; line-height:1; }
+.nd-overall-lbl { font-size:12.5px; line-height:1.35; color:rgba(255,255,255,.7); max-width:120px; }
+.nd-refresh {
+    display:inline-flex; align-items:center; gap:6px; background:rgba(255,255,255,.1);
+    border:1px solid rgba(255,255,255,.22); color:#fff; border-radius:8px;
+    padding:7px 12px; font-size:12.5px; font-weight:600; cursor:pointer;
+}
+.nd-refresh:hover { background:rgba(255,255,255,.18); }
+.nd-refresh.is-busy i { animation:ndSpin 1s linear infinite; }
+@keyframes ndSpin { to { transform:rotate(360deg); } }
 
-/* Status dot */
-.wh-dot { width:8px; height:8px; border-radius:50%; display:inline-block; flex-shrink:0; }
+.nd-reads { display:grid; grid-template-columns:repeat(5,1fr); gap:1px; background:rgba(255,255,255,.12);
+    border-radius:10px; overflow:hidden; }
+.nd-read { background:rgba(9,30,52,.55); padding:14px 16px 13px; }
+.nd-read-name { display:flex; align-items:center; gap:7px; font-size:12.5px; font-weight:600; color:rgba(255,255,255,.78); }
+.nd-read-name i { font-size:15px; color:var(--hazard); }
+.nd-read-num { margin:9px 0 8px; display:flex; align-items:baseline; gap:6px; }
+.nd-read-num b { font-size:25px; font-weight:700; line-height:1; }
+.nd-read-num span { font-size:13px; color:rgba(255,255,255,.55); }
+.nd-read-num .txt { font-family:'Inter',sans-serif; }
+.nd-read-bar { display:flex; height:5px; border-radius:3px; background:rgba(255,255,255,.14); overflow:hidden; }
+.nd-read-bar i { display:block; height:100%; transition:width .6s ease; }
+.nd-read-foot { font-size:11.5px; margin-top:7px; color:rgba(255,255,255,.6); }
+.nd-read-foot b { color:#FF9EA1; font-weight:600; }
+.nd-hero-err { background:rgba(229,72,77,.18); border:1px solid rgba(229,72,77,.45); border-radius:8px;
+    padding:10px 14px; font-size:13px; margin-top:14px; display:none; }
 
-/* Cam uptime bar */
-.cam-bar-wrap { display:flex; align-items:center; gap:7px; }
-.cam-bar-track { width:52px; height:5px; background:#e9eef5; border-radius:3px; overflow:hidden; }
-.cam-bar-fill  { height:100%; border-radius:3px; }
-.cam-pct       { font-family:'IBM Plex Mono',monospace; font-size:11px; font-weight:800; min-width:32px; }
+/* ── Warehouse table ───────────────────────────────── */
+.nd-panel { min-width:0; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-bottom:18px; }
+.nd-panel-h { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+    padding:14px 18px; border-bottom:1px solid var(--paper-2); }
+.nd .nd-h { font-family:'Oswald',sans-serif; font-weight:500; font-size:17px; margin:0; letter-spacing:.01em; color:var(--hi); }
+.nd-h small { font-family:'Inter',sans-serif; font-size:12.5px; font-weight:500; color:var(--low); margin-left:8px; }
+.nd-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.nd-chip { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:#fff; color:var(--mid);
+    border-radius:999px; padding:5px 11px; font-size:12px; font-weight:600; cursor:pointer; }
+.nd-chip:hover { border-color:#B9B3A8; }
+.nd-chip[aria-pressed="true"] { background:var(--navy); border-color:var(--navy); color:#fff; }
+.nd-chip .cnt { font-variant-numeric:tabular-nums; opacity:.75; }
+.nd-chip .dot { width:8px; height:8px; border-radius:50%; }
+.nd-search, .nd-select { border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:12.5px; background:#fff; color:var(--hi); }
+.nd-search { width:200px; }
 
-/* View btn */
-.wh-view { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; background:var(--blue-l,#eff6ff); color:var(--blue,#2563eb); border:1.5px solid var(--blue-b,#bfdbfe); border-radius:6px; font-size:11px; font-weight:700; text-decoration:none; transition:all .15s; }
-.wh-view:hover { background:var(--blue,#2563eb); color:#fff; }
+.nd-wrap { overflow-x:auto; }
+.nd-tbl { width:100%; min-width:900px; border-collapse:collapse; font-size:13px; }
+.nd-tbl th { background:#FAF9F6; text-align:left; font-size:11.5px; font-weight:600; color:var(--mid);
+    padding:0; border-bottom:1px solid var(--line); white-space:nowrap; }
+.nd-tbl th > span { display:block; padding:9px 16px; }
+.nd-tbl th.r, .nd-tbl td.r { text-align:right; }
+.nd-sort { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:4px; width:100%; padding:9px 16px; cursor:pointer; }
+.nd-tbl th.r .nd-sort { justify-content:flex-end; }
+.nd-sort:hover { color:var(--hi); }
+.nd-sort i { font-size:13px; opacity:.35; }
+.nd-sort[data-active] i { opacity:1; color:var(--navy-2); }
+.nd-sort:focus-visible { outline:2px solid var(--hazard); outline-offset:-2px; }
+.nd-tbl td { padding:12px 16px; border-bottom:1px solid var(--paper-2); vertical-align:middle; }
+.nd-tbl tbody tr { cursor:pointer; }
+.nd-tbl tbody tr:hover { background:#FAF9F6; }
+.nd-tbl tbody tr:last-child td { border-bottom:none; }
+.nd-wh-name { font-weight:600; font-size:14px; text-decoration:none; }
+.nd-wh-name:hover { text-decoration:underline; }
+.nd-wh-sub { font-size:11.5px; color:var(--low); margin-top:2px; }
 
-/* Loader */
-.wh-loader { display:flex; align-items:center; justify-content:center; padding:36px; gap:8px; color:var(--muted); font-size:12px; font-weight:600; }
-.wh-spin { width:16px; height:16px; border:2.5px solid var(--border); border-top-color:var(--blue,#2563eb); border-radius:50%; animation:whSpin .7s linear infinite; }
-@keyframes whSpin { to { transform:rotate(360deg); } }
-@keyframes whFade { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
-.wh-row-in { animation:whFade .2s ease both; }
+/* One pill per device type: online / total, coloured by state */
+.nd-dev { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; white-space:nowrap; }
+.nd-dev::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--line); }
+.nd-dev.d-ok::before   { background:var(--ok); }
+.nd-dev.d-warn::before { background:var(--warn); }
+.nd-dev.d-bad::before  { background:var(--bad); }
+.nd-dev.d-none { color:var(--low); }
+
+.nd-cam { display:flex; align-items:center; gap:8px; justify-content:flex-end; }
+.nd-cam-bar { width:56px; height:5px; border-radius:3px; background:var(--paper-2); overflow:hidden; }
+.nd-cam-bar i { display:block; height:100%; }
+.nd-status { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; padding:3px 9px; border-radius:999px; white-space:nowrap; }
+.nd-status::before { content:''; width:7px; height:7px; border-radius:50%; }
+.s-ok   { background:var(--ok-soft);   color:var(--ok-ink); }   .s-ok::before   { background:var(--ok); }
+.s-warn { background:var(--warn-soft); color:var(--warn-ink); } .s-warn::before { background:var(--warn); }
+.s-bad  { background:var(--bad-soft);  color:var(--bad-ink); }  .s-bad::before  { background:var(--bad); }
+.s-none { background:var(--paper);     color:var(--mid); }      .s-none::before { background:var(--line); }
+.b-ok { background:var(--ok); } .b-warn { background:var(--warn); } .b-bad { background:var(--bad); }
+.nd-muted { color:var(--low); }
+
+/* Pagination */
+.nd-pager { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+    padding:12px 18px; border-top:1px solid var(--paper-2); font-size:12.5px; color:var(--mid); }
+.nd-pages { display:flex; gap:4px; align-items:center; }
+.nd-page { min-width:32px; height:30px; padding:0 8px; border:1px solid var(--line); border-radius:7px; background:#fff;
+    color:var(--hi); font-size:12.5px; font-weight:600; cursor:pointer; font-variant-numeric:tabular-nums; }
+.nd-page:hover:not(:disabled) { border-color:#B9B3A8; }
+.nd-page[aria-current="page"] { background:var(--navy); border-color:var(--navy); color:#fff; }
+.nd-page:disabled { opacity:.4; cursor:default; }
+
+.nd-empty { padding:34px 18px; text-align:center; color:var(--mid); font-size:13px; }
+.nd-skel { display:block; height:14px; border-radius:4px; margin:14px 18px;
+    background:linear-gradient(90deg,#F1EFEA 25%,#E6E3DC 50%,#F1EFEA 75%); background-size:400px 100%;
+    animation:ndShimmer 1.4s infinite; }
+.nd-hero .nd-skel { margin:0; height:25px; width:70%; background:linear-gradient(90deg,rgba(255,255,255,.08) 25%,rgba(255,255,255,.18) 50%,rgba(255,255,255,.08) 75%); background-size:400px 100%; }
+@keyframes ndShimmer { 0%{background-position:-400px 0} 100%{background-position:400px 0} }
+
+@media (max-width:1200px) { .nd-reads { grid-template-columns:repeat(3,1fr); } }
+@media (max-width:640px) {
+    .nd-hero { padding:20px 16px; }
+    .nd-reads { grid-template-columns:repeat(2,1fr); }
+    .nd-search, .nd-select { width:100%; }
+}
+@media (prefers-reduced-motion:reduce) {
+    .nd *, .nd *::before { animation:none !important; transition:none !important; }
+}
 </style>
 
-<div class="wh-page">
+<div class="nms nd">
+@include('nms.partials.nav')
 
-{{-- Tab nav --}}
-<div class="wh-tabs">
-    <a href="{{ route('dashboard') }}"            class="wh-tab">Dashboard</a>
-    <a href="{{ route('nms.pages.regions') }}"    class="wh-tab">Regions</a>
-    <a href="{{ route('nms.pages.warehouses') }}" class="wh-tab active">Warehouses</a>
-    <a href="{{ route('nms.pages.map') }}"        class="wh-tab">Live Map</a>
-    <div class="wh-tab-right">
-        <span style="width:7px;height:7px;border-radius:50%;background:#059669;animation:pulse 2s infinite"></span>
-        Updated <span id="nmsNavTime">—</span>
+<section class="nd-hero" aria-labelledby="ndTitle">
+    <div class="nd-hero-top">
+        <div>
+            <h1 class="nd-title" id="ndTitle">Warehouses</h1>
+            <div class="nd-meta" id="ndMeta">Loading warehouses…</div>
+        </div>
+        <div class="nd-overall">
+            <div class="nd-overall-pct num" id="ndOverall">—</div>
+            <div class="nd-overall-lbl">of NVRs, BTS and workstations online</div>
+            <button type="button" class="nd-refresh" id="ndRefresh" onclick="load()">
+                <i class="ri-refresh-line" aria-hidden="true"></i> Refresh
+            </button>
+        </div>
     </div>
-</div>
+    <div class="nd-reads" id="ndReads">
+        @foreach (['Warehouse health','NVR','BTS','Workstation','CPE clients'] as $r)
+            <div class="nd-read"><div class="nd-read-name">{{ $r }}</div><div class="nd-read-num"><span class="nd-skel"></span></div></div>
+        @endforeach
+    </div>
+    <div class="nd-hero-err" id="ndErr" role="alert"></div>
+</section>
 
-{{-- KPI strip --}}
-<div class="wh-strip" id="kpiStrip" style="display:none">
-    <div class="wh-kpi"><div class="wh-kpi-lbl">Warehouses</div><div class="wh-kpi-val" id="kTotal">—</div></div>
-    <div class="wh-kpi"><div class="wh-kpi-lbl">NVR Total</div><div class="wh-kpi-val" id="kNvr">—</div><div class="wh-kpi-sub" id="kNvrSub"></div></div>
-    <div class="wh-kpi"><div class="wh-kpi-lbl">BTS</div><div class="wh-kpi-val" id="kBts">—</div><div class="wh-kpi-sub" id="kBtsSub"></div></div>
-    <div class="wh-kpi"><div class="wh-kpi-lbl">CPE Connected Clients</div><div class="wh-kpi-val" id="kBtsC">—</div></div>
-    {{-- Embedded PC disabled: <div class="wh-kpi"><div class="wh-kpi-lbl">Embedded PC</div><div class="wh-kpi-val" id="kEpc">—</div><div class="wh-kpi-sub" id="kEpcSub"></div></div> --}}
-    <div class="wh-kpi"><div class="wh-kpi-lbl">Workstation</div><div class="wh-kpi-val" id="kWs">—</div><div class="wh-kpi-sub" id="kWsSub"></div></div>
-</div>
-
-{{-- Filter bar --}}
-<div class="wh-filter-bar">
-    <div>
-        <label class="wh-filter-lbl" for="fReg">Region</label>
-        <select class="wh-filter-sel" id="fReg" onchange="applyF()">
-            <option value="">All Regions</option>
-        </select>
+<section class="nd-panel" aria-labelledby="ndListH">
+    <div class="nd-panel-h">
+        <h2 class="nd-h" id="ndListH">All warehouses <small id="ndCount"></small></h2>
+        <div class="nd-tools">
+            <div class="nd-tools" id="ndChips" role="group" aria-label="Filter by status"></div>
+            <select class="nd-select" id="ndRegion" aria-label="Filter by region" onchange="applyFilters()">
+                <option value="">All regions</option>
+            </select>
+            <input type="search" class="nd-search" id="ndSearch" placeholder="Search warehouse" aria-label="Search warehouses" oninput="applyFilters()">
+        </div>
     </div>
-    <div>
-        <label class="wh-filter-lbl" for="fSt">Status</label>
-        <select class="wh-filter-sel" id="fSt" onchange="applyF()">
-            <option value="">All</option>
-            <option value="healthy">Healthy</option>
-            <option value="partial">Partial</option>
-            <option value="down">Down</option>
-        </select>
-    </div>
-    <div>
-        <label class="wh-filter-lbl" for="fQ">Search</label>
-        <input type="text" class="wh-filter-inp" id="fQ" placeholder="Warehouse name…" oninput="applyF()" style="width:200px">
-    </div>
-    <span class="wh-cnt" id="cnt">— warehouses</span>
-</div>
-
-{{-- Table --}}
-<div class="wh-card">
-    <div class="wh-card-hdr">
-        <i class="ri-building-2-line" style="color:var(--blue,#2563eb)"></i>
-        <span class="wh-card-title">All Warehouses</span>
-    </div>
-    <div style="overflow-x:auto">
-        <table class="wh-tbl" style="min-width:860px">
+    <div class="nd-wrap">
+        <table class="nd-tbl">
             <thead>
                 <tr>
-                    <th>Warehouse Name</th>
-                    <th>Region</th>
-                    <th>Total Devices</th>
-                    <th>Online</th>
-                    <th>Offline</th>
-                    <th style="text-align:center">View</th>
+                    <th scope="col"><button type="button" class="nd-sort" data-key="warehouse_name">Warehouse <i class="ri-arrow-up-down-line" aria-hidden="true"></i></button></th>
+                    <th scope="col"><span>NVR</span></th>
+                    <th scope="col"><span>BTS</span></th>
+                    <th scope="col"><span>Workstation</span></th>
+                    <th scope="col" class="r"><button type="button" class="nd-sort" data-key="clients">CPE clients <i class="ri-arrow-up-down-line" aria-hidden="true"></i></button></th>
+                    <th scope="col" class="r"><button type="button" class="nd-sort" data-key="camPct">Cameras online <i class="ri-arrow-up-down-line" aria-hidden="true"></i></button></th>
+                    <th scope="col" class="r"><button type="button" class="nd-sort" data-key="pct">Uptime <i class="ri-arrow-up-down-line" aria-hidden="true"></i></button></th>
+                    <th scope="col"><span>Status</span></th>
                 </tr>
             </thead>
-            <tbody id="tbl">
-                <tr><td colspan="6"><div class="wh-loader"><div class="wh-spin"></div> Loading warehouses…</div></td></tr>
+            <tbody id="ndTbl">
+                <tr><td colspan="8"><span class="nd-skel"></span><span class="nd-skel"></span><span class="nd-skel"></span></td></tr>
             </tbody>
         </table>
     </div>
+    <div class="nd-pager" id="ndPager" hidden></div>
+</section>
 </div>
 
-</div>
+<span id="whDetailBase" style="display:none;">{{ route('nms.pages.warehouse.detail', '') }}</span>
 
+@include('nms.partials.primary-merge')
 <script>
 const NMS     = '{{ $nmsBase }}';
-const WH_BASE = '/nms/warehouses';
-const fN      = n => new Intl.NumberFormat('en-IN').format(Math.round(n||0));
-const g       = id => document.getElementById(id);
-const sum     = (arr, key) => arr.reduce((s,w)=>s+(w[key]||0),0);
-let all = [];
+const WH_BASE = document.getElementById('whDetailBase').textContent.trim();
+const el   = id => document.getElementById(id);
+const fN   = n => new Intl.NumberFormat('en-IN').format(Math.round(n || 0));
+const esc  = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const pct  = (a, b) => b > 0 ? Math.round(a / b * 100) : 0;
+const sum  = (arr, k) => arr.reduce((s, w) => s + (Number(w[k]) || 0), 0);
+// Status follows device uptime (NVR + BTS + workstation): Healthy ≥ 80%, Partial ≥ 50%, Down below that
+const STATUS = { ok: 'Healthy', warn: 'Partial', bad: 'Down', none: 'No devices' };
+const tone   = p => p >= 80 ? 'ok' : p >= 50 ? 'warn' : 'bad';
+const whUrl  = id => WH_BASE + '/' + encodeURIComponent(id ?? '');
 
-function camPct(w) {
-    const t=w.total_cameras||0, o=w.online_cameras||0;
-    return t>0 ? Math.round(o/t*100) : Math.round(w.camera_coverage_pct||w.uptime_pct||0);
-}
+const PAGE_SIZE = 25;
+let all = [], filtered = [];
+let statusFilter = '', page = 1;
+let sortKey = 'pct', sortDir = 1;   // lowest uptime first
 
-function devPill(tot, on, off) {
-    const t = tot||0, o = on||0, f = off||0;
-    const clr = t===0 ? 'var(--muted)' : 'var(--text)';
-    return `<div class="dev-pill">
-        <span class="dev-tot" style="color:${clr}">${fN(t)}</span>
-        <span class="dev-stat"><span class="dev-on">${fN(o)}</span><span style="color:var(--muted)">/</span><span class="dev-off">${fN(f)}</span></span>
+function readout(icon, name, numHtml, barHtml, foot) {
+    return `<div class="nd-read">
+        <div class="nd-read-name"><i class="${icon}" aria-hidden="true"></i>${name}</div>
+        <div class="nd-read-num num">${numHtml}</div>
+        ${barHtml || ''}
+        <div class="nd-read-foot">${foot}</div>
     </div>`;
 }
 
-function statusDot(p) {
-    const c = p>=80?'#22c55e':p>=40?'#f59e0b':'#ef4444';
-    return `<span class="wh-dot" style="background:${c}" title="${p>=80?'Healthy':p>=40?'Partial':'Down'}"></span>`;
+function typeReadout(icon, name, key) {
+    const t = sum(all, key + '_total'), o = sum(all, key + '_online'), p = pct(o, t);
+    return readout(icon, name, `<b>${fN(o)}</b><span>/ ${fN(t)}</span>`,
+        `<div class="nd-read-bar" role="img" aria-label="${p}% online"><i class="b-${tone(p)}" style="width:${p}%"></i></div>`,
+        t - o > 0 ? `<b>${fN(t - o)}</b> offline` : 'All online');
 }
 
-async function load() {
-    try {
-        const r = await fetch(NMS + '/warehouses');
-        const j = await r.json();
-        all = j.data || [];
+function renderHero() {
+    const tot = sum(all, 'tot'), on = sum(all, 'on');
+    const c = { ok: 0, warn: 0, bad: 0, none: 0 };
+    all.forEach(w => c[w.tone]++);
+    const n = all.length || 1;
+    const regions = new Set(all.map(w => w.region_name).filter(Boolean)).size;
 
-        // KPI strip
-        const kd = {
-            nvr:   sum(all,'nvr_total'),  nvrOn: sum(all,'nvr_online'),
-            bts:   sum(all,'bts_total'),  btsOn: sum(all,'bts_online'),
-            btsC:  sum(all,'bts_clients'),
-            epc:   sum(all,'epc_total'),  epcOn: sum(all,'epc_online'),
-            ws:    sum(all,'ws_total'),   wsOn:  sum(all,'ws_online'),
-        };
-        g('kTotal').textContent = fN(all.length);
-        g('kNvr').textContent   = fN(kd.nvr);   g('kNvrSub').textContent = fN(kd.nvrOn)+' on · '+fN(kd.nvr-kd.nvrOn)+' off';
-        g('kBts').textContent   = fN(kd.bts);   g('kBtsSub').textContent = fN(kd.btsOn)+' on · '+fN(kd.bts-kd.btsOn)+' off';
-        g('kBtsC').textContent  = fN(kd.btsC);
-        // Embedded PC disabled: g('kEpc').textContent   = fN(kd.epc);   g('kEpcSub').textContent = fN(kd.epcOn)+' on · '+fN(kd.epc-kd.epcOn)+' off';
-        g('kWs').textContent    = fN(kd.ws);    g('kWsSub').textContent  = fN(kd.wsOn) +' on · '+fN(kd.ws-kd.wsOn) +' off';
-        g('kpiStrip').style.display = '';
+    el('ndMeta').textContent = `${fN(all.length)} warehouses in ${fN(regions)} regions, updated `
+        + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    el('ndOverall').textContent = pct(on, tot) + '%';
+    el('ndReads').innerHTML =
+          readout('ri-building-2-line', 'Warehouse health',
+                `<b>${fN(c.ok)}</b><span class="txt">of ${fN(all.length)} healthy</span>`,
+                `<div class="nd-read-bar" role="img" aria-label="${c.ok} healthy, ${c.warn} partial, ${c.bad} down">
+                    <i class="b-ok" style="width:${c.ok / n * 100}%"></i><i class="b-warn" style="width:${c.warn / n * 100}%"></i><i class="b-bad" style="width:${c.bad / n * 100}%"></i></div>`,
+                `${fN(c.warn)} partial, <b>${fN(c.bad)}</b> down`)
+        + typeReadout('ri-hard-drive-2-line', 'NVR', 'nvr')
+        + typeReadout('ri-router-line', 'BTS', 'bts')
+        + typeReadout('ri-computer-line', 'Workstation', 'ws')
+        + readout('ri-wifi-line', 'CPE clients', `<b>${fN(sum(all, 'bts_clients'))}</b>`, '',
+                `connected to ${fN(sum(all, 'bts_online'))} online BTS`);
 
-        // Region filter
-        const regions = [...new Set(all.map(w=>w.region_name||'—'))].sort();
-        g('fReg').innerHTML = '<option value="">All Regions</option>'
-            + regions.map(r=>`<option value="${r}">${r}</option>`).join('');
-
-        g('nmsNavTime').textContent = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
-        applyF();
-    } catch(e) {
-        g('tbl').innerHTML = '<tr><td colspan="6" style="text-align:center;padding:2rem;color:#dc2626">Failed to load warehouse data</td></tr>';
-    }
+    const nav = el('nmsNavTime');
+    if (nav) nav.textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 }
 
-const PAGE_SIZE = 25;
-let currentPage = 1;
-let filteredList = [];
-
-function applyF() {
-    currentPage = 1;
-    renderTable();
+function renderChips() {
+    const c = { ok: 0, warn: 0, bad: 0, none: 0 };
+    all.forEach(w => c[w.tone]++);
+    const chip = (val, label, count, dot) =>
+        `<button type="button" class="nd-chip" aria-pressed="${statusFilter === val}" onclick="setStatus('${val}')">`
+        + (dot ? `<span class="dot ${dot}"></span>` : '') + `${label}<span class="cnt">${fN(count)}</span></button>`;
+    el('ndChips').innerHTML = chip('', 'All', all.length)
+        + chip('ok', 'Healthy', c.ok, 'b-ok') + chip('warn', 'Partial', c.warn, 'b-warn') + chip('bad', 'Down', c.bad, 'b-bad')
+        + (c.none ? chip('none', 'No devices', c.none, '') : '');
 }
 
-function renderTable() {
-    const reg = g('fReg').value;
-    const st  = g('fSt').value;
-    const q   = g('fQ').value.toLowerCase().trim();
+function renderRegionSelect() {
+    const sel = el('ndRegion'), keep = sel.value;
+    const regions = [...new Set(all.map(w => w.region_name).filter(Boolean))].sort();
+    sel.innerHTML = '<option value="">All regions</option>'
+        + regions.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
+    if (regions.includes(keep)) sel.value = keep;
+}
 
-    filteredList = all.filter(w => {
+function setStatus(v) { statusFilter = v; renderChips(); applyFilters(); }
+
+function setSort(key) {
+    if (sortKey === key) sortDir = -sortDir;
+    else { sortKey = key; sortDir = key === 'warehouse_name' || key === 'pct' || key === 'camPct' ? 1 : -1; }
+    applyFilters();
+}
+
+function applyFilters() { page = 1; render(); }
+
+function devCell(on, total) {
+    if (!total) return '<span class="nd-dev d-none">None</span>';
+    const t = on === total ? 'd-ok' : on > 0 ? 'd-warn' : 'd-bad';
+    return `<span class="nd-dev ${t}" title="${on} of ${total} online"><span class="num">${fN(on)}</span><span class="nd-muted">/ ${fN(total)}</span></span>`;
+}
+
+function render() {
+    const reg = el('ndRegion').value;
+    const q = el('ndSearch').value.trim().toLowerCase();
+    filtered = all.filter(w => {
+        if (statusFilter && w.tone !== statusFilter) return false;
         if (reg && w.region_name !== reg) return false;
-        if (st) {
-            const p = camPct(w);
-            const status = p>=80?'healthy':p>=40?'partial':'down';
-            if (status !== st) return false;
-        }
-        if (q && !(w.warehouse_name||'').toLowerCase().includes(q)) return false;
+        if (q && !String(w.warehouse_name || '').toLowerCase().includes(q)) return false;
         return true;
+    }).sort((a, b) => {
+        const x = a[sortKey], y = b[sortKey];
+        // Rows without a value (e.g. no devices / no cameras) always go last
+        if ((x == null) !== (y == null)) return x == null ? 1 : -1;
+        const cmp = typeof x === 'string' ? String(x).localeCompare(String(y)) : (x || 0) - (y || 0);
+        return cmp * sortDir || String(a.warehouse_name).localeCompare(String(b.warehouse_name));
     });
 
-    const total = filteredList.length;
-    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-    currentPage = Math.min(currentPage, totalPages);
-    const start = (currentPage - 1) * PAGE_SIZE;
-    const list  = filteredList.slice(start, start + PAGE_SIZE);
+    document.querySelectorAll('.nd-sort').forEach(b => {
+        const on = b.dataset.key === sortKey;
+        b.toggleAttribute('data-active', on);
+        b.closest('th').setAttribute('aria-sort', on ? (sortDir === 1 ? 'ascending' : 'descending') : 'none');
+        b.querySelector('i').className = on ? (sortDir === 1 ? 'ri-arrow-up-line' : 'ri-arrow-down-line') : 'ri-arrow-up-down-line';
+    });
 
-    g('cnt').textContent = fN(total) + ' warehouses';
-    renderPagination(totalPages, total);
+    const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    page = Math.min(page, pages);
+    const rows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    el('ndCount').textContent = all.length ? `${fN(filtered.length)} of ${fN(all.length)}` : '';
 
-    if (!filteredList.length) {
-        g('tbl').innerHTML = '<tr><td colspan="6" style="text-align:center;padding:2rem;color:var(--muted)">No warehouses found</td></tr>';
-        return;
+    const tbody = el('ndTbl');
+    if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="8"><div class="nd-empty">${all.length
+            ? 'No warehouses match these filters. Clear the search or pick another status or region.'
+            : 'No warehouse data came back from the NMS. Use Refresh to try again.'}</div></td></tr>`;
+    } else {
+        tbody.innerHTML = rows.map(w => {
+            const url = whUrl(w.warehouse_id);
+            const camT = w.total_cameras || 0, camOn = w.online_cameras || 0, cp = pct(camOn, camT);
+            return `<tr onclick="location.href='${url}'">
+                <td><a class="nd-wh-name" href="${url}" onclick="event.stopPropagation()">${esc(w.warehouse_name)}</a>
+                    <div class="nd-wh-sub">${esc(w.region_name || '—')}</div></td>
+                <td>${devCell(w.nvr_online || 0, w.nvr_total || 0)}</td>
+                <td>${devCell(w.bts_online || 0, w.bts_total || 0)}</td>
+                <td>${devCell(w.ws_online || 0, w.ws_total || 0)}</td>
+                <td class="r num">${w.bts_total ? fN(w.bts_clients) : '<span class="nd-muted">—</span>'}</td>
+                <td class="r">${camT ? `<div class="nd-cam"><span class="num">${fN(camOn)}<span class="nd-muted"> / ${fN(camT)}</span></span>
+                        <span class="nd-cam-bar" role="img" aria-label="${cp}% of cameras online"><i class="b-${tone(cp)}" style="width:${cp}%"></i></span></div>`
+                    : '<span class="nd-muted">No cameras</span>'}</td>
+                <td class="r num">${w.tot ? w.pct + '%' : '<span class="nd-muted">—</span>'}</td>
+                <td><span class="nd-status s-${w.tone}">${STATUS[w.tone]}</span></td>
+            </tr>`;
+        }).join('');
     }
-
-    g('tbl').innerHTML = list.map((w,i) => {
-        const url = WH_BASE + '/' + w.warehouse_id;
-        const nvrT = w.nvr_total||0,  nvrOn = w.nvr_online||0,  nvrOff = w.nvr_offline||0;
-        const btsT = w.bts_total||0,  btsOn = w.bts_online||0,  btsOff = w.bts_offline||0;
-        const epcT = w.epc_total||0,  epcOn = w.epc_online||0,  epcOff = w.epc_offline||0;
-        const wsT  = w.ws_total||0,   wsOn  = w.ws_online||0,   wsOff  = w.ws_offline||0;
-        const tot  = nvrT+btsT+epcT+wsT;
-        const on   = nvrOn+btsOn+epcOn+wsOn;
-        const off  = nvrOff+btsOff+epcOff+wsOff;
-
-        var row = `<tr class="wh-row-in" style="animation-delay:${Math.min(i,20)*12}ms" onclick="location.href='${url}'">`;
-        row += `<td style="font-weight:800;font-size:14px">${w.warehouse_name}</td>`;
-        row += `<td style="font-size:12px;color:var(--muted);font-weight:600">${w.region_name||'—'}</td>`;
-        row += `<td><span style="font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:14px">${fN(tot)}</span></td>`;
-        row += `<td><span style="font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:14px;color:#059669">${fN(on)}</span></td>`;
-        row += `<td><span style="font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:14px;color:#dc2626">${fN(off)}</span></td>`;
-
-        row += `<td style="text-align:center"><a href="${url}" class="wh-view" onclick="event.stopPropagation()"><i class="ri-eye-line"></i> View</a></td>`;
-        row += '</tr>';
-        return row;
-    }).join('');
+    renderPager(pages);
 }
 
-function renderPagination(totalPages, total) {
-    let el = g('pagination');
-    if (!el) {
-        el = document.createElement('div');
-        el.id = 'pagination';
-        document.querySelector('.wh-card').after(el);
+function renderPager(pages) {
+    const pager = el('ndPager');
+    if (pages <= 1) { pager.hidden = true; return; }
+    const start = (page - 1) * PAGE_SIZE + 1, end = Math.min(page * PAGE_SIZE, filtered.length);
+    const list = [];
+    for (let i = 1; i <= pages; i++) {
+        if (i === 1 || i === pages || Math.abs(i - page) <= 2) list.push(i);
+        else if (list[list.length - 1] !== '…') list.push('…');
     }
-    if (totalPages <= 1) { el.innerHTML = ''; return; }
-    const start = (currentPage-1)*PAGE_SIZE + 1;
-    const end   = Math.min(currentPage*PAGE_SIZE, total);
-    const pages = [];
-    for (let i=1;i<=totalPages;i++) {
-        if (i===1||i===totalPages||Math.abs(i-currentPage)<=2) pages.push(i);
-        else if (pages[pages.length-1]!=='…') pages.push('…');
-    }
-    el.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:var(--card);border:1.5px solid var(--border);border-radius:10px;margin-top:10px';
-    el.innerHTML = `
-        <span style="font-size:12px;color:var(--muted);font-weight:600">Showing ${fN(start)}–${fN(end)} of ${fN(total)}</span>
-        <div style="display:flex;gap:4px;align-items:center">
-            <button onclick="goPage(${currentPage-1})" ${currentPage===1?'disabled':''} style="padding:5px 10px;border:1.5px solid var(--border);border-radius:6px;background:var(--card);color:var(--text);font-size:12px;font-weight:700;cursor:pointer;${currentPage===1?'opacity:.4':''}">&lsaquo;</button>
-            ${pages.map(p=>p==='…'
-                ? `<span style="padding:5px 8px;color:var(--muted)">…</span>`
-                : `<button onclick="goPage(${p})" style="padding:5px 10px;border:1.5px solid ${p===currentPage?'var(--blue,#2563eb)':'var(--border)'};border-radius:6px;background:${p===currentPage?'var(--blue,#2563eb)':'var(--card)'};color:${p===currentPage?'#fff':'var(--text)'};font-size:12px;font-weight:700;cursor:pointer">${p}</button>`
-            ).join('')}
-            <button onclick="goPage(${currentPage+1})" ${currentPage===totalPages?'disabled':''} style="padding:5px 10px;border:1.5px solid var(--border);border-radius:6px;background:var(--card);color:var(--text);font-size:12px;font-weight:700;cursor:pointer;${currentPage===totalPages?'opacity:.4':''}">&rsaquo;</button>
-        </div>`;
+    pager.hidden = false;
+    pager.innerHTML = `<span>Showing <span class="num">${fN(start)}–${fN(end)}</span> of <span class="num">${fN(filtered.length)}</span></span>
+        <nav class="nd-pages" aria-label="Pages">
+            <button type="button" class="nd-page" onclick="goPage(${page - 1})" ${page === 1 ? 'disabled' : ''} aria-label="Previous page"><i class="ri-arrow-left-s-line"></i></button>
+            ${list.map(p => p === '…' ? '<span class="nd-muted" style="padding:0 4px">…</span>'
+                : `<button type="button" class="nd-page" onclick="goPage(${p})" ${p === page ? 'aria-current="page"' : ''}>${p}</button>`).join('')}
+            <button type="button" class="nd-page" onclick="goPage(${page + 1})" ${page === pages ? 'disabled' : ''} aria-label="Next page"><i class="ri-arrow-right-s-line"></i></button>
+        </nav>`;
 }
 
 function goPage(p) {
-    const total = filteredList.length;
-    const totalPages = Math.ceil(total/PAGE_SIZE);
-    if (p<1||p>totalPages) return;
-    currentPage = p;
-    renderTable();
-    document.querySelector('.wh-card').scrollIntoView({behavior:'smooth', block:'start'});
+    const pages = Math.ceil(filtered.length / PAGE_SIZE);
+    if (p < 1 || p > pages) return;
+    page = p;
+    render();
+    el('ndListH').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+async function load() {
+    const btn = el('ndRefresh');
+    btn.classList.add('is-busy'); btn.disabled = true;
+    try {
+        // Both NMSes combined; a warehouse in both shows both only if active in the old NMS,
+        // otherwise primary only. Embedded PCs left out (see nms.partials.primary-merge)
+        const list = await NmsMerge.warehouses(NMS);
+        all = list.map(w => {
+            const tot = NmsMerge.devTot(w), on = NmsMerge.devOn(w), p = pct(on, tot);
+            const camT = w.total_cameras || 0;
+            return Object.assign({}, w, {
+                tot, on, pct: tot ? p : null, tone: tot ? tone(p) : 'none',
+                camPct: camT ? pct(w.online_cameras || 0, camT) : null,
+                clients: w.bts_total ? (w.bts_clients || 0) : null,
+            });
+        });
+        el('ndErr').style.display = 'none';
+        renderHero();
+        renderChips();
+        renderRegionSelect();
+        render();
+    } catch (e) {
+        console.error('NMS warehouses error:', e);
+        el('ndErr').textContent = 'Couldn’t load warehouse data: ' + (e.message || 'the NMS API did not respond') + '. Use Refresh to try again.';
+        el('ndErr').style.display = 'block';
+    } finally {
+        btn.classList.remove('is-busy'); btn.disabled = false;
+    }
+}
+
+document.querySelectorAll('.nd-sort').forEach(b => b.addEventListener('click', () => setSort(b.dataset.key)));
 load();
 </script>
 @endsection

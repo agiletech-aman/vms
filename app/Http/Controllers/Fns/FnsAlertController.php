@@ -12,7 +12,6 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
-use App\Support\ReportDateRange;
 use Carbon\Carbon;
 
 class FnsAlertController extends Controller
@@ -109,91 +108,15 @@ class FnsAlertController extends Controller
         });
     }
 
-    /**
-     * Export-only fetch: walks every page but keeps just the columns the sheet needs.
-     * The API rows carry snapshot_base64 images, so holding full rows for a whole
-     * date range exhausts memory. Rows are slimmed as each page arrives.
-     */
-    private function fetchLeanForExport(FnsDetectionService $service, string $type, ?array $codes, ?string $fromDate, ?string $toDate): array
-    {
-        $keep = ['detected_at', 'name', 'camera_ip', 'warehouse_name', 'location', 'confidence'];
-        $rows = [];
-
-        // Thousands of rows = hundreds of API calls; don't let the 30s default kill it.
-        @set_time_limit(1800);
-        // A 50-row API page is ~64 MB raw (≈1.3 MB image per row); a parallel batch holds several at once.
-        @ini_set('memory_limit', '1536M');
-
-        // Parallel API calls per batch. Memory is now safe (images stripped before decode),
-        // so this is limited only by how much load the FNS API tolerates. Override in config.
-        $concurrency = (int) config('external-apis.fns.export_concurrency', 4);
-        $started = microtime(true);
-        $pagesFetched = 0;
-        $fail = fn() => abort(502, 'FNS alerts API failed while exporting. Please try again or narrow the date range.');
-
-        foreach ($codes ?? [null] as $code) {
-            // Page 1 tells us how many pages there are.
-            $first = $service->fetchPageSlim($type, 1, $code, $fromDate, $toDate, $keep);
-            if (!empty($first['failed'])) $fail();
-
-            $lastPage = min((int) ($first['pagination']['last_page'] ?? 1), 2000); // hard safety cap
-            $byPage   = [1 => $first['data'] ?? []];
-            unset($first);
-
-            // Remaining pages in parallel batches; images are stripped before decoding.
-            foreach (array_chunk(range(2, max(2, $lastPage)), $concurrency) as $batch) {
-                if ($lastPage < 2) break;
-
-                $got = $service->fetchPagesConcurrently($type, $batch, $code, $fromDate, $toDate, $keep);
-
-                foreach ($batch as $p) {
-                    if (!array_key_exists($p, $got)) {
-                        // One sequential retry for a page that failed in the batch.
-                        $retry = $service->fetchPageSlim($type, $p, $code, $fromDate, $toDate, $keep);
-                        if (!empty($retry['failed'])) $fail();
-                        $got[$p] = $retry['data'] ?? [];
-                        unset($retry);
-                    }
-                    $byPage[$p] = $got[$p];
-                }
-                unset($got);
-                gc_collect_cycles();
-            }
-
-            $pagesFetched += $lastPage;
-
-            ksort($byPage); // keep the API's ordering
-            foreach ($byPage as $pageRows) {
-                array_push($rows, ...$pageRows);
-            }
-            unset($byPage);
-        }
-
-        if (is_array($codes) && count($codes) > 1) {
-            usort($rows, fn($a, $b) => strcmp((string) ($b['detected_at'] ?? ''), (string) ($a['detected_at'] ?? '')));
-        }
-
-        \Illuminate\Support\Facades\Log::info('FNS export fetch timing', [
-            'type'        => $type,
-            'rows'        => count($rows),
-            'pages'       => $pagesFetched,
-            'concurrency' => $concurrency,
-            'seconds'     => round(microtime(true) - $started, 1),
-            'peak_mb'     => round(memory_get_peak_usage(true) / 1048576),
-        ]);
-
-        return $rows;
-    }
-
     private function build(Request $request, FnsDetectionService $service, string $type)
     {
         [$isWO, $warehouses, $codes] = $this->scope($request);
 
         $currentPage = max(1, (int) $request->get('page', 1));
-        // Current month by default, never in the future.
-        [$fromDate, $toDate] = ReportDateRange::resolve($request->get('from_date'), $request->get('to_date'));
-        $perPage = 10;
-        $opts    = ['path' => $request->url(), 'query' => $request->query()];
+        $fromDate    = $request->get('from_date');
+        $toDate      = $request->get('to_date');
+        $perPage     = 10;
+        $opts        = ['path' => $request->url(), 'query' => $request->query()];
 
         if (is_array($codes) && count($codes) === 0) {
             // Restricted user with nothing resolvable -> show nothing, never everything
@@ -244,90 +167,92 @@ class FnsAlertController extends Controller
     public function fire(Request $request, FnsDetectionService $service)
     {
         [$alerts, $total, $warehouses, $isWO] = $this->build($request, $service, 'fire');
-        return view('fns-alerts.fire', compact('alerts', 'total', 'warehouses', 'isWO')
-            + ReportDateRange::forView($request->get('from_date'), $request->get('to_date')));
+        return view('fns-alerts.fire', compact('alerts', 'total', 'warehouses', 'isWO'));
     }
 
     public function smoke(Request $request, FnsDetectionService $service)
     {
         [$alerts, $total, $warehouses, $isWO] = $this->build($request, $service, 'smoke');
-        return view('fns-alerts.smoke', compact('alerts', 'total', 'warehouses', 'isWO')
-            + ReportDateRange::forView($request->get('from_date'), $request->get('to_date')));
+        return view('fns-alerts.smoke', compact('alerts', 'total', 'warehouses', 'isWO'));
     }
 
     public function rodent(Request $request, FnsDetectionService $service)
     {
         [$alerts, $total, $warehouses, $isWO] = $this->build($request, $service, 'rodent');
-        return view('fns-alerts.rodent', compact('alerts', 'total', 'warehouses', 'isWO')
-            + ReportDateRange::forView($request->get('from_date'), $request->get('to_date')));
+        return view('fns-alerts.rodent', compact('alerts', 'total', 'warehouses', 'isWO'));
     }
 
     // ── Excel export — walks every page for the current filters only (type/warehouse/date-scoped, not the whole feed) ──
 
     private function exportExcel(string $type, Request $request, FnsDetectionService $service)
     {
+        @set_time_limit(0);
+
         [, , $codes] = $this->scope($request);
 
-        [$fromDate, $toDate] = ReportDateRange::resolve($request->get('from_date'), $request->get('to_date'));
-
-        $rows = (is_array($codes) && count($codes) === 0)
-            ? [] // restricted user with no warehouses -> empty export
-            : $this->fetchLeanForExport($service, $type, $codes, $fromDate, $toDate);
-
-        $spreadsheet = new Spreadsheet();
-        $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle(ucfirst($type) . ' Alerts');
-
-        $headerStyle = [
-            'font' => ['bold' => true, 'size' => 11, 'color' => ['argb' => 'FFFFFFFF']],
-            'fill' => ['fillType' => 'solid', 'startColor' => ['argb' => 'FF4B5563']],
-            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
-        ];
-        $dataStyleEven = ['fill' => ['fillType' => 'solid', 'startColor' => ['argb' => 'FFF9FAFB']]];
-        $borderStyle = ['borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => 'FFE2E8F0']]]];
-
-        $headers = ['#', 'Date & Time', 'Camera Name', 'Camera IP', 'Warehouse', 'Location', 'Confidence', 'Alert Type'];
-        foreach ($headers as $i => $heading) {
-            $cell = Coordinate::stringFromColumnIndex($i + 1) . '1';
-            $sheet->setCellValue($cell, $heading);
-            $sheet->getStyle($cell)->applyFromArray($headerStyle);
-        }
-        $sheet->getRowDimension(1)->setRowHeight(32);
-
-        foreach ($rows as $i => $row) {
-            $r = $i + 2;
-            $sheet->setCellValue("A{$r}", $i + 1);
-            $sheet->setCellValue("B{$r}", Carbon::parse($row['detected_at'])->format('d-m-Y H:i:s'));
-            $sheet->setCellValue("C{$r}", $row['name'] ?? '-');
-            $sheet->setCellValue("D{$r}", $row['camera_ip'] ?? '-');
-            $sheet->setCellValue("E{$r}", $row['warehouse_name'] ?? '-');
-            $sheet->setCellValue("F{$r}", $row['location'] ?? '-');
-            $sheet->setCellValue("G{$r}", isset($row['confidence']) ? number_format($row['confidence'], 2) . '%' : '-');
-            $sheet->setCellValue("H{$r}", ucfirst($type));
-
-            if ($i % 2 === 1) $sheet->getStyle("A{$r}:H{$r}")->applyFromArray($dataStyleEven);
-        }
-
-        $sheet->getDefaultRowDimension()->setRowHeight(24);
-        $sheet->getRowDimension(1)->setRowHeight(32);
-
-        $lastRow = count($rows) + 1;
-        if ($lastRow >= 2) {
-            $sheet->getStyle("A1:H{$lastRow}")->applyFromArray($borderStyle);
-            foreach (["A2:A{$lastRow}", "G2:G{$lastRow}", "H2:H{$lastRow}"] as $range) {
-                $sheet->getStyle($range)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-            }
-        }
-
-        foreach (['A' => 6, 'B' => 22, 'C' => 26, 'D' => 18, 'E' => 24, 'F' => 24, 'G' => 14, 'H' => 14] as $col => $w) {
-            $sheet->getColumnDimension($col)->setWidth($w);
-        }
-
-        $sheet->freezePane('A2');
-        $sheet->setAutoFilter('A1:H1');
+        $fromDate = $request->get('from_date');
+        $toDate   = $request->get('to_date');
 
         $tmpFile = tempnam(sys_get_temp_dir(), 'fns_alert_export_') . '.xlsx';
-        (new Xlsx($spreadsheet))->save($tmpFile);
+
+        $writer = new \OpenSpout\Writer\XLSX\Writer();
+        $writer->openToFile($tmpFile);
+        $writer->getCurrentSheet()->setName(ucfirst($type) . ' Alerts');
+
+        $headerStyle = (new \OpenSpout\Common\Entity\Style\Style())
+            ->withFontBold(true)
+            ->withFontColor(\OpenSpout\Common\Entity\Style\Color::WHITE)
+            ->withBackgroundColor('4B5563');
+
+        $writer->addRow(\OpenSpout\Common\Entity\Row::fromValuesWithStyle(
+            ['#', 'Date & Time', 'Camera Name', 'Camera IP', 'Warehouse', 'Location', 'Confidence', 'Alert Type'],
+            $headerStyle
+        ));
+
+        $n   = 0;
+        $max = 10000; // export cap: max 10,000 rows
+
+        $write = function (array $row) use (&$n, $writer, $type): void {
+            $n++;
+            $dt = !empty($row['detected_at'])
+                ? Carbon::parse($row['detected_at'])->format('d-m-Y H:i:s')
+                : '-';
+            $writer->addRow(\OpenSpout\Common\Entity\Row::fromValues([
+                $n,
+                $dt,
+                $row['name'] ?? '-',
+                $row['camera_ip'] ?? '-',
+                $row['warehouse_name'] ?? '-',
+                $row['location'] ?? '-',
+                isset($row['confidence']) ? number_format($row['confidence'], 2) . '%' : '-',
+                ucfirst($type),
+            ]));
+        };
+
+        if (is_array($codes) && count($codes) === 0) {
+            // restricted user with no warehouses -> header-only export
+        } elseif (is_array($codes) && count($codes) > 1) {
+            $rows = $this->fetchAllForCodes($service, $type, $codes, $fromDate, $toDate);
+            foreach ($rows as $row) {
+                if ($n >= $max) break;
+                $write($row);
+            }
+            unset($rows);
+        } else {
+            $page = 1;
+            do {
+                $json     = $service->fetchPage($type, $page, $codes[0] ?? null, $fromDate, $toDate);
+                $lastPage = $json['pagination']['last_page'] ?? 1;
+                foreach (($json['data'] ?? []) as $row) {
+                    if ($n >= $max) break 2;
+                    $write($row);
+                }
+                unset($json);
+                $page++;
+            } while ($page <= $lastPage && $page <= 2000);
+        }
+
+        $writer->close();
 
         return response()->download($tmpFile, "fns_{$type}_alerts_" . now()->format('Ymd_His') . '.xlsx')->deleteFileAfterSend(true);
     }

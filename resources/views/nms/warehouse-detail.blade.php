@@ -333,7 +333,77 @@
 <script>
 'use strict';
 const NMS = '{{ $nmsBase }}';
+const NMS_PRIMARY = '{{ $nmsPrimaryBase ?? "https://cwcnms.in:82/api/nms/v1" }}';
 const WID = '{{ $warehouseId }}';
+
+// Old NMS's is_active flag for this warehouse, read once from its /warehouses list (see fetchNmsWarehouse).
+let OLD_IS_ACTIVE;
+
+// Fetch one NMS's warehouse record; resolves to null when it isn't there or the call fails.
+async function fetchWarehouseFrom(base, timeoutMs = 8000) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), timeoutMs);
+    try {
+        const r = await fetch(base + '/warehouses/' + WID, { signal: ctl.signal });
+        if (!r.ok) return null;
+        const j = await r.json();
+        const d = j && j.data;
+        if (!d || (j.status && j.status !== 'success')) return null;
+        if (d.warehouse_id == null && !(d.devices || []).length) return null;
+        return d;
+    } catch (e) {
+        console.warn('[NMS] ' + base + ' unavailable', e);
+        return null;
+    } finally { clearTimeout(t); }
+}
+
+// Query the primary and the old NMS together. If the warehouse exists in both
+// and is active in the old NMS, show both (if it is inactive there, primary only): warehouse details come from the primary (falling back to the old NMS
+// for missing fields) and the device lists are merged. Each device remembers which
+// NMS it came from (_nms) so per-device calls (bts-detail) go to the right one,
+// and gets a source-prefixed key (_key) so DOM ids never collide between the two.
+async function fetchNmsWarehouse() {
+    const same = NMS_PRIMARY === NMS;
+    const [pri, oldRaw] = await Promise.all([
+        fetchWarehouseFrom(NMS_PRIMARY),
+        same ? Promise.resolve(null) : fetchWarehouseFrom(NMS),
+    ]);
+    // In both NMSes but inactive in the old one → show only the primary's data.
+    // The old NMS's /warehouses/{id} doesn't return is_active (only its /warehouses
+    // list does), so when the warehouse is in both, read the flag from the list.
+    // (If the flag still can't be found it counts as active.)
+    if (pri && oldRaw && oldRaw.is_active === undefined && OLD_IS_ACTIVE !== undefined) oldRaw.is_active = OLD_IS_ACTIVE;
+    if (pri && oldRaw && oldRaw.is_active === undefined) {
+        try {
+            const ctl = new AbortController();
+            const t = setTimeout(() => ctl.abort(), 30000);
+            const r = await fetch(NMS + '/warehouses', { signal: ctl.signal }).finally(() => clearTimeout(t));
+            const list = r.ok ? ((await r.json()).data || []) : [];
+            const row = list.find(w => String(w.warehouse_id) === String(WID));
+            if (row && row.is_active !== undefined) oldRaw.is_active = OLD_IS_ACTIVE = row.is_active;
+        } catch (e) { console.warn('[NMS] could not read is_active from old NMS list', e); }
+    }
+    const v = oldRaw && oldRaw.is_active;
+    const oldInactive = v === false || v === 0 || v === '0' || String(v).toLowerCase() === 'false';
+    const old = (pri && oldInactive) ? null : oldRaw;
+    if (pri && oldInactive) console.info('[NMS] warehouse ' + WID + ' is inactive in the old NMS — showing primary data only');
+    const tag = (list, base, src) => (list || []).map(d => ({ ...d, _nms: base, _src: src, _key: src + '-' + d.device_id }));
+    const priDevs = tag(pri?.devices, NMS_PRIMARY, 'p');
+    const oldDevs = tag(old?.devices, NMS, 'o');
+
+    // Drop old-NMS devices that are the same physical device as one in the primary.
+    const sig = d => d.ip ? `${d.type}|${d.ip}|${d.port ?? ''}` : `${d.type}|${(d.name || '').trim().toLowerCase()}`;
+    const seen = new Set(priDevs.map(sig));
+    const devices = priDevs.concat(oldDevs.filter(d => !seen.has(sig(d))));
+
+    console.info('[NMS] warehouse ' + WID + ': primary ' + (pri ? priDevs.length + ' devices' : 'not found') +
+        ', old ' + (old ? oldDevs.length + ' devices' : 'not found') + ', merged ' + devices.length);
+
+    const merged = { ...(old || {}) };
+    Object.entries(pri || {}).forEach(([k, v]) => { if (v != null && v !== '') merged[k] = v; });
+    merged.devices = devices;
+    return merged;
+}
 const RB  = document.getElementById('regionDetailBase').textContent.trim();
 const $   = id => document.getElementById(id);
 const bwC = {};
@@ -1215,8 +1285,7 @@ const r = await fetch(`{{ url('/nms/warehouses') }}/${WID}/smart-lock-activity`,
 
 async function load() {
     try {
-        const r  = await fetch(NMS+'/warehouses/'+WID);
-        const wh = r.ok?(await r.json()).data||{}:{};
+        const wh = await fetchNmsWarehouse();
         const devs = wh.devices||[];
         const iotRaw = await fetchWarehouseIotDevices(wh.warehouse_id);
         const iotMapped = iotRaw.map(d=>{
@@ -1340,7 +1409,7 @@ async function load() {
                     camCell=`<span style="font-size:10.5px;color:var(--muted)">${d.client_count||0} clients</span>`;
                 }
                 const jt=jumpMap[d.type];
-                return`<tr class="${isOn?'':'drow-off'}${jt?' devrow-click':''}" ${jt?`data-jump="${jt}" data-device-id="${d.device_id}"`:''}>
+                return`<tr class="${isOn?'':'drow-off'}${jt?' devrow-click':''}" ${jt?`data-jump="${jt}" data-device-id="${d._key}"`:''}>
                     <td style="font-weight:700"><span class="d-ico ${icoCls}"><i class="${ico}" style="font-size:13px"></i></span>${d.name}</td>
                     <td><span class="tbdg ${bdgCls}">${lbl}</span></td>
                     <td>${nipH(d.ip,d.port)}</td>
@@ -1415,7 +1484,8 @@ async function load() {
         }
 
         const cntEl=$('devTblCount');
-        if(cntEl && devs.length){ cntEl.textContent=devs.length+' device'+(devs.length!==1?'s':''); cntEl.style.display=''; }
+        const shownDevCnt=devs.filter(d=>d.type!=='Embedded PC' && d.type!=='EPC').length;   // Embedded PC hidden
+        if(cntEl && shownDevCnt){ cntEl.textContent=shownDevCnt+' device'+(shownDevCnt!==1?'s':''); cntEl.style.display=''; }
         const iotCntEl=$('devTblIotCount');
         if(iotCntEl && iotMapped.length){ iotCntEl.textContent=iotMapped.length+' IoT sensor'+(iotMapped.length!==1?'s':''); iotCntEl.style.display=''; }
 
@@ -1440,7 +1510,7 @@ async function renderBts(list) {
     ).join('');
 
     const dets=await Promise.all(list.map(d=>
-        fetch(NMS+'/devices/'+d.device_id+'/bts-detail').then(r=>r.ok?r.json():null).catch(()=>null)
+        fetch((d._nms||NMS)+'/devices/'+d.device_id+'/bts-detail').then(r=>r.ok?r.json():null).catch(()=>null)
     ));
 
     list.forEach((d,idx)=>{
@@ -1487,7 +1557,7 @@ async function renderBts(list) {
             </div>`;
         }
 
-        $('bC_'+idx).outerHTML=`<div class="dcard dcard-bts${!on?' doff':''}" id="dev-card-bts-${d.device_id}">
+        $('bC_'+idx).outerHTML=`<div class="dcard dcard-bts${!on?' doff':''}" id="dev-card-bts-${d._key}">
             <div class="dcard-h">
                 <div class="dcard-ico ico-bts"><i class="ri-router-line"></i></div>
                 <div style="flex:1;min-width:0">
@@ -1578,7 +1648,7 @@ function renderNvr(list) {
             </div>`;
         }
 
-        return`<div class="dcard dcard-nvr${!on?' doff':''}" id="dev-card-nvr-${d.device_id}">
+        return`<div class="dcard dcard-nvr${!on?' doff':''}" id="dev-card-nvr-${d._key}">
             <div class="dcard-h">
                 <div class="dcard-ico ico-nvr"><i class="ri-hard-drive-2-line"></i></div>
                 <div style="flex:1;min-width:0">

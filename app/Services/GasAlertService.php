@@ -236,55 +236,20 @@ class GasAlertService
         return (int) ($payload['totalCount'] ?? 0);
     }
 
-    /**
-     * reliableTotalCount() for several alert types at once: the upstream API
-     * takes ~4-7 s per call regardless of range, so the calls run in parallel
-     * and the counts are cached for two minutes per filter set.
-     *
-     * @param  string[] $alertTypes
-     * @return array<string, int>
-     */
-    public function reliableTotalCounts(array $filters, array $alertTypes): array
-    {
-        $filters  = array_filter($filters, fn ($value) => $value !== null && $value !== '');
-        $cacheKey = 'gas_kpi_counts_' . md5(json_encode([$filters, $alertTypes]));
-
-        if (($cached = Cache::get($cacheKey)) !== null) {
-            return $cached;
-        }
-
-        $timeout   = config('external-apis.timeout_default', 20);
-        $responses = Http::pool(fn ($pool) => array_map(
-            fn ($type) => $pool->as($type)->timeout($timeout)
-                ->get($this->baseUrl(), $filters + ['pageNumber' => 1, 'pageSize' => 1, 'alertType' => $type]),
-            $alertTypes
-        ));
-
-        $counts = [];
-        $failed = false;
-        foreach ($alertTypes as $type) {
-            $response = $responses[$type] ?? null;
-            if ($response instanceof \Illuminate\Http\Client\Response && $response->successful()) {
-                $counts[$type] = (int) ($response->json('totalCount') ?? 0);
-            } else {
-                // One slow/failed call: fall back to a normal (retrying) request for it.
-                $counts[$type] = $this->reliableTotalCount($filters, $type);
-                $failed = true;
-            }
-        }
-
-        if (!$failed) {
-            Cache::put($cacheKey, $counts, 120);
-        }
-
-        return $counts;
-    }
-
     private function requestAlerts(array $query): array
     {
-        $response = Http::timeout(config('external-apis.timeout_default', 20))
-            ->retry(2, 100)
-            ->get($this->baseUrl(), array_filter($query, fn($value) => $value !== null && $value !== ''));
+        try {
+            $response = Http::timeout(config('external-apis.timeout_default', 20))
+                ->retry(2, 100)
+                ->get($this->baseUrl(), array_filter($query, fn($value) => $value !== null && $value !== ''));
+        } catch (\Illuminate\Http\Client\ConnectionException $e) {
+            Log::error('Master Alerts API Timeout', [
+                'error' => $e->getMessage(),
+                'query' => $query,
+            ]);
+
+            return ['data' => [], 'totalCount' => 0];
+        }
 
         if ($response->failed()) {
             Log::error('Master Alerts API Failed', [
@@ -313,25 +278,6 @@ class GasAlertService
         return ($deviceTypeId === self::DEVICE_CO2 && in_array($deviceType, ['CO2', 'CO₂'], true))
             || ($deviceTypeId === self::DEVICE_PH3 && in_array($deviceType, ['PH3', 'PH₃'], true));
     }
-    /**
-     * Latest status of every sensor in a warehouse, keyed by device code.
-     * Empty if upstream cannot be reached.
-     */
-    public function devicesForWarehouse(int $nmsId): array
-    {
-        try {
-            $response = Http::timeout(config('external-apis.timeout_fast', 10))
-                ->get($this->baseUrl() . '/devices/' . $nmsId, ['pageNumber' => 1, 'pageSize' => 200]);
-
-            return $response->successful()
-                ? collect($response->json('data') ?? [])->keyBy('code')->all()
-                : [];
-        } catch (\Exception $e) {
-            Log::error('GasAlert devicesForWarehouse error', ['nmsId' => $nmsId, 'msg' => $e->getMessage()]);
-            return [];
-        }
-    }
-
     /* ── Fetch by warehouse nms_id ── */
     public function fetchByWarehouse(int $nmsId, array $params = []): array
     {

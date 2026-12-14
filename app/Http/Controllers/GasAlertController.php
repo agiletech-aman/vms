@@ -12,6 +12,10 @@ class GasAlertController extends Controller
     private const DEVICE_CO2 = 30000;
     private const DEVICE_PH3 = 30001;
 
+    /** Upstream keeps about this much sensor history. */
+    private const MAX_LOOKBACK_DAYS = 60;
+    private const REPORT_TZ = 'Asia/Kolkata';
+
     /* AJAX — locations by state */
    public function locationsByState(string $state, GasAlertService $alertService)
     {
@@ -41,7 +45,7 @@ class GasAlertController extends Controller
         $locationId = $request->get('location');
         $device     = $request->get('device');
         $alertType  = $request->get('alertType');
-        [$fromDate, $toDate, $maxDate] = $this->resolveDateRange($request->get('fromDate'), $request->get('toDate'));
+        [$fromDate, $toDate, $minDate, $maxDate] = $this->resolveDateRange($request->get('fromDate'), $request->get('toDate'));
         $showNormal = $request->boolean('showNormal');
         $selectedLevel     = strtoupper(trim((string) $alertType));
 
@@ -94,6 +98,7 @@ class GasAlertController extends Controller
             'selectedAlertType' => $alertType,
             'fromDate'          => $fromDate,
             'toDate'            => $toDate,
+            'minDate'           => $minDate,
             'maxDate'           => $maxDate,
             'showNormal'        => $showNormal,
             'page'              => $page,
@@ -104,12 +109,31 @@ class GasAlertController extends Controller
     }
 
     /**
-     * @see \App\Support\ReportDateRange::resolve()
-     * @return array{0: string, 1: string, 2: string} from, to, latest allowed
+     * The date range to query: the current month by default, and never outside
+     * the last MAX_LOOKBACK_DAYS days. Applied on the server so a hand-edited
+     * URL or export link cannot bypass the limit.
+     *
+     * @return array{0: string, 1: string, 2: string, 3: string} from, to, earliest allowed, latest allowed
      */
     public function resolveDateRange(mixed $from, mixed $to): array
     {
-        return \App\Support\ReportDateRange::resolve($from, $to);
+        $max = Carbon::now(self::REPORT_TZ)->startOfDay();
+        $min = $max->copy()->subDays(self::MAX_LOOKBACK_DAYS);
+
+        $clamp = fn (Carbon $date) => $date;
+        $parse = fn (mixed $date) => is_string($date) && Carbon::hasFormat($date, 'Y-m-d')
+            ? Carbon::createFromFormat('!Y-m-d', $date, self::REPORT_TZ)
+            : null;
+
+        $toDate   = $clamp($parse($to) ?? $max->copy());
+        $fromDate = $clamp($parse($from) ?? $toDate->copy()->startOfMonth());
+
+        if ($fromDate->gt($toDate)) {
+            $fromDate = $toDate->copy();
+        }
+
+
+        return [$fromDate->toDateString(), $toDate->toDateString(), $min->toDateString(), $max->toDateString()];
     }
 
     /**
@@ -123,8 +147,9 @@ class GasAlertController extends Controller
      */
     private function kpisFromAlerts(GasAlertService $alertService, array $baseFilters): array
     {
-        ['normal' => $normal, 'severe' => $severe, 'critical' => $critical] =
-            $alertService->reliableTotalCounts($baseFilters, ['normal', 'severe', 'critical']);
+        $normal   = $alertService->reliableTotalCount($baseFilters, 'normal');
+        $severe   = $alertService->reliableTotalCount($baseFilters, 'severe');
+        $critical = $alertService->reliableTotalCount($baseFilters, 'critical');
 
         return [
             'normal'   => $normal,

@@ -103,11 +103,11 @@ body { background: var(--alert-bg); }
                 <input type="hidden" name="location" value="{{ request('location', session('wo_warehouse_name')) }}">
                 <div class="col-md-4">
                     <label class="filter-label">From Date</label>
-                    <input type="date" name="from_date" class="form-control" value="{{ $fromDate }}" max="{{ $maxDate }}">
+                    <input type="date" name="from_date" class="form-control" value="{{ request('from_date') }}">
                 </div>
                 <div class="col-md-4">
                     <label class="filter-label">To Date</label>
-                    <input type="date" name="to_date" class="form-control" value="{{ $toDate }}" max="{{ $maxDate }}">
+                    <input type="date" name="to_date" class="form-control" value="{{ request('to_date') }}">
                 </div>
                 <div class="col-md-4">
                     <label class="filter-label" style="opacity:0;">Actions</label>
@@ -129,11 +129,11 @@ body { background: var(--alert-bg); }
                 </div>
                 <div class="col-md-2">
                     <label class="filter-label">From Date</label>
-                    <input type="date" name="from_date" class="form-control" value="{{ $fromDate }}" max="{{ $maxDate }}">
+                    <input type="date" name="from_date" class="form-control" value="{{ request('from_date') }}">
                 </div>
                 <div class="col-md-2">
                     <label class="filter-label">To Date</label>
-                    <input type="date" name="to_date" class="form-control" value="{{ $toDate }}" max="{{ $maxDate }}">
+                    <input type="date" name="to_date" class="form-control" value="{{ request('to_date') }}">
                 </div>
                 <div class="col-md-2">
                     <label class="filter-label" style="opacity:0;">Actions</label>
@@ -147,10 +147,10 @@ body { background: var(--alert-bg); }
     </div>
 
     {{-- Date Range Banner --}}
-    @if($fromDate && $toDate)
+    @if(request('from_date') && request('to_date'))
     <div class="info-banner">
         <i class="ri-calendar-line"></i>
-        <div>Showing records from <strong>{{ \Carbon\Carbon::parse($fromDate)->format('d M Y') }}</strong> to <strong>{{ \Carbon\Carbon::parse($toDate)->format('d M Y') }}</strong></div>
+        <div>Showing records from <strong>{{ \Carbon\Carbon::parse(request('from_date'))->format('d M Y') }}</strong> to <strong>{{ \Carbon\Carbon::parse(request('to_date'))->format('d M Y') }}</strong></div>
     </div>
     @endif
 

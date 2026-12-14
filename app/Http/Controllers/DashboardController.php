@@ -64,9 +64,16 @@ class DashboardController extends Controller
                         config('apis.nms_base', 'https://nms.cwcnewcctv.in/api/nms/v1')
                     ), '/'
                 );
+                // Primary NMS (cwcnms.in:82) — same source the warehouse-detail page reads first
+                $nmsPrimary = rtrim(
+                    config('external-apis.nms_primary_base', 'https://cwcnms.in:82/api/nms/v1'), '/'
+                );
 
                 // ── All NMS calls in parallel ──────────────────────────
                 $responses = Http::pool(fn ($pool) => [
+                    $pool->as('primaryWarehouses')
+                        ->timeout(10)->withoutVerifying()
+                        ->get($nmsPrimary . '/warehouses'),
                     $pool->as('regions')
                         ->timeout(8)->withoutVerifying()
                         ->get($nmsBase . '/regions'),
@@ -128,6 +135,66 @@ class DashboardController extends Controller
                     }
                 } catch (\Throwable $e) { Log::warning('Strip: byType failed — ' . $e->getMessage()); }
 
+                // ── NVR / Workstation / Embedded PC / BTS / CPE clients / warehouse tile ──
+                // Both NMS warehouse lists are combined: a warehouse_id present in both
+                // keeps both sets of devices (counts added) when active in the old NMS,
+                // primary only when inactive there; warehouses in only one NMS are kept
+                // as-is. Totals are summed per warehouse from that merged list.
+                $mergedBts = [];
+                try {
+                    $listOf = function ($res) {
+                        if (!($res instanceof \Illuminate\Http\Client\Response) || !$res->successful()) return [];
+                        $j = $res->json();
+                        $rows = $j['data'] ?? [];
+                        return is_array($rows) ? $rows : [];
+                    };
+                    $primWh = $listOf($responses['primaryWarehouses'] ?? null);
+                    $oldWh  = $listOf($responses['warehouses'] ?? null);
+
+                    // Same warehouse_id in both NMSes and active in the old one → show both:
+                    // its counts are added together. Inactive in the old one → primary only.
+                    // (Matches the dashboard's dashWarehouses() merge.)
+                    $countKeys = ['nvr_total', 'nvr_online', 'ws_total', 'ws_online',
+                                  'bts_total', 'bts_online', 'bts_clients', 'epc_total', 'epc_online'];
+                    $merged = [];
+                    foreach ($oldWh as $i => $w)  { $merged[isset($w['warehouse_id']) ? 'w' . $w['warehouse_id'] : 'o' . $i] = $w; }
+                    foreach ($primWh as $i => $w) {
+                        $k = isset($w['warehouse_id']) ? 'w' . $w['warehouse_id'] : 'p' . $i;
+                        // Combine only when the old NMS has this warehouse active;
+                        // inactive there → primary only (missing flag counts as active).
+                        $flag = $merged[$k]['is_active'] ?? null;
+                        $oldInactive = isset($merged[$k]) && $flag !== null
+                            && ($flag === false || $flag === 0 || in_array(strtolower((string) $flag), ['0', 'false'], true));
+                        if (isset($merged[$k]) && !$oldInactive) {
+                            $prev = $merged[$k];
+                            $w = array_merge($prev, array_filter($w, fn ($v) => $v !== null && $v !== ''));
+                            foreach ($countKeys as $ck) {
+                                $w[$ck] = (int)($prev[$ck] ?? 0) + (int)($primWh[$i][$ck] ?? 0);
+                            }
+                        }
+                        $merged[$k] = $w;
+                    }
+
+                    if (!empty($merged)) {
+                        $sum = fn ($k) => array_sum(array_map(fn ($w) => (int)($w[$k] ?? 0), $merged));
+                        $nvrTotal  = $sum('nvr_total');
+                        $nvrOnline = $sum('nvr_online');
+                        $wsTotal   = $sum('ws_total');
+                        $wsOnline  = $sum('ws_online');
+                        $epcTotal  = $sum('epc_total');
+                        $epcOnline = $sum('epc_online');
+                        // BTS + CPE clients are set after the BTS block below (it would overwrite them)
+                        $mergedBts = ['total' => $sum('bts_total'), 'online' => $sum('bts_online'), 'clients' => $sum('bts_clients')];
+                        // Warehouse tile from the merged list too
+                        $whCount   = count($merged);
+                        $whHealthy = count(array_filter($merged, fn ($w) => strtolower($w['status'] ?? '') === 'healthy'));
+                        $whDown    = count(array_filter($merged, fn ($w) => strtolower($w['status'] ?? '') === 'down'));
+                    }
+                    Log::info('Strip: NVR/WS from merged warehouses', [
+                        'primary' => count($primWh), 'fallback' => count($oldWh), 'merged' => count($merged),
+                    ]);
+                } catch (\Throwable $e) { Log::warning('Strip: NVR/WS merge failed — ' . $e->getMessage()); }
+
                 // ── BTS radios — from byType (already parsed above) ───
                 $btsTotal = $btsOnline = $btsClients = 0;
                 try {
@@ -142,6 +209,12 @@ class DashboardController extends Controller
                         $btsClients = $pins->sum('bts_clients');
                     }
                 } catch (\Throwable $e) { Log::warning('Strip: BTS failed — ' . $e->getMessage()); }
+                // Prefer the merged warehouse list (both NMSes, old-inactive → primary only)
+                if (!empty($mergedBts)) {
+                    $btsTotal   = $mergedBts['total'];
+                    $btsOnline  = $mergedBts['online'];
+                    $btsClients = $mergedBts['clients'];
+                }
 
                 // ── All device types array (for Devices tile) ─────────
                 $allDeviceTypes = [];

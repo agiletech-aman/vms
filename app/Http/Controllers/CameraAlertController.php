@@ -8,7 +8,6 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
-use App\Support\ReportDateRange;
 use Carbon\Carbon;
 
 class CameraAlertController extends Controller
@@ -26,10 +25,11 @@ class CameraAlertController extends Controller
         $perPage     = 20;
         $location    = $request->get('location');
         $state       = $request->get('state');
-        [$fromDate, $toDate] = ReportDateRange::resolve($request->get('from_date'), $request->get('to_date'));
+        $fromDate    = $request->get('from_date');
+        $toDate      = $request->get('to_date');
 
-        /* ── FETCH ALL (client-side filter breaks server pagination); cached so page clicks reuse it ── */
-        $response   = $service->fetchCached(1, 9999, $location, $type, $state);
+        /* ── FETCH ALL (client-side filter breaks server pagination) ── */
+        $response   = $service->fetch(1, 9999, $location, $type, $state);
         $collection = collect($response['data'] ?? []);
 
         /* ── FILTER BY ACCESSIBLE WAREHOUSES ─────────────────── */
@@ -37,17 +37,16 @@ class CameraAlertController extends Controller
             $this->filterByAccessibleWarehouses($collection->toArray(), $warehouseNames)
         );
 
-        /* ── DATE FILTER (always on: current month by default, never in the future) ── */
-        [$from, $to] = ReportDateRange::bounds($fromDate, $toDate);
+        /* ── DATE FILTER ──────────────────────────────────────── */
+        if ($fromDate && $toDate) {
+            $from = Carbon::parse($fromDate)->startOfDay();
+            $to   = Carbon::parse($toDate)->endOfDay();
 
-        $collection = $collection->filter(function ($row) use ($from, $to) {
-            if (empty($row['alertDateTime'])) return false;
-            try {
-                return Carbon::parse($row['alertDateTime'], ReportDateRange::TZ)->between($from, $to);
-            } catch (\Throwable $e) {
-                return false;
-            }
-        });
+            $collection = $collection->filter(function ($row) use ($from, $to) {
+                if (empty($row['alertDateTime'])) return false;
+                return Carbon::parse($row['alertDateTime'])->between($from, $to);
+            });
+        }
 
         /* ── ALERT TYPE FILTER (API alertType field unreliable) ── */
         $collection = $collection->filter(function ($row) use ($type) {
@@ -158,8 +157,7 @@ class CameraAlertController extends Controller
         [$alerts, $total, $locations, $states] =
             $this->build($request, $service, 'fire');
 
-        return view('alerts.fire', compact('alerts', 'total', 'locations', 'states')
-            + ReportDateRange::forView($request->get('from_date'), $request->get('to_date')));
+        return view('alerts.fire', compact('alerts', 'total', 'locations', 'states'));
     }
 
     public function smoke(Request $request, CameraAlertService $service)
@@ -167,8 +165,7 @@ class CameraAlertController extends Controller
         [$alerts, $total, $locations, $states] =
             $this->build($request, $service, 'smoke');
 
-        return view('alerts.smoke', compact('alerts', 'total', 'locations', 'states')
-            + ReportDateRange::forView($request->get('from_date'), $request->get('to_date')));
+        return view('alerts.smoke', compact('alerts', 'total', 'locations', 'states'));
     }
 
     public function rodent(Request $request, CameraAlertService $service)
@@ -176,8 +173,7 @@ class CameraAlertController extends Controller
         [$alerts, $total, $locations, $states] =
             $this->build($request, $service, 'rodent');
 
-        return view('alerts.rodent', compact('alerts', 'total', 'locations', 'states')
-            + ReportDateRange::forView($request->get('from_date'), $request->get('to_date')));
+        return view('alerts.rodent', compact('alerts', 'total', 'locations', 'states'));
     }
 
     // ── AJAX: locations for a given state ───────────────────────

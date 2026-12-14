@@ -98,11 +98,11 @@ body { background: var(--fns-bg); }
             @if($isWO)
                 <div class="col-md-5">
                     <label class="fns-filter-label">From Date</label>
-                    <input type="date" name="from_date" class="form-control" value="{{ $fromDate }}" max="{{ $maxDate }}">
+                    <input type="date" name="from_date" class="form-control" value="{{ request('from_date') }}">
                 </div>
                 <div class="col-md-5">
                     <label class="fns-filter-label">To Date</label>
-                    <input type="date" name="to_date" class="form-control" value="{{ $toDate }}" max="{{ $maxDate }}">
+                    <input type="date" name="to_date" class="form-control" value="{{ request('to_date') }}">
                 </div>
                 <div class="col-md-2">
                     <label class="fns-filter-label" style="opacity:0;">Actions</label>
@@ -123,11 +123,11 @@ body { background: var(--fns-bg); }
                 </div>
                 <div class="col-md-3">
                     <label class="fns-filter-label">From Date</label>
-                    <input type="date" name="from_date" class="form-control" value="{{ $fromDate }}" max="{{ $maxDate }}">
+                    <input type="date" name="from_date" class="form-control" value="{{ request('from_date') }}">
                 </div>
                 <div class="col-md-3">
                     <label class="fns-filter-label">To Date</label>
-                    <input type="date" name="to_date" class="form-control" value="{{ $toDate }}" max="{{ $maxDate }}">
+                    <input type="date" name="to_date" class="form-control" value="{{ request('to_date') }}">
                 </div>
                 <div class="col-md-2">
                     <label class="fns-filter-label" style="opacity:0;">Actions</label>
@@ -140,10 +140,10 @@ body { background: var(--fns-bg); }
         </form>
     </div>
 
-    @if($fromDate && $toDate)
+    @if(request('from_date') && request('to_date'))
     <div class="fns-info-banner">
         <i class="ri-calendar-line"></i>
-        <div>Showing records from <strong>{{ \Carbon\Carbon::parse($fromDate)->format('d M Y') }}</strong> to <strong>{{ \Carbon\Carbon::parse($toDate)->format('d M Y') }}</strong></div>
+        <div>Showing records from <strong>{{ \Carbon\Carbon::parse(request('from_date'))->format('d M Y') }}</strong> to <strong>{{ \Carbon\Carbon::parse(request('to_date'))->format('d M Y') }}</strong></div>
     </div>
     @endif
 

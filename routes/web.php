@@ -164,7 +164,6 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
 
     /* FRS */
     Route::get('/frs-logs', [FrsController::class, 'index'])->name('frs.logs');
-    Route::get('/frs-logs/export', [FrsController::class, 'export'])->name('frs.logs.export');
     Route::get('/iot/frs/regions',     [IotDropdownController::class, 'frsRegions']);
     Route::get('/iot/frs/warehouses',  [IotDropdownController::class, 'frsWarehouses']);
 
@@ -224,6 +223,8 @@ Route::middleware(['auth', 'role:warehouse_officer'])->group(function () {
         $allowed = [
             'new'    => 'https://new.cwcnewcctv.in',
             'analog' => 'https://analog.cwcnewcctv.in',
+            // New CCTV portal for warehouses found in the primary NMS (cwcnms.in:82)
+            'newiot' => rtrim(config('external-apis.cctv_primary_url', 'https://cwcnewiot.in/newcctv'), '/'),
         ];
         if (!array_key_exists($target, $allowed)) abort(404);
         $email   = auth()->user()->email;

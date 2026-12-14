@@ -185,11 +185,11 @@
             </div>
             <div class="col-md-3">
                 <label class="filter-label">From Date</label>
-                <input type="date" name="fromDate" class="form-control" value="{{ $fromDate }}" max="{{ $maxDate }}">
+                <input type="date" name="fromDate" class="form-control" value="{{ $fromDate }}" min="{{ $minDate }}" max="{{ $maxDate }}">
             </div>
             <div class="col-md-3">
                 <label class="filter-label">To Date</label>
-                <input type="date" name="toDate" class="form-control" value="{{ $toDate }}" max="{{ $maxDate }}">
+                <input type="date" name="toDate" class="form-control" value="{{ $toDate }}" min="{{ $minDate }}" max="{{ $maxDate }}">
             </div>
             <div class="col-md-3 d-flex gap-2 align-items-end">
                 <button type="submit" class="btn btn-primary flex-grow-1" style="height:40px;">
@@ -234,11 +234,11 @@
             </div>
             <div class="col-md-2">
                 <label class="filter-label">From Date</label>
-                <input type="date" name="fromDate" class="form-control" value="{{ $fromDate }}" max="{{ $maxDate }}">
+                <input type="date" name="fromDate" class="form-control" value="{{ $fromDate }}" min="{{ $minDate }}" max="{{ $maxDate }}">
             </div>
             <div class="col-md-2">
                 <label class="filter-label">To Date</label>
-                <input type="date" name="toDate" class="form-control" value="{{ $toDate }}" max="{{ $maxDate }}">
+                <input type="date" name="toDate" class="form-control" value="{{ $toDate }}" min="{{ $minDate }}" max="{{ $maxDate }}">
             </div>
             <div class="col-md-2 d-flex gap-2 align-items-end">
                 <button type="submit" class="btn btn-primary flex-grow-1" style="height:40px;">
@@ -294,11 +294,11 @@
             </div>
             <div class="col-md-2">
                 <label class="filter-label">From Date</label>
-                <input type="date" name="fromDate" class="form-control" value="{{ $fromDate }}" max="{{ $maxDate }}">
+                <input type="date" name="fromDate" class="form-control" value="{{ $fromDate }}" min="{{ $minDate }}" max="{{ $maxDate }}">
             </div>
             <div class="col-md-2">
                 <label class="filter-label">To Date</label>
-                <input type="date" name="toDate" class="form-control" value="{{ $toDate }}" max="{{ $maxDate }}">
+                <input type="date" name="toDate" class="form-control" value="{{ $toDate }}" min="{{ $minDate }}" max="{{ $maxDate }}">
             </div>
             <div class="col-md-2 d-flex gap-2 align-items-end">
                 <button type="submit" class="btn btn-primary flex-grow-1" style="height:40px;">

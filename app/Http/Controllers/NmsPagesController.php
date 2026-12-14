@@ -25,7 +25,10 @@ class NmsPagesController extends Controller
 
     public function warehouses()
     {
-        return view('nms.warehouses', ['nmsBase' => $this->nmsBase]);
+        return view('nms.warehouses', [
+            'nmsBase'        => $this->nmsBase,
+            'nmsPrimaryBase' => config('external-apis.nms_primary_base', 'https://cwcnms.in:82/api/nms/v1'),
+        ]);
     }
 
     public function regions()
@@ -52,7 +55,7 @@ class NmsPagesController extends Controller
         } catch (\Exception $e) {}
 
         return view('nms.region-detail', [
-            'nmsBase'  => config('external-apis.nms_base', 'https://nms.cwcnewcctv.in/api/nms/v1'),
+            'nmsBase'  => $this->nmsBase,
             'region'   => $region,
             'iotIdMap' => (object) $iotIdMap,
             'iotBase'  => 'https://co2ph3master.agiletech.net.in/api',
@@ -62,8 +65,9 @@ class NmsPagesController extends Controller
     public function warehouseDetail($id)
     {
         return view('nms.warehouse-detail', [
-            'nmsBase'     => $this->nmsBase,
-            'warehouseId' => $id,
+            'nmsBase'        => $this->nmsBase,
+            'nmsPrimaryBase' => config('external-apis.nms_primary_base', 'https://cwcnms.in:82/api/nms/v1'),
+            'warehouseId'    => $id,
         ]);
     }
 

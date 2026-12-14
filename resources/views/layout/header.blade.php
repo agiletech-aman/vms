@@ -60,38 +60,6 @@
                     }
                 @endphp
 
-                @if($user->hasRole('warehouse_officer'))
-                @php
-                    $bellAlerts  = \App\Http\Controllers\AlertManagementController::summary();
-                    $bellPending = array_sum(array_column($bellAlerts, 'pending'));
-                @endphp
-                <!-- Alerts Bell -->
-                <div class="dropdown d-inline-block bell-dropdown">
-                    <button type="button" class="btn header-item waves-effect position-relative"
-                            id="page-header-alert-dropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false" aria-label="Alerts">
-                        <i class="ri-notification-3-line" style="font-size: 22px;"></i>
-                        @if($bellPending)
-                            <span class="bell-count">{{ $bellPending }}</span>
-                        @endif
-                    </button>
-                    <div class="dropdown-menu dropdown-menu-end p-0" aria-labelledby="page-header-alert-dropdown" style="min-width: 280px;">
-                        <div class="bell-head">
-                            <span>Alerts</span>
-                            <span class="bell-sub">{{ $bellPending }} pending</span>
-                        </div>
-                        @foreach($bellAlerts as $type => $a)
-                            <a class="dropdown-item bell-item" href="{{ route('alert.management', $type) }}">
-                                <span class="bell-icon" style="background: {{ $a['color'] }};"><i class="{{ $a['icon'] }}"></i></span>
-                                <span class="flex-grow-1">{{ $a['title'] }}</span>
-                                @if($a['pending'])
-                                    <span class="badge rounded-pill bg-danger">{{ $a['pending'] }}</span>
-                                @endif
-                            </a>
-                        @endforeach
-                    </div>
-                </div>
-                @endif
-
                 <div class="d-none d-lg-block">
                     <span class="badge badge-soft-{{ $currentRole['color'] }} px-3 py-2">
                         <i class="{{ $currentRole['icon'] }} me-1"></i>
@@ -201,14 +169,6 @@ body.vertical-collpsed .navbar-brand-box, .vertical-collpsed .navbar-brand-box {
 .dropdown-item { padding: 0.65rem 1.25rem; transition: all 0.2s ease; }
 .dropdown-item:hover { background: #f1f5f9; padding-left: 1.5rem; }
 .dropdown-item i { font-size: 16px; }
-.bell-dropdown .header-item { color: #e2e8f0; }
-.bell-count { position: absolute; top: 14px; right: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #ef4444; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
-.bell-dropdown .dropdown-menu { margin-top: 0.5rem; border: none; box-shadow: 0 10px 40px rgba(30, 64, 175, 0.2); border-radius: 8px; overflow: hidden; }
-.bell-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #0f172a; }
-.bell-sub { font-size: 12px; font-weight: 600; color: #64748b; }
-.bell-item { display: flex !important; align-items: center; gap: 10px; }
-.bell-icon { width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: #fff; }
-.bell-icon i { font-size: 15px; }
 .badge-soft-primary { background: rgba(30, 64, 175, 0.25); color: #ffffff; font-weight: 600; border: 1px solid rgba(255,255,255,0.2); }
 .badge-soft-secondary { background: rgba(108, 117, 125, 0.25); color: #ffffff; font-weight: 600; border: 1px solid rgba(255,255,255,0.2); }
 .bg-soft-primary  { background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important; }

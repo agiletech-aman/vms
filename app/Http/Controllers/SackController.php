@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Services\SackCountingService;
 use App\Services\WarehouseIdMapService;
-use App\Support\ReportDateRange;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Http;
@@ -22,13 +21,22 @@ class SackController extends Controller
 
         $regionId    = $request->get('region_id');
         $warehouseId = $request->get('warehouse_id');
-        // Current month by default, never in the future.
-        [$fromDate, $toDate, $maxDate] = ReportDateRange::resolve($request->get('from_date'), $request->get('to_date'));
+        $fromDate    = $request->get('from_date');
+        $toDate      = $request->get('to_date');
 
         // For WO: get region_id from session if not in request
         if ($isWO && !$regionId) {
             $regionId = session('wo_frs_region_id');
         }
+        // WO is locked to their own warehouse: always load its records, even on first visit
+        if ($isWO) {
+            $warehouseId = session('wo_frs_id') ?: $warehouseId;
+        }
+
+        $roWhRow      = null;
+        $roSackWhName = null; // direct warehouse name from drill table click
+        $records      = collect();
+        $totalCount   = 0;
 
         // For RO: resolve frs warehouse_id from NMS warehouse_id via DB
         if ($isRO && $warehouseId) {
@@ -44,11 +52,6 @@ class SackController extends Controller
             }
         }
 
-        $roWhRow    = null;
-        $roSackWhName = null; // direct warehouse name from drill table click
-        $records    = collect();
-        $totalCount = 0;
-
         if ($warehouseId) {
 
             // For WO without region_id, try to find it from the sack warehouses list
@@ -61,9 +64,9 @@ class SackController extends Controller
             $filters = array_filter([
                 'region_id'    => $regionId,
                 'warehouse_id' => $warehouseId,
-                'from_date'    => $fromDate,
-                'to_date'      => $toDate,
-                'limit'        => 999999,
+                'from_date'    => $fromDate ?: null,
+                'to_date'      => $toDate   ?: null,
+                'limit'        => (int) config('external-apis.sack_limit', 5000),
             ]);
 
             $response = $service->fetch($filters);
@@ -90,13 +93,16 @@ class SackController extends Controller
                 });
             }
 
-            [$from, $to] = ReportDateRange::bounds($fromDate, $toDate);
-            $records = $records->filter(function ($row) use ($from, $to) {
-                try {
-                    $dt = Carbon::parse($row['DateTime_of_action'])->setTimezone(ReportDateRange::TZ);
-                    return $dt->between($from, $to);
-                } catch (\Exception $e) { return false; }
-            });
+            if ($fromDate && $toDate) {
+                $from = Carbon::parse($fromDate, 'Asia/Kolkata')->startOfDay();
+                $to   = Carbon::parse($toDate,   'Asia/Kolkata')->endOfDay();
+                $records = $records->filter(function ($row) use ($from, $to) {
+                    try {
+                        $dt = Carbon::parse($row['DateTime_of_action'])->setTimezone('Asia/Kolkata');
+                        return $dt->between($from, $to);
+                    } catch (\Exception $e) { return false; }
+                });
+            }
 
             $records = $records
                 ->groupBy(function ($item) {
@@ -107,24 +113,7 @@ class SackController extends Controller
                 ->map(function ($group) {
                     $latest = $group->sortByDesc(fn ($item) => Carbon::parse($item['DateTime_of_action'])->timestamp)->first();
                     $dt     = Carbon::parse($latest['DateTime_of_action'])->setTimezone('Asia/Kolkata');
-
-                    // Individual IN/OUT transactions for this day + compartment (oldest first)
-                    $transactions = $group
-                        ->sortBy(fn ($item) => Carbon::parse($item['DateTime_of_action'])->timestamp)
-                        ->map(fn ($item) => [
-                            'region'      => $item['region_name']      ?? $item['region']    ?? '-',
-                            'warehouse'   => $item['warehouse_code']   ?? $item['warehouse'] ?? '-',
-                            'godown'      => $item['godown_name']      ?? '-',
-                            'compartment' => $item['compartment_name'] ?? '-',
-                            'action'      => $item['action_taken']     ?? $item['Action_taken'] ?? '-',
-                            'bags'        => (int) ($item['number_of_bags'] ?? $item['Number_Of_Bag'] ?? 0),
-                            'datetime'    => Carbon::parse($item['DateTime_of_action'])->setTimezone('Asia/Kolkata')->format('d-m-Y h:i:s A'),
-                        ])
-                        ->values()
-                        ->all();
-
                     return [
-                        'transactions'  => $transactions,
                         'date'          => $dt->format('d-m-Y'),
                         'timestamp'     => $dt->timestamp,
                         'region'        => $latest['region_name']      ?? '-',
@@ -147,7 +136,6 @@ class SackController extends Controller
             'total'    => $totalCount,
             'fromDate' => $fromDate,
             'toDate'   => $toDate,
-            'maxDate'  => $maxDate,
         ]);
     }
 

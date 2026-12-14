@@ -310,8 +310,8 @@
             <div class="nms-cell-sub skel skel-sub" id="sc-cam-on"></div>
             <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-cam-total-bar" style="width:0%"></div></div>
         </div>
-        {{-- BTS cell — disabled
-<div class="nms-cell" style="--cell-accent:#059669;--cell-bg:#ecfdf5" onclick="openKpiModal('bts')">
+        {{-- BTS card hidden for now
+        <div class="nms-cell" style="--cell-accent:#059669;--cell-bg:#ecfdf5" onclick="openKpiModal('bts')">
             <div class="nms-cell-top">
                 <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-router-line"></i></div><div class="nms-cell-lbl">BTS<span style="display:block;font-weight:600;font-size:9px;text-transform:none;letter-spacing:0;color:var(--muted);margin-top:1px">Base Transceiver Station</span></div></div>
                 <i class="ri-arrow-right-s-line nms-cell-arrow"></i>
@@ -320,7 +320,7 @@
             <div class="nms-cell-sub skel skel-sub" id="sc-bts-on"></div>
             <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-bts-total-bar" style="width:0%"></div></div>
         </div>
---}}
+        --}}
         <div class="nms-cell" style="--cell-accent:#0891b2;--cell-bg:#ecfeff" onclick="openKpiModal('cpe')">
             <div class="nms-cell-top">
                 <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-wifi-line"></i></div><div class="nms-cell-lbl">CPE<span style="display:block;font-weight:600;font-size:9px;text-transform:none;letter-spacing:0;color:var(--muted);margin-top:1px">Customer Premises Equipment</span></div></div>
@@ -339,8 +339,8 @@
             <div class="nms-cell-sub skel skel-sub" id="sc-ws-on"></div>
             <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-ws-total-bar" style="width:0%"></div></div>
         </div>
-        {{-- Embedded PC cell — disabled
-<div class="nms-cell" style="--cell-accent:#d97706;--cell-bg:#fffbeb" onclick="openKpiModal('epc')">
+        {{-- Embedded PC card hidden for now
+        <div class="nms-cell" style="--cell-accent:#d97706;--cell-bg:#fffbeb" onclick="openKpiModal('epc')">
             <div class="nms-cell-top">
                 <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-computer-line"></i></div><div class="nms-cell-lbl">Embedded PC</div></div>
                 <i class="ri-arrow-right-s-line nms-cell-arrow"></i>
@@ -349,7 +349,7 @@
             <div class="nms-cell-sub skel skel-sub" id="sc-epc-on"></div>
             <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-epc-total-bar" style="width:0%"></div></div>
         </div>
---}}
+        --}}
         <div class="nms-cell" style="--cell-accent:#dc2626;--cell-bg:#fef2f2" onclick="openKpiModal('co2')">
             <div class="nms-cell-top">
                 <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-temp-cold-line"></i></div><div class="nms-cell-lbl">CO₂ Sensors</div></div>
@@ -740,6 +740,8 @@
 </style>
 
 </div>{{-- end .ud --}}
+{{-- Primary-first NMS warehouse list (same source as the warehouse-detail page) --}}
+@include('nms.partials.primary-merge')
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
@@ -753,6 +755,77 @@ const SACK_REGION_URL = '/api/sack/region-summary';
 const NMS_API     = 'https://new.cwcnewcctv.in/api/v1/cameras';
 const CAM_BY_WH   = 'https://new.cwcnewcctv.in/api/v1/cameras/by-warehouse';
 const NMS_BASE    = 'https://nms.cwcnewcctv.in/api/nms/v1';
+/* Warehouse list: primary NMS (cwcnms.in:82) first, old NMS as fallback — the same
+   source the warehouse-detail page uses, so NVR / Workstation counts match it.
+   Cached for the page; a failed load is not cached. Resolves to an array. */
+const NMS_PRIMARY_BASE = @json(rtrim(config('external-apis.nms_primary_base', 'https://cwcnms.in:82/api/nms/v1'), '/'));
+let _dashWhP = null;
+
+/* Fetch one NMS's warehouse list; resolves to [] on any failure. */
+function dashFetchWhList(base, timeoutMs = 10000) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), timeoutMs);
+    return fetch(base + '/warehouses', { signal: ctl.signal })
+        .then(r => r.ok ? r.json() : null)
+        .then(j => Array.isArray(j?.data) ? j.data : (Array.isArray(j) ? j : []))
+        .catch(e => { console.warn('[NMS] ' + base + '/warehouses failed:', e); return []; })
+        .finally(() => clearTimeout(t));
+}
+
+/* Combine a warehouse that exists in both NMSes into one row showing both:
+   device/camera counts are added together, "last online/offline" timestamps take
+   the latest, and other fields come from the primary (old NMS fills any blanks).
+   Status is recomputed from the combined NVR counts, the same rule the
+   warehouse-detail page uses. */
+function dashMergeWh(p, o) {
+    const out = { ...o };
+    Object.entries(p).forEach(([k, v]) => { if (v != null && v !== '') out[k] = v; });
+    const isCount = k => /_(total|online|offline|clients)$/.test(k) || /^(total|online|offline)_cameras$/.test(k);
+    new Set([...Object.keys(p), ...Object.keys(o)]).forEach(k => {
+        const a = p[k], b = o[k];
+        if (isCount(k) && (typeof a === 'number' || typeof b === 'number')) {
+            out[k] = (Number(a) || 0) + (Number(b) || 0);
+        } else if (/_at$/.test(k) && a && b) {
+            out[k] = new Date(a) >= new Date(b) ? a : b;
+        }
+    });
+    if (out.is_active != null) out.is_active = !!(p.is_active || o.is_active);
+    const nT = out.nvr_total || 0, nOn = out.nvr_online || 0;
+    if (nT > 0) out.status = nOn / nT >= .8 ? 'Healthy' : nOn > 0 ? 'Partial' : 'Down';
+    out._sources = ['primary', 'old'];
+    return out;
+}
+
+/* Warehouse list from BOTH NMSes. Same warehouse_id in both → one merged row
+   (dashMergeWh); a warehouse in only one NMS is kept as-is.
+   Cached for the page; a failed load is not cached. Resolves to an array. */
+function dashWarehouses() {
+    if (!_dashWhP) {
+        const same = NMS_PRIMARY_BASE === NMS_BASE;
+        _dashWhP = Promise.all([
+            dashFetchWhList(NMS_PRIMARY_BASE),
+            same ? Promise.resolve([]) : dashFetchWhList(NMS_BASE),
+        ]).then(([prim, old]) => {
+            if (!prim.length && !old.length) throw new Error('both NMS warehouse lists empty');
+            const byId = new Map();
+            const key = (w, src, i) => w.warehouse_id != null ? 'w' + w.warehouse_id : src + i;
+            old.forEach((w, i) => byId.set(key(w, 'o', i), { ...w, _sources: ['old'] }));
+            // In both NMSes: old copy active → combine; old copy inactive → primary only.
+            // (A missing is_active flag counts as active.)
+            const inactive = w => { const v = w.is_active; return v === false || v === 0 || v === '0' || String(v).toLowerCase() === 'false'; };
+            let both = 0, primOnly = 0;
+            prim.forEach((w, i) => {
+                const k = key(w, 'p', i), prev = byId.get(k);
+                if (prev && !inactive(prev)) { byId.set(k, dashMergeWh(w, prev)); both++; }
+                else { if (prev) primOnly++; byId.set(k, { ...w, _sources: ['primary'] }); }
+            });
+            const list = [...byId.values()];
+            console.info(`[NMS] warehouses: primary ${prim.length}, old ${old.length}, combined (old active) ${both}, primary only (old inactive) ${primOnly}, merged ${list.length}`);
+            return list;
+        }).catch(e => { console.warn('[NMS] merged warehouses failed:', e); _dashWhP = null; return []; });
+    }
+    return _dashWhP;
+}
 function fmtN(n) { return new Intl.NumberFormat('en-IN').format(Math.round(n||0)); }
 function fmtDt(ts) {
     if (!ts) return '—';
@@ -893,7 +966,7 @@ async function renderNmsStripDirect() {
     try {
         const [regR, whR, statsR, gasR] = await Promise.all([
             fetch(NMS_BASE+'/regions').then(r=>r.ok?r.json():null).catch(()=>null),
-            fetch(NMS_BASE+'/warehouses').then(r=>r.ok?r.json():null).catch(()=>null),
+            dashWarehouses().then(data=>({data})),
             fetch(NMS_BASE+'/stats/by-type').then(r=>r.ok?r.json():null).catch(()=>null),
             fetch('{{ config("external-apis.co2_summary") }}').then(r=>r.ok?r.json():null).catch(()=>null).then(r => { if(!r){ console.warn('[Gas] co2_summary config empty/failed, trying direct'); return fetch('https://co2ph3master.ajeevi.in/api/summary').then(x=>x.ok?x.json():null).catch(()=>null); } return r; }),
         ]);
@@ -909,7 +982,15 @@ async function renderNmsStripDirect() {
         const nvr=find('NVR','DVR'), cam=find('Camera','IP Camera');
         const camTot=dashData.cameraTotal||cam.total||0, camOn=dashData.cameraOnline||cam.online||0;
 
+        /* NVR + Workstation: sum the merged (primary-first) warehouse list, like warehouse-detail.
+           Falls back to /stats/by-type only if no warehouse list came back. */
+        const whSum=k=>wh.reduce((a,w)=>a+(Number(w[k])||0),0);
+        if (wh.length) { nvr.total=whSum('nvr_total'); nvr.online=whSum('nvr_online'); }
+        const ws = wh.length ? {total:whSum('ws_total'),online:whSum('ws_online')} : find('Workstation');
         sc('sc-nvr-total', nvr.total?fn(nvr.total):'—'); setSub('sc-nvr-on', num(nvr.online)+lbl(' on · ')+num(nvr.total-nvr.online)+lbl(' off'));
+        sb('sc-nvr-total-bar', p(nvr.online, nvr.total));
+        sc('sc-ws-total', ws.total?fn(ws.total):'—'); setSub('sc-ws-on', num(ws.online)+lbl(' on · ')+num(ws.total-ws.online)+lbl(' off'));
+        sb('sc-ws-total-bar', p(ws.online, ws.total));
 
         /* CO₂ / PH₃ — fetch from Ajeevi IoT API directly */
         fetch('https://co2ph3master.ajeevi.in/api/master-alerts?pageNumber=1&pageSize=1000')
@@ -1372,10 +1453,39 @@ async function renderMap(mapData) {
     const map=L.map('dashMap',{zoomControl:true,scrollWheelZoom:false,attributionControl:false}).setView([23.5,82],5);
     mapInst=map; dashMapRef=map; dashAllPins=[]; dashPinMarkers=[]; dashFallbackMarkers=[];
     const controls=document.getElementById('dashMapControls'); if(controls)controls.style.display='none';
-    const [geo,nmsResp]=await Promise.all([
+    const [geo,nmsResp,mapWhs]=await Promise.all([
         fetch('/geojson/india_states.geojson').then(r=>r.ok?r.json():null).catch(()=>null),
         fetch(NMS_BASE+'/map').then(r=>r.ok?r.json():null).catch(()=>null),
+        dashWarehouses(),
     ]);
+    /* Map pins come from the old NMS; overlay each pin's NVR / camera / CPE-client numbers
+       with the combined warehouse row (both NMSes when active in the old one, primary only
+       when inactive there). Primary-only warehouses get a pin if their row has lat/lng. */
+    if (nmsResp && Array.isArray(nmsResp.data) && Array.isArray(mapWhs) && mapWhs.length) {
+        const whById = new Map(mapWhs.map(w => [String(w.warehouse_id), w]));
+        const pinIds = new Set();
+        nmsResp.data = nmsResp.data.map(pin => {
+            pinIds.add(String(pin.warehouse_id));
+            const w = whById.get(String(pin.warehouse_id));
+            if (!w || !(w._sources||[]).includes('primary')) return pin;
+            return Object.assign({}, pin, {
+                nvr_total: w.nvr_total ?? pin.nvr_total, nvr_online: w.nvr_online ?? pin.nvr_online,
+                cam_total: w.total_cameras ?? pin.cam_total, cam_online: w.online_cameras ?? pin.cam_online,
+                bts_clients: w.bts_clients ?? pin.bts_clients,
+                status: String(w.status || pin.status || '').toLowerCase().replace(/\s+/g, '_') || pin.status,
+            });
+        });
+        mapWhs.forEach(w => {
+            const lat = w.lat ?? w.latitude, lng = w.lng ?? w.longitude;
+            if (pinIds.has(String(w.warehouse_id)) || !lat || !lng) return;
+            nmsResp.data.push({
+                warehouse_id: w.warehouse_id, warehouse_name: w.warehouse_name, region_name: w.region_name,
+                lat, lng, status: String(w.status || '').toLowerCase().replace(/\s+/g, '_'),
+                nvr_total: w.nvr_total, nvr_online: w.nvr_online,
+                cam_total: w.total_cameras, cam_online: w.online_cameras, bts_clients: w.bts_clients,
+            });
+        });
+    }
     if(geo){const layer=L.geoJSON(geo,{style:()=>({color:'#d1d5db',weight:1,fillColor:'#f8fafc',fillOpacity:1}),onEachFeature:(f,l)=>{const n=f.properties.NAME_1||f.properties.name||f.properties.ST_NM||f.properties.State_Name||'';if(n)l.bindTooltip(n,{sticky:true,className:'tip-state',direction:'center'});l.on('mouseover',function(){this.setStyle({fillColor:'#f1f5f9'});});l.on('mouseout',function(){layer.resetStyle(this);});}}).addTo(map);map.fitBounds(layer.getBounds(),{padding:[20,20]});}
     const pins=(nmsResp&&nmsResp.data&&nmsResp.data.length)?nmsResp.data.filter(p=>p.lat&&p.lng&&p.status!=='no_devices'):null;
     if(pins&&pins.length){
@@ -1590,8 +1700,29 @@ function openKpiModal(key) {
         </div>
         <div style="font-size:10.5px;color:#94a3b8;margin:-6px 0 14px;line-height:1.5">"Partial" = warehouses that are neither fully healthy nor fully down (some devices online, some offline). Total devices online across all types: ${fmt(allOn)} · offline: ${fmt(allOff)}.</div>
         ${locCard('Offline devices by region','_kmList')}`;
-        fetch(NMS_BASE+'/regions').then(r=>r.ok?r.json():null).catch(()=>null).then(res=>{
-            const regs=(res?.data||res||[]).sort((a,b)=>(b.offline_devices||0)-(a.offline_devices||0));
+        /* Region totals from the combined warehouse list (both NMSes; a warehouse in both counts
+           both only when active in the old NMS) — same device set as the regions page:
+           NVR + BTS + workstation, no Embedded PC. Region names/ids come from /regions. */
+        Promise.all([
+            fetch(NMS_BASE+'/regions').then(r=>r.ok?r.json():null).catch(()=>null),
+            dashWarehouses(),
+        ]).then(([res, whs])=>{
+            const nn=v=>Number(v)||0;
+            const rk=x=>String(x.region_id ?? (x.region_name||'').trim().toLowerCase());
+            const byReg=new Map();
+            (whs||[]).forEach(w=>{
+                const k=rk(w), g=byReg.get(k)||{region_id:w.region_id,region_name:w.region_name,wh:0,tot:0,on:0};
+                g.wh++; g.tot+=nn(w.nvr_total)+nn(w.bts_total)+nn(w.ws_total); g.on+=nn(w.nvr_online)+nn(w.bts_online)+nn(w.ws_online);
+                byReg.set(k,g);
+            });
+            const seenR=new Set();
+            const regList=(res?.data||res||[]).map(r=>{
+                const k=rk(r); seenR.add(k);
+                const g=byReg.get(k);
+                return g ? Object.assign({},r,{total_warehouses:g.wh,total_devices:g.tot,online_devices:g.on,offline_devices:g.tot-g.on}) : r;
+            });
+            byReg.forEach((g,k)=>{ if(!seenR.has(k)) regList.push({region_id:g.region_id,region_name:g.region_name,total_warehouses:g.wh,total_devices:g.tot,online_devices:g.on,offline_devices:g.tot-g.on}); });
+            const regs=regList.sort((a,b)=>(b.offline_devices||0)-(a.offline_devices||0));
             const mx=Math.max(...regs.map(r=>r.offline_devices||0),1);
             if(!regs.length){fill('_kmList','<div style="padding:14px;text-align:center;color:#22c55e;font-size:12px">All regions online</div>');return;}
             fill('_kmList', locTable(regs.map(r=>({
@@ -1620,7 +1751,7 @@ function openKpiModal(key) {
         </div>
         ${locCard('Warehouses with offline devices','_kmList')}`;
         /* Use warehouse list to group offline devices by region — accurate counts */
-        fetch(NMS_BASE+'/warehouses').then(r=>r.ok?r.json():null).catch(()=>null).then(res=>{
+        dashWarehouses().then(data=>({data})).then(res=>{
             const whs=res?.data||[];
             const fieldOff={nvr:'nvr_offline',bts:'bts_offline',epc:'epc_offline',ws:'ws_offline'};
             /* Group by region */
@@ -1680,7 +1811,7 @@ function openKpiModal(key) {
 
         /* Pre-load configured warehouse count for WS pill */
         if (key==='ws') {
-            fetch(NMS_BASE+'/warehouses').then(r=>r.ok?r.json():null).catch(()=>null).then(res=>{
+            dashWarehouses().then(data=>({data})).then(res=>{
                 const count = (res?.data||[]).filter(w=>w.is_active===true||w.is_active===1).length;
                 document.querySelectorAll('#kpiModalSummaryRow > div').forEach(pill=>{
                     const divs=pill.querySelectorAll('div');
@@ -1710,7 +1841,7 @@ function openKpiModal(key) {
                 })),'cam'));
             });
         } else if (key==='ws') {
-            fetch(NMS_BASE+'/warehouses').then(r=>r.ok?r.json():null).catch(()=>null).then(res=>{
+            dashWarehouses().then(data=>({data})).then(res=>{
                 const whs = res?.data||[];
                 const wsWhs = whs.filter(w=>(w.ws_total||0)>0);
 
@@ -1788,7 +1919,7 @@ function openKpiModal(key) {
                 if (hdrEl) hdrEl.textContent = 'Recent Workstation Status Changes';
             });
         } else if (key==='epc') {
-            fetch(NMS_BASE+'/warehouses').then(r=>r.ok?r.json():null).catch(()=>null).then(res=>{
+            dashWarehouses().then(data=>({data})).then(res=>{
                 const whs = res?.data||[];
                 const epcWhs = whs.filter(w=>(w.epc_total||0)>0);
                 const tsAgo = ts => { if(!ts)return null; const h=(new Date()-new Date(ts))/36e5; return h<1?Math.round(h*60)+'m ago':h<24?Math.round(h)+'h ago':Math.floor(h/24)+'d ago'; };
@@ -1822,7 +1953,7 @@ return`<table style="width:100%;border-collapse:collapse;font-size:12px"><thead>
                 const hdrEl=document.getElementById('_kmList_hdr'); if(hdrEl) hdrEl.textContent='Recent EPC Status Changes';
             });
         } else {
-            fetch(NMS_BASE+'/warehouses').then(r=>r.ok?r.json():null).catch(()=>null).then(res=>{
+            dashWarehouses().then(data=>({data})).then(res=>{
                 const whs=res?.data||[];
                 const fTot={nvr:'nvr_total',bts:'bts_total',epc:'epc_total',ws:'ws_total',cam:'total_cameras'}[key]||'nvr_total';
                 const fOn ={nvr:'nvr_online',bts:'bts_online',epc:'epc_online',ws:'ws_online',cam:'online_cameras'}[key]||'nvr_online';
@@ -1869,7 +2000,7 @@ return`<table style="width:100%;border-collapse:collapse;font-size:12px"><thead>
             </div>
         </div>
         `; /* CPE location table hidden */
-        fetch(NMS_BASE+'/warehouses').then(r=>r.ok?r.json():null).catch(()=>null).then(res=>{
+        dashWarehouses().then(data=>({data})).then(res=>{
             const whs = res?.data || res || [];
             /* sum bts_clients per region from warehouse list */
             const regMap = {};
@@ -2047,8 +2178,7 @@ async function drillStatus(deviceKey, status) {
             });
             whs=Object.values(whMap);
         } else {
-            const r = await fetch(`${NMS_BASE}/warehouses`);
-            whs = (await r.json()).data || [];
+            whs = await dashWarehouses();
         }
         const fieldOn  = {nvr:'nvr_online',cam:'online_cameras',bts:'bts_online',epc:'epc_online',ws:'ws_online',cpe:'bts_online'}[deviceKey]||'nvr_online';
         const fieldTot = {nvr:'nvr_total', cam:'total_cameras', bts:'bts_total', epc:'epc_total', ws:'ws_total', cpe:'bts_total'}[deviceKey]||'nvr_total';
@@ -2179,9 +2309,7 @@ async function drillRegion(regionName, deviceKey, regionId) {
                 : `<div style="padding:14px;text-align:center;color:#94a3b8;font-size:12px">No camera data for ${regionName}</div>`;
             return;
         } else {
-            const r = await fetch(`${NMS_BASE}/warehouses?region_id=${rid}`);
-            const j = await r.json();
-            whs = Array.isArray(j.data)?j.data:(Array.isArray(j)?j:[]);
+            whs = (await dashWarehouses()).filter(w => String(w.region_id) === String(rid));
         }
         if (!whs.length) { listEl.innerHTML=`<div style="padding:14px;text-align:center;color:#94a3b8;font-size:12px">No warehouses found</div>`; return; }
 
@@ -2310,8 +2438,7 @@ async function openConfiguredWh() {
     if (!listEl) return;
     listEl.innerHTML = '<div style="padding:16px;text-align:center;color:#94a3b8;font-size:12px"><i class="ri-loader-4-line" style="animation:spin 1s linear infinite;margin-right:4px"></i>Loading\u2026</div>';
     try {
-        const r   = await fetch(`${NMS_BASE}/warehouses`);
-        const whs = (await r.json()).data || [];
+        const whs = await dashWarehouses();
         const active   = whs.filter(w => w.is_active === true  || w.is_active === 1);
         const inactive = whs.filter(w => w.is_active === false || w.is_active === 0);
 
