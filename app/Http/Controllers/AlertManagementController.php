@@ -112,6 +112,62 @@ class AlertManagementController extends Controller
         return $summary;
     }
 
+    /**
+     * JSON: open / in_progress / closed counts per alert type, scoped to the user's warehouses.
+     * Camera (fire/smoke/rodent): Pending = open, Acknowledged without remark = in_progress, with remark = closed.
+     * Sensor (co2/ph3): open = open, action_taken = in_progress, closed = closed.
+     * Optional ?warehouse_code= narrows to one visible warehouse.
+     */
+    public function counts(Request $request): JsonResponse
+    {
+        $codes = self::visibleWarehouseCodesOrAbort();
+
+        if ($code = $request->query('warehouse_code')) {
+            abort_unless($codes === null || in_array($code, $codes, true), 403);
+            $codes = [$code];
+        }
+
+        $camera = self::scoped(CameraAlert::query(), $codes)
+            ->whereIn('type', ['fire', 'smoke', 'rodent'])
+            ->groupBy('type')
+            ->selectRaw('type,
+                sum(status = ?) as open,
+                sum(status = ? and remark is null) as in_progress,
+                sum(status = ? and remark is not null) as closed', [
+                CameraAlert::STATUS_PENDING, CameraAlert::STATUS_ACKNOWLEDGED, CameraAlert::STATUS_ACKNOWLEDGED,
+            ])
+            ->get()->keyBy('type');
+
+        $sensor = self::scoped(SensorAlert::query(), $codes)
+            ->whereIn('device_type', [SensorAlert::TYPE_CO2, SensorAlert::TYPE_PH3])
+            ->groupBy('device_type')
+            ->selectRaw('device_type as type,
+                sum(status = ?) as open,
+                sum(status = ?) as in_progress,
+                sum(status = ?) as closed', [
+                SensorAlert::STATUS_OPEN, SensorAlert::STATUS_ACTION_TAKEN, SensorAlert::STATUS_CLOSED,
+            ])
+            ->get()->keyBy('type');
+
+        $data = [];
+        $totals = ['open' => 0, 'in_progress' => 0, 'closed' => 0, 'total' => 0];
+        foreach (array_keys(self::TYPES) as $type) {
+            $row = $camera[$type] ?? $sensor[$type] ?? null;
+            $c = [
+                'open'        => (int) ($row->open ?? 0),
+                'in_progress' => (int) ($row->in_progress ?? 0),
+                'closed'      => (int) ($row->closed ?? 0),
+            ];
+            $c['total'] = array_sum($c);
+            foreach ($c as $k => $v) {
+                $totals[$k] += $v;
+            }
+            $data[$type] = $c;
+        }
+
+        return response()->json(['status' => true, 'data' => $data, 'total' => $totals]);
+    }
+
     public function show(Request $request, string $type)
     {
         abort_unless(isset(self::TYPES[$type]), 404);
