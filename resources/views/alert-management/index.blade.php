@@ -130,7 +130,14 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <label for="amRemarkText" class="form-label fw-semibold">Remark</label>
+                <label for="amRemarkOption" class="form-label fw-semibold">Action Taken</label>
+                <select id="amRemarkOption" class="form-select mb-3">
+                    <option value="">Select remark…</option>
+                    @foreach(\App\Http\Controllers\AlertManagementController::REMARK_OPTIONS as $opt)
+                    <option value="{{ $opt }}">{{ $opt }}</option>
+                    @endforeach
+                </select>
+                <label for="amRemarkText" class="form-label fw-semibold">Remark <span class="am-sub" id="amRemarkHint">(optional)</span></label>
                 <textarea id="amRemarkText" class="form-control" rows="4" placeholder="Enter your remark message (max 100 words)…"></textarea>
                 <div class="invalid-feedback" id="amRemarkError">Please enter a remark.</div>
                 <div class="am-sub text-end mt-1"><span id="amWordCount">0</span> / 100 words</div>
@@ -278,6 +285,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const modalEl    = document.getElementById('amRemarkModal');
     const modal      = new bootstrap.Modal(modalEl);
     const textarea   = document.getElementById('amRemarkText');
+    const optionEl   = document.getElementById('amRemarkOption');
+    const hintEl     = document.getElementById('amRemarkHint');
+    const OTHER      = @json(\App\Http\Controllers\AlertManagementController::REMARK_OTHER);
     const alertIdEl  = document.getElementById('amRemarkAlertId');
     const viewModal  = new bootstrap.Modal(document.getElementById('amViewModal'));
     const viewIdEl   = document.getElementById('amViewAlertId');
@@ -367,6 +377,9 @@ document.addEventListener('DOMContentLoaded', function () {
             activeRow = row;
             alertIdEl.textContent = row.dataset.id;
             textarea.value = '';
+            optionEl.value = '';
+            optionEl.classList.remove('is-invalid');
+            hintEl.textContent = '(optional)';
             wordCount.textContent = 0;
             wordCount.parentElement.classList.remove('text-danger');
             textarea.classList.remove('is-invalid');
@@ -374,7 +387,13 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    modalEl.addEventListener('shown.bs.modal', () => textarea.focus());
+    modalEl.addEventListener('shown.bs.modal', () => optionEl.focus());
+
+    optionEl.addEventListener('change', function () {
+        optionEl.classList.remove('is-invalid');
+        hintEl.textContent = optionEl.value === OTHER ? '(mandatory)' : '(optional)';
+        if (optionEl.value === OTHER) textarea.focus();
+    });
 
     textarea.addEventListener('input', function () {
         const n = countWords(textarea.value);
@@ -384,17 +403,24 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     document.getElementById('amRemarkSave').addEventListener('click', async function () {
+        const option = optionEl.value;
         const msg = textarea.value.trim();
         const n   = countWords(msg);
-        if (!n || n > MAX_WORDS) {
-            errorEl.textContent = n ? `Remark cannot exceed ${MAX_WORDS} words.` : 'Please enter a remark.';
+        textarea.classList.remove('is-invalid');
+        if (!option) {
+            optionEl.classList.add('is-invalid');
+            optionEl.focus();
+            return;
+        }
+        if ((option === OTHER && !n) || n > MAX_WORDS) {
+            errorEl.textContent = n ? `Remark cannot exceed ${MAX_WORDS} words.` : 'Please enter a remark for "Other".';
             textarea.classList.add('is-invalid');
             return;
         }
         this.disabled = true;
         let remark;
         try {
-            remark = (await post(activeRow.dataset.remarkUrl, { remark: msg })).remark;
+            remark = (await post(activeRow.dataset.remarkUrl, { option, remark: msg })).remark;
         } catch (e) {
             errorEl.textContent = e.message;
             textarea.classList.add('is-invalid');

@@ -21,6 +21,20 @@ class AlertManagementController extends Controller
 {
     private const MAX_REMARK_WORDS = 100;
 
+    public const REMARK_OTHER = 'Other (remarks mandatory)';
+
+    /** Predefined remark choices shown in the Add Remark modal. */
+    public const REMARK_OPTIONS = [
+        'False Alert – No Action Required',
+        'Fire/Smoke – Extinguished through Local Fire Fighting',
+        'Fire/Smoke – Local Authority Informed, Action Initiated as per SOP',
+        'Smoke Source Checked – No Fire Found (Dust/Steam/Exhaust)',
+        'Rodent Removed through Local Pest Control (Traps/Bait Placed)',
+        'Pest Control Team Informed – Action Initiated as per SOP',
+        'Entry Points Sealed / Preventive Action Taken',
+        self::REMARK_OTHER,
+    ];
+
     /** Roles that may open Alert Management. Only warehouse officers can act on alerts. */
     public const VIEW_ROLES = 'warehouse_officer|region_officer|superadmin|admin';
 
@@ -302,15 +316,24 @@ class AlertManagementController extends Controller
     {
         $this->authorizeAlert($alert);
 
+        $option = $request->input('option');
+        if (!is_string($option) || !in_array($option, self::REMARK_OPTIONS, true)) {
+            return response()->json(['message' => 'Please select a remark.'], 422);
+        }
+
         $input = $request->input('remark');
         $text  = is_string($input) ? trim($input) : '';
         $words = $text === '' ? 0 : count(preg_split('/\s+/u', $text));
 
-        if ($words === 0 || $words > self::MAX_REMARK_WORDS) {
-            return response()->json([
-                'message' => $words ? 'Remark cannot exceed ' . self::MAX_REMARK_WORDS . ' words.' : 'Please enter a remark.',
-            ], 422);
+        if ($option === self::REMARK_OTHER && $words === 0) {
+            return response()->json(['message' => 'Please enter a remark for "Other".'], 422);
         }
+        if ($words > self::MAX_REMARK_WORDS) {
+            return response()->json(['message' => 'Remark cannot exceed ' . self::MAX_REMARK_WORDS . ' words.'], 422);
+        }
+
+        $label = $option === self::REMARK_OTHER ? 'Other' : $option;
+        $text  = $text === '' ? $label : $label . ': ' . $text;
 
         if ($alert->status !== CameraAlert::STATUS_ACKNOWLEDGED) {
             return response()->json(['message' => 'Acknowledge the alert before adding a remark.'], 409);
