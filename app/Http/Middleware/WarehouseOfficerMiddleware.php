@@ -106,7 +106,7 @@ class WarehouseOfficerMiddleware
         // ── WAREHOUSE OFFICER ────────────────────────────────
         if ($user->hasRole('warehouse_officer')) {
             // Resolve warehouse ID
-            $warehouseId = $user->warehouse_id ?? session('wo_warehouse_id');
+            $warehouseId = session('wo_warehouse_id') ?? session('wo_nms_id') ?? \Illuminate\Support\Facades\DB::table('warehouse_id_maps')->where('manager_email', $user->email)->value('nms_id');
             if (!$warehouseId) {
                 $resolver    = app(WarehouseResolverService::class);
                 $warehouseId = $resolver->resolveByEmail($user->email);

@@ -19,8 +19,9 @@ class AdminController extends Controller
         $user = auth()->user();
 
         if ($user->hasRole('warehouse_officer')) {
-            $warehouseId = $user->warehouse_id
-                ?? session('wo_warehouse_id')
+            $warehouseId = session('wo_warehouse_id')
+                ?? session('wo_nms_id')
+                ?? \Illuminate\Support\Facades\DB::table('warehouse_id_maps')->where('manager_email', $user->email)->value('nms_id')
                 ?? app(WarehouseResolverService::class)->resolveByEmail($user->email);
 
             if ($warehouseId) {

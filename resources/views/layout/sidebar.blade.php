@@ -21,7 +21,7 @@
     $woStateId     = null;
     $woLocationId  = null;
     if ($isWarehouseOfficer) {
-        $woWarehouseId = $user->warehouse_id ?? session('wo_warehouse_id') ?? session('wo_nms_id');
+        $woWarehouseId = session('wo_warehouse_id') ?? session('wo_nms_id') ?? \Illuminate\Support\Facades\DB::table('warehouse_id_maps')->where('manager_email', $user->email)->value('nms_id');
         $woStateId     = session('wo_state_id');
         $woLocationId  = session('wo_location_id');
     }
