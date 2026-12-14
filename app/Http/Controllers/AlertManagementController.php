@@ -113,9 +113,9 @@ class AlertManagementController extends Controller
     }
 
     /**
-     * JSON: open / in_progress / closed counts per alert type, scoped to the user's warehouses.
-     * Camera (fire/smoke/rodent): Pending = open, Acknowledged without remark = in_progress, with remark = closed.
-     * Sensor (co2/ph3): open = open, action_taken = in_progress, closed = closed.
+     * JSON: open / acknowledged / closed counts per alert type, scoped to the user's warehouses.
+     * Camera (fire/smoke/rodent): Pending = open, Acknowledged without remark = acknowledged, with remark = closed.
+     * Sensor (co2/ph3): open = open, action_taken = acknowledged, closed = closed.
      * API (routes/api.php, no login): all warehouses, or ?warehouse_code=WH-CODE for one.
      */
     public function counts(Request $request): JsonResponse
@@ -128,7 +128,7 @@ class AlertManagementController extends Controller
             ->groupBy('type')
             ->selectRaw('type,
                 sum(status = ?) as open,
-                sum(status = ? and remark is null) as in_progress,
+                sum(status = ? and remark is null) as acknowledged,
                 sum(status = ? and remark is not null) as closed', [
                 CameraAlert::STATUS_PENDING, CameraAlert::STATUS_ACKNOWLEDGED, CameraAlert::STATUS_ACKNOWLEDGED,
             ])
@@ -139,19 +139,19 @@ class AlertManagementController extends Controller
             ->groupBy('device_type')
             ->selectRaw('device_type as type,
                 sum(status = ?) as open,
-                sum(status = ?) as in_progress,
+                sum(status = ?) as acknowledged,
                 sum(status = ?) as closed', [
                 SensorAlert::STATUS_OPEN, SensorAlert::STATUS_ACTION_TAKEN, SensorAlert::STATUS_CLOSED,
             ])
             ->get()->keyBy('type');
 
         $data = [];
-        $totals = ['open' => 0, 'in_progress' => 0, 'closed' => 0, 'total' => 0];
+        $totals = ['open' => 0, 'acknowledged' => 0, 'closed' => 0, 'total' => 0];
         foreach (array_keys(self::TYPES) as $type) {
             $row = $camera[$type] ?? $sensor[$type] ?? null;
             $c = [
                 'open'        => (int) ($row->open ?? 0),
-                'in_progress' => (int) ($row->in_progress ?? 0),
+                'acknowledged' => (int) ($row->acknowledged ?? 0),
                 'closed'      => (int) ($row->closed ?? 0),
             ];
             $c['total'] = array_sum($c);
