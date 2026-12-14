@@ -116,16 +116,12 @@ class AlertManagementController extends Controller
      * JSON: open / in_progress / closed counts per alert type, scoped to the user's warehouses.
      * Camera (fire/smoke/rodent): Pending = open, Acknowledged without remark = in_progress, with remark = closed.
      * Sensor (co2/ph3): open = open, action_taken = in_progress, closed = closed.
-     * Optional ?warehouse_code= narrows to one visible warehouse.
+     * API (routes/api.php, no login): all warehouses, or ?warehouse_code=WH-CODE for one.
      */
     public function counts(Request $request): JsonResponse
     {
-        $codes = self::visibleWarehouseCodesOrAbort();
-
-        if ($code = $request->query('warehouse_code')) {
-            abort_unless($codes === null || in_array($code, $codes, true), 403);
-            $codes = [$code];
-        }
+        $code  = $request->query('warehouse_code');
+        $codes = is_string($code) && $code !== '' ? [$code] : null;
 
         $camera = self::scoped(CameraAlert::query(), $codes)
             ->whereIn('type', ['fire', 'smoke', 'rodent'])

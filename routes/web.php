@@ -186,8 +186,6 @@ Route::middleware(['auth'])->prefix('fns-alerts')->name('fns.alerts.')->group(fu
 
     /* ALERT MANAGEMENT — view + export: WO, RO and corporate office (superadmin/admin) */
 Route::middleware(['auth', 'role:' . \App\Http\Controllers\AlertManagementController::VIEW_ROLES])->group(function () {
-    Route::get('/alert-management/counts', [\App\Http\Controllers\AlertManagementController::class, 'counts'])
-        ->name('alert.management.counts');
     Route::get('/alert-management/{type}', [\App\Http\Controllers\AlertManagementController::class, 'show'])
         ->where('type', 'fire|rodent|smoke|co2|ph3')
         ->name('alert.management');
