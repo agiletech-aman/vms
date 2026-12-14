@@ -192,7 +192,7 @@ class AlertMailService
     {
         $report = app(AlertReportService::class);
         $recipients = AlertMailRecipient::where('active', true)
-            ->where(fn ($q) => $q->where('gas', true)->orWhere('camera', true)->orWhere('face', true))
+            ->where('report', true)
             ->when($onlyIds !== null, fn ($q) => $q->whereIn('id', $onlyIds))
             ->get();
 
@@ -502,9 +502,7 @@ class AlertMailService
             }
 
             $recipients = AlertMailRecipient::where('active', true)
-                ->where(fn ($q) => $group === null
-                    ? $q->where('gas', true)->orWhere('camera', true)->orWhere('face', true)
-                    : $q->where($group, true))
+                ->where($group ?? 'report', true) // null = the scheduled alert report
                 ->when($onlyIds !== null, fn ($q) => $q->whereIn('id', $onlyIds))
                 ->get();
             if ($recipients->isEmpty()) {

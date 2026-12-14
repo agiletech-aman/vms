@@ -23,6 +23,7 @@ class AlertMailRecipient extends Model
     /** Switches shown on the Alert Mail page (add form and recipient table). */
     public const RECEIVES = [
         'instant' => 'Instant Alerts',
+        'report'  => 'Alert Report',
         'offline' => 'Device Offline Report',
     ];
 
@@ -30,6 +31,7 @@ class AlertMailRecipient extends Model
     public static function flagsFrom(\Illuminate\Http\Request $request): array
     {
         $flags = array_fill_keys(self::INSTANT_GROUPS, $request->boolean('instant'));
+        $flags['report']  = $request->boolean('report');
         $flags['offline'] = $request->boolean('offline');
 
         return $flags;
@@ -75,6 +77,7 @@ class AlertMailRecipient extends Model
         'face'   => 'boolean',
         'offline' => 'boolean',
         'device'  => 'boolean',
+        'report'  => 'boolean',
         'active' => 'boolean',
         'warehouse_ids' => 'array',
         'region_names'  => 'array',
@@ -131,17 +134,10 @@ class AlertMailRecipient extends Model
         return !empty($this->days) || !empty($this->report_times) || !empty($this->report_days);
     }
 
-    /** @return string[] alert report sheets this recipient gets, from its groups */
+    /** @return string[] alert report sheets this recipient gets: all of them when "Alert Report" is on */
     public function reportSheets(): array
     {
-        $sheets = [];
-        foreach (self::REPORT_SHEETS as $group => $titles) {
-            if ($this->$group) {
-                array_push($sheets, ...$titles);
-            }
-        }
-
-        return $sheets;
+        return $this->report ? array_merge(...array_values(self::REPORT_SHEETS)) : [];
     }
 
     /** Short text for the list page, e.g. "Mon, Tue · 10:00, 15:00". */
