@@ -315,6 +315,22 @@
                 </div>
 
                 <div class="col-xl-5">
+                    <div class="am-block mb-3">
+                        <h6 class="mb-1"><i class="ri-alarm-warning-line text-danger"></i> Instant alert mails</h6>
+                        <div class="small text-muted mb-3">Switch each instant alert mail on or off. Reports are not affected.</div>
+                        <form action="{{ route('alert-mail.instant') }}" method="POST">
+                            @csrf
+                            @foreach (\App\Models\AlertMailSetting::INSTANT_MAILS as $key => $label)
+                                <div class="d-flex align-items-center justify-content-between py-1 border-bottom">
+                                    <label class="small fw-semibold mb-0" for="instant_{{ $key }}">{{ $label }}</label>
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" name="{{ $key }}" value="1" id="instant_{{ $key }}"
+                                               onchange="this.form.submit()" @checked($settings->instantEnabled($key))>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </form>
+                    </div>
                     <div class="am-block">
                         <h6 class="mb-1"><i class="ri-mail-check-line text-primary"></i> Send a test mail</h6>
                         <div class="small text-muted mb-3">Uses the saved settings. Save first if you changed anything.</div>

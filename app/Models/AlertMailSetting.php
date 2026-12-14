@@ -12,6 +12,15 @@ class AlertMailSetting extends Model
     /** Sensor types: offline counts per warehouse from the CO2/PH3 summary API (no per-sensor list exists). */
     public const SENSOR_TYPES = ['CO2 Sensor' => 'CO2', 'PH3 Sensor' => 'PH3'];
 
+    /** Instant alert mails that can be switched on/off: key => label. */
+    public const INSTANT_MAILS = [
+        'fire'   => 'Fire Alert',
+        'smoke'  => 'Smoke Alert',
+        'rodent' => 'Rodent Alert',
+        'gas'    => 'CO2 / PH3 Gas Digest',
+        'face'   => 'Unknown Face',
+    ];
+
     protected $guarded = ['id'];
 
     protected $casts = [
@@ -21,7 +30,14 @@ class AlertMailSetting extends Model
         'report_times'  => 'array',
         'offline_times' => 'array',
         'offline_types' => 'array',
+        'instant_mails' => 'array',
     ];
+
+    /** Whether an instant alert mail (fire / smoke / rodent / gas / face) is switched on. Null = all on. */
+    public function instantEnabled(string $key): bool
+    {
+        return $this->instant_mails === null || in_array(strtolower($key), $this->instant_mails, true);
+    }
 
     protected $hidden = ['password'];
 
