@@ -267,7 +267,7 @@
 .skel{display:inline-block;border-radius:4px;background:linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%);background-size:400px 100%;animation:shimmer 1.4s infinite;color:transparent!important}
 .skel-num{height:26px;width:52px}
 .skel-sub{height:10px;width:90px;margin-bottom:10px}
-@media(max-width:1100px){.nms-strip-cells{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:1100px){.nms-strip-cells{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:680px){.nms-strip-cells{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:420px){.nms-strip-cells{grid-template-columns:1fr}}
 </style>
@@ -1159,7 +1159,7 @@ function renderDevicesTile(data, stripData) {
         };
 
         const camRow = { type:'Camera', total:data.cameraTotal||0, online:data.cameraOnline||0 };
-        const merged = [...types];
+        const merged = types.filter(t=>t.type!=='Embedded PC' && t.type!=='EPC'); // Embedded PC hidden
         if (!merged.find(t=>t.type==='Camera')) merged.unshift(camRow);
 
         const tbody = document.getElementById('devTypeTableBody');
@@ -1690,13 +1690,13 @@ function openKpiModal(key) {
     if (key==='regions') {
         const wh=s.warehouses||0, whH=s.wh_healthy||0, whD=s.wh_down||0, whO=Math.max(0,wh-whH-whD);
         const hp=pct(whH,wh);
-        const allOn  = (s.nvr_online||0)+(s.cam_online||0)+(s.bts_online||0)+(s.epc_online||0)+(s.ws_online||0);
-        const allOff = (s.nvr_offline||0)+(s.cam_offline||0)+(s.bts_offline||0)+(s.epc_offline||0)+(s.ws_offline||0);
+        const allOn  = (s.nvr_online||0)+(s.cam_online||0)+(s.bts_online||0)/*+(s.epc_online||0)*/+(s.ws_online||0);
+        const allOff = (s.nvr_offline||0)+(s.cam_offline||0)+(s.bts_offline||0)/*+(s.epc_offline||0)*/+(s.ws_offline||0);
         sumRow.innerHTML = sumPill('Regions',fmt(s.regions??0),null)+sumPill('Warehouses',fmt(wh),null)+sumPill('NVR offline',fmt(s.nvr_offline||0),null)+sumPill('BTS offline',fmt(s.bts_offline||0),null);
         body.innerHTML = `
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
             ${donut('_km1',['Healthy','Down','Partial'],[whH,whD,whO],['#22c55e','#ef4444','#d1d5db'],'Warehouse health')}
-            ${donut('_km2',['NVR','Camera','BTS','Embedded PC','Workstation'],[s.nvr_total||0,s.cam_total||0,s.bts_total||0,s.epc_total||0,s.ws_total||0],['#3b82f6','#6366f1','#10b981','#f59e0b','#a855f7'],'Devices by type')}
+            ${donut('_km2',['NVR','Camera','BTS',/*'Embedded PC',*/'Workstation'],[s.nvr_total||0,s.cam_total||0,s.bts_total||0,/*s.epc_total||0,*/s.ws_total||0],['#3b82f6','#6366f1','#10b981',/*'#f59e0b',*/'#a855f7'],'Devices by type')}
         </div>
         <div style="font-size:10.5px;color:#94a3b8;margin:-6px 0 14px;line-height:1.5">"Partial" = warehouses that are neither fully healthy nor fully down (some devices online, some offline). Total devices online across all types: ${fmt(allOn)} · offline: ${fmt(allOff)}.</div>
         ${locCard('Offline devices by region','_kmList')}`;

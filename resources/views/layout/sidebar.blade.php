@@ -365,6 +365,25 @@
                     </a>
                 </li>
 
+                @if($isSuperAdmin || $user->hasRole('admin'))
+                <li class="menu-title">Alert Management</li>
+                @include('layout.sidebar-alert-management')
+                @if($isSuperAdmin)
+                <li class="{{ str_starts_with($currentRoute, 'alert-mail.') ? 'sb-active' : '' }}">
+                    <a href="{{ route('alert-mail.index') }}" class="waves-effect">
+                        <i class="ri-mail-settings-line text-info"></i>
+                        <span>Alert Mail</span>
+                    </a>
+                </li>
+                @endif
+                <li class="{{ $isActive('alert-mails.info') ? 'sb-active' : '' }}">
+                    <a href="{{ route('alert-mails.info') }}" class="waves-effect">
+                        <i class="ri-mail-send-line text-warning"></i>
+                        <span>Alert Mail Schedule</span>
+                    </a>
+                </li>
+                @endif
+
                 <li class="menu-title">CCTV</li>
                 <li>
                     <a href="{{ $cctvUrl }}" class="waves-effect" target="_blank">

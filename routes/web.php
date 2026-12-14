@@ -42,6 +42,10 @@ Route::get('/gate-wb-activity/today', [NmsPagesController::class, 'getGateWbActi
 // ----------------------------------------------------
 // Authenticated Routes
 // ----------------------------------------------------
+// Alert snapshot linked from alert e-mails: no login, the signed URL is the permission.
+Route::get('/alert-image/{alert}', [\App\Http\Controllers\AlertManagementController::class, 'mailSnapshot'])
+    ->middleware(['signed', 'throttle:120,1'])->name('alert.image');
+
 Route::middleware(['auth', 'warehouse.officer'])->group(function () {
 
     /* DASHBOARD AJAX API */
@@ -68,7 +72,24 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
         Route::get('/users/{user}/edit',  [UserManagementController::class, 'edit'])->name('users.edit');
         Route::delete('/users/{user}',    [UserManagementController::class, 'destroy'])->name('users.destroy');
         Route::post('/users/{user}/update', [UserManagementController::class, 'update'])->name('users.update');
+
+        /* ALERT MAIL — sender SMTP + recipients */
+        Route::get('/alert-mail',                          [\App\Http\Controllers\AlertMailController::class, 'index'])->name('alert-mail.index');
+        Route::post('/alert-mail/settings',                [\App\Http\Controllers\AlertMailController::class, 'saveSettings'])->name('alert-mail.settings');
+        Route::post('/alert-mail/schedule',                [\App\Http\Controllers\AlertMailController::class, 'saveSchedule'])->name('alert-mail.schedule');
+        Route::post('/alert-mail/instant',                 [\App\Http\Controllers\AlertMailController::class, 'saveInstant'])->name('alert-mail.instant');
+        Route::post('/alert-mail/send-now',                [\App\Http\Controllers\AlertMailController::class, 'sendNow'])->name('alert-mail.send-now');
+        Route::post('/alert-mail/test',                    [\App\Http\Controllers\AlertMailController::class, 'test'])->name('alert-mail.test');
+        Route::post('/alert-mail/recipients',              [\App\Http\Controllers\AlertMailController::class, 'storeRecipients'])->name('alert-mail.recipients.store');
+        Route::post('/alert-mail/recipients/bulk',         [\App\Http\Controllers\AlertMailController::class, 'bulkRecipients'])->name('alert-mail.recipients.bulk');
+        Route::post('/alert-mail/recipients/{recipient}',  [\App\Http\Controllers\AlertMailController::class, 'updateRecipient'])->name('alert-mail.recipients.update');
+        Route::delete('/alert-mail/recipients/{recipient}',[\App\Http\Controllers\AlertMailController::class, 'destroyRecipient'])->name('alert-mail.recipients.destroy');
     });
+
+    /* ALERT MAILS — read-only info page: admin + superadmin */
+    Route::view('/alert-mails', 'mail-report.index')
+        ->middleware('role:superadmin|admin')
+        ->name('alert-mails.info');
 
     /* PROFILE */
     Route::get('/profile',    [ProfileController::class, 'edit'])->name('profile.edit');
@@ -161,6 +182,40 @@ Route::middleware(['auth'])->prefix('fns-alerts')->name('fns.alerts.')->group(fu
     Route::get('/fire/export',   [\App\Http\Controllers\Fns\FnsAlertController::class, 'exportFire'])->name('fire.export');
     Route::get('/smoke/export',  [\App\Http\Controllers\Fns\FnsAlertController::class, 'exportSmoke'])->name('smoke.export');
     Route::get('/rodent/export', [\App\Http\Controllers\Fns\FnsAlertController::class, 'exportRodent'])->name('rodent.export');
+});
+
+    /* ALERT MANAGEMENT — view + export: WO, RO and corporate office (superadmin/admin) */
+Route::middleware(['auth', 'role:' . \App\Http\Controllers\AlertManagementController::VIEW_ROLES])->group(function () {
+    Route::get('/alert-management/{type}', [\App\Http\Controllers\AlertManagementController::class, 'show'])
+        ->where('type', 'fire|rodent|smoke|co2|ph3')
+        ->name('alert.management');
+    Route::get('/alert-management/{type}/export', [\App\Http\Controllers\AlertManagementController::class, 'export'])
+        ->where('type', 'fire|rodent|smoke|co2|ph3')
+        ->name('alert.management.export');
+    Route::get('/alert-management/sensor-alerts/{sensorAlert}', [\App\Http\Controllers\SensorAlertController::class, 'show'])
+        ->whereNumber('sensorAlert')
+        ->name('alert.management.sensor.show');
+    Route::get('/alert-management/alerts/{alert}/snapshot', [\App\Http\Controllers\AlertManagementController::class, 'snapshot'])
+        ->whereNumber('alert')
+        ->name('alert.management.snapshot');
+    Route::get('/alert-management/alerts/{alert}/detections', [\App\Http\Controllers\AlertManagementController::class, 'detections'])
+        ->whereNumber('alert')
+        ->name('alert.management.detections');
+});
+
+    /* ALERT MANAGEMENT — actions: warehouse officers only */
+Route::middleware(['auth', 'role:warehouse_officer'])->group(function () {
+    Route::post('/alert-management/alerts/{alert}/acknowledge', [\App\Http\Controllers\AlertManagementController::class, 'acknowledge'])
+        ->name('alert.management.acknowledge');
+    Route::post('/alert-management/alerts/{alert}/remark', [\App\Http\Controllers\AlertManagementController::class, 'remark'])
+        ->name('alert.management.remark');
+
+    Route::get('/alert-management/sensor-alerts/options', [\App\Http\Controllers\SensorAlertController::class, 'options'])
+        ->name('alert.management.sensor.options');
+    Route::post('/alert-management/sensor-alerts/{sensorAlert}/actions', [\App\Http\Controllers\SensorAlertController::class, 'storeAction'])
+        ->name('alert.management.sensor.actions');
+    Route::post('/alert-management/sensor-alerts/{sensorAlert}/close', [\App\Http\Controllers\SensorAlertController::class, 'close'])
+        ->name('alert.management.sensor.close');
 });
 
     /* SSO REDIRECT */

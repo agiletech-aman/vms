@@ -96,7 +96,7 @@
                 <option value="NVR">NVR</option>
                 <option value="BTS">BTS</option>
                 <option value="Workstation">Workstation</option>
-                <option value="Embedded PC">Embedded PC</option>
+                {{-- <option value="Embedded PC">Embedded PC</option> --}}
 
             </select>
         </div>

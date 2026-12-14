@@ -215,11 +215,13 @@
                 <div class="ew-kpi-lbl">BTS</div>
                 <div class="ew-kpi-sub" id="kBtsSub"></div>
             </div>
-            <div class="ew-kpi">
+            {{-- Embedded PC KPI — disabled
+<div class="ew-kpi">
                 <div class="ew-kpi-val" id="kEpc">—</div>
                 <div class="ew-kpi-lbl">Embedded PC</div>
                 <div class="ew-kpi-sub" id="kEpcSub"></div>
             </div>
+--}}
             <div class="ew-kpi">
                 <div class="ew-kpi-val" id="kBtsC">—</div>
                 <div class="ew-kpi-lbl">BTS Clients</div>
@@ -419,7 +421,7 @@ async function loadNMS() { /* returns promise */
         g('kNvrSub').textContent = nvrOnline+' online';
         g('kCam').textContent  = fN(camTot);         g('kCamSub').textContent = fN(camOn)+' on · '+fN(camOff)+' off';
         g('kBts').textContent  = fN(btsDev.length);  g('kBtsSub').textContent = btsDev.filter(b=>/online/i.test(b.status||'')).length+' online';
-        g('kEpc').textContent  = fN(epcDev.length);  g('kEpcSub').textContent = epcDev.filter(e=>/online/i.test(e.status||'')).length+' online';
+        // Embedded PC disabled: g('kEpc').textContent  = fN(epcDev.length);  g('kEpcSub').textContent = epcDev.filter(e=>/online/i.test(e.status||'')).length+' online';
         g('kBtsC').textContent = fN(btsC);
 
         /* Hero status */

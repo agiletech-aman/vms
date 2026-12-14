@@ -1,0 +1,410 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AlertMailRecipient;
+use App\Models\AlertMailSetting;
+use App\Services\AlertMail\AlertMailService;
+use App\Services\WarehouseResolverService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+/** Alert Mail module: sender SMTP account + recipients, all stored in the database. */
+class AlertMailController extends Controller
+{
+    public function index()
+    {
+        return view('admin.alert-mail.index', [
+            'settings'   => AlertMailSetting::current(),
+            'recipients' => AlertMailRecipient::orderBy('email')->get(),
+            'groups'     => AlertMailRecipient::GROUPS,
+            'offlineTypes' => AlertMailSetting::OFFLINE_TYPES,
+            'scopes'     => AlertMailRecipient::SCOPES,
+            'warehouses' => DB::table('warehouses')->orderBy('warehouse')->get(['id', 'warehouse', 'location']),
+            'regions'    => app(\App\Services\RegionResolverService::class)->regions(),
+        ]);
+    }
+
+    public function saveSettings(Request $request)
+    {
+        $data = $request->validate([
+            'host'         => 'required|string|max:255',
+            'port'         => 'required|integer|min:1|max:65535',
+            'encryption'   => ['nullable', Rule::in(['tls', 'ssl'])],
+            'username'     => 'nullable|string|max:255',
+            'password'     => 'nullable|string|max:255',
+            'from_address' => 'required|email|max:255',
+            'from_name'    => 'nullable|string|max:255',
+        ]);
+        $data['enabled'] = $request->boolean('enabled');
+
+        // A blank password keeps the saved one.
+        if (($data['password'] ?? '') === '') {
+            unset($data['password']);
+        }
+
+        $settings = AlertMailSetting::first() ?? new AlertMailSetting();
+        $settings->fill($data)->save();
+
+        return back()->with('success', 'Sender settings saved.');
+    }
+
+    /** Times (IST) the alert report and the device offline report go out, and offline device types. */
+    public function saveSchedule(Request $request)
+    {
+        $request->validate([
+            'report_times'    => 'nullable|array',
+            'report_times.*'  => ['nullable', 'regex:/^([01]?\d|2[0-3]):[0-5]\d$/'],
+            'offline_times'   => 'nullable|array',
+            'offline_times.*' => ['nullable', 'regex:/^([01]?\d|2[0-3]):[0-5]\d$/'],
+            'offline_types'   => 'nullable|array',
+            'offline_types.*' => Rule::in(AlertMailSetting::OFFLINE_TYPES),
+        ], ['*.regex' => 'Times must be HH:MM.']);
+
+        $settings = AlertMailSetting::first() ?? new AlertMailSetting(['port' => 587, 'encryption' => 'tls']);
+        $settings->fill([
+            'report_times'  => AlertMailSetting::normalizeTimes($request->input('report_times', [])),
+            'offline_times' => AlertMailSetting::normalizeTimes($request->input('offline_times', [])),
+            'offline_types' => array_values(array_intersect(AlertMailSetting::OFFLINE_TYPES, $request->input('offline_types', []))),
+        ])->save();
+
+        return back()->with('success', 'Mail schedule saved.');
+    }
+
+    /** On/off switches for the instant alert mails (fire, smoke, rodent, gas digest, unknown face). */
+    public function saveInstant(Request $request)
+    {
+        $keys = array_keys(AlertMailSetting::INSTANT_MAILS);
+        $on = array_values(array_filter($keys, fn ($k) => $request->boolean($k)));
+
+        $settings = AlertMailSetting::first() ?? new AlertMailSetting(['port' => 587, 'encryption' => 'tls']);
+        $settings->fill(['instant_mails' => $on])->save();
+
+        return back()->with('success', 'Instant alert mails saved.');
+    }
+
+    public function storeRecipients(Request $request)
+    {
+        if ($request->input('scope') === AlertMailRecipient::SCOPE_WAREHOUSE) {
+            return $this->storeWarehouseManagers($request);
+        }
+        if ($request->input('scope') === AlertMailRecipient::SCOPE_REGION) {
+            return $this->storeRegionalManagers($request);
+        }
+
+        $request->validate([
+            'emails' => 'required|string',
+            'name'   => 'nullable|string|max:255',
+        ] + self::scopeRules());
+
+        // Several addresses may be pasted at once, separated by comma, semicolon, space or new line.
+        $emails = array_unique(array_filter(array_map('trim', preg_split('/[\s,;]+/', strtolower($request->emails)))));
+        $invalid = array_filter($emails, fn ($e) => !filter_var($e, FILTER_VALIDATE_EMAIL));
+        if ($invalid) {
+            return back()->withInput()->withErrors(['emails' => 'Invalid e-mail: ' . implode(', ', $invalid)]);
+        }
+
+        $flags = [];
+        foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
+            $flags[$g] = $request->boolean($g);
+        }
+        // Days / times from the add form (sent only by the form; other callers keep the default).
+        if ($request->has('send_times')) {
+            $schedule = self::scheduleFrom($request);
+            if (is_string($schedule)) {
+                return back()->withInput()->with('error', $schedule);
+            }
+            $flags += $schedule;
+        }
+
+        // Always a new row: the same e-mail may be added again with another schedule or data.
+        foreach ($emails as $email) {
+            AlertMailRecipient::create(
+                ['email' => $email] + $flags + self::scopeData($request) + ['name' => $request->name ?: null, 'active' => true],
+            );
+        }
+
+        return back()->with('success', count($emails) . ' recipient(s) added.');
+    }
+
+    /**
+     * "Warehouse Manager": no e-mail is typed. Each chosen warehouse's manager
+     * e-mail (warehouse_id_maps.manager_email) becomes a recipient limited to
+     * that warehouse; a manager of several chosen warehouses gets them all.
+     * Someone already set to "All Data" is left as is.
+     */
+    private function storeWarehouseManagers(Request $request)
+    {
+        $request->validate([
+            'all_warehouses'  => 'nullable|boolean',
+            'warehouse_ids'   => 'required_unless:all_warehouses,1|array',
+            'warehouse_ids.*' => 'integer|distinct|exists:warehouses,id',
+        ], ['warehouse_ids.required_unless' => 'Select at least one warehouse.']);
+
+        $warehouses = DB::table('warehouses')
+            ->when(!$request->boolean('all_warehouses'), fn ($q) => $q->whereIn('id', $request->input('warehouse_ids', [])))
+            ->get(['id', 'warehouse']);
+
+        $resolver = app(WarehouseResolverService::class);
+        $byEmail = [];
+        $missing = [];
+        foreach ($warehouses as $wh) {
+            $email = strtolower(trim((string) ($resolver->idsForLocalWarehouse((int) $wh->id)['manager_email'] ?? '')));
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $missing[] = $wh->warehouse;
+                continue;
+            }
+            $byEmail[$email]['ids'][] = (int) $wh->id;
+            $byEmail[$email]['names'][] = $wh->warehouse;
+        }
+
+        $flags = [];
+        foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
+            $flags[$g] = $request->boolean($g);
+        }
+        // Days / times from the add form (sent only by the form; other callers keep the default).
+        if ($request->has('send_times')) {
+            $schedule = self::scheduleFrom($request);
+            if (is_string($schedule)) {
+                return back()->withInput()->with('error', $schedule);
+            }
+            $flags += $schedule;
+        }
+
+        // Always new rows (one per manager, holding all their chosen warehouses), so the same
+        // manager can be added again with another schedule or data.
+        $saved = 0;
+        foreach ($byEmail as $email => $info) {
+            AlertMailRecipient::create($flags + [
+                'email'         => $email,
+                'name'          => mb_substr(implode(', ', array_unique($info['names'])), 0, 255),
+                'scope'         => AlertMailRecipient::SCOPE_WAREHOUSE,
+                'warehouse_ids' => array_values(array_unique($info['ids'])),
+                'active'        => true,
+            ]);
+            $saved++;
+        }
+
+        $message = "{$saved} warehouse manager(s) added.";
+        if ($missing) {
+            $shown = array_slice($missing, 0, 10);
+            $message .= ' No manager e-mail for ' . count($missing) . ' warehouse(s): ' . implode(', ', $shown)
+                . (count($missing) > 10 ? ', …' : '') . '.';
+        }
+
+        return back()->with($saved ? 'success' : 'error', $message);
+    }
+
+    /**
+     * "Regional Manager": no e-mail is typed. Each chosen region's manager e-mail
+     * (NMS regions API, the same one the Regional Manager login uses) becomes a
+     * recipient that gets every warehouse of that region. Someone already set to
+     * "All Data" is left as is.
+     */
+    private function storeRegionalManagers(Request $request)
+    {
+        $request->validate([
+            'all_regions'    => 'nullable|boolean',
+            'region_names'   => 'required_unless:all_regions,1|array',
+            'region_names.*' => 'string|distinct',
+        ], ['region_names.required_unless' => 'Select at least one region.']);
+
+        $chosen = array_map('strtoupper', $request->input('region_names', []));
+        $regions = array_filter(
+            app(\App\Services\RegionResolverService::class)->regions(),
+            fn ($r) => $request->boolean('all_regions') || in_array(strtoupper($r['region_name']), $chosen, true),
+        );
+
+        $byEmail = [];
+        $missing = [];
+        foreach ($regions as $r) {
+            if (!filter_var($r['manager_email'], FILTER_VALIDATE_EMAIL)) {
+                $missing[] = $r['region_name'];
+                continue;
+            }
+            $byEmail[$r['manager_email']][] = $r['region_name'];
+        }
+
+        $flags = [];
+        foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
+            $flags[$g] = $request->boolean($g);
+        }
+        // Days / times from the add form (sent only by the form; other callers keep the default).
+        if ($request->has('send_times')) {
+            $schedule = self::scheduleFrom($request);
+            if (is_string($schedule)) {
+                return back()->withInput()->with('error', $schedule);
+            }
+            $flags += $schedule;
+        }
+
+        // Always new rows, so the same manager can be added again with another schedule or data.
+        $saved = 0;
+        foreach ($byEmail as $email => $names) {
+            AlertMailRecipient::create($flags + [
+                'email'         => $email,
+                'name'          => mb_substr(implode(', ', $names), 0, 255),
+                'scope'         => AlertMailRecipient::SCOPE_REGION,
+                'warehouse_ids' => null,
+                'region_names'  => array_values(array_unique($names)),
+                'active'        => true,
+            ]);
+            $saved++;
+        }
+
+        $message = "{$saved} regional manager(s) added.";
+        if ($missing) {
+            $message .= ' No manager e-mail in NMS for ' . count($missing) . ' region(s): ' . implode(', ', $missing) . '.';
+        }
+
+        return back()->with($saved ? 'success' : 'error', $message);
+    }
+
+    public function updateRecipient(Request $request, AlertMailRecipient $recipient)
+    {
+        // The schedule dialog: own days and times; a blank field means "use the default".
+        if ($request->has('schedule')) {
+            $schedule = self::scheduleFrom($request);
+            if (is_string($schedule)) {
+                return back()->with('error', $schedule);
+            }
+            $recipient->update($schedule);
+
+            return back()->with('success', "{$recipient->email} schedule saved: {$recipient->scheduleSummary()}.");
+        }
+
+        // The edit dialog sends the recipient type; the switches in the table send the groups.
+        if ($request->has('scope')) {
+            $request->validate(self::scopeRules());
+            $recipient->update(self::scopeData($request));
+
+            return back()->with('success', "{$recipient->email} updated.");
+        }
+
+        $data = ['active' => $request->boolean('active')];
+        foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
+            $data[$g] = $request->boolean($g);
+        }
+        $recipient->update($data);
+
+        return back()->with('success', "{$recipient->email} updated.");
+    }
+
+    /**
+     * Own days and times from the add form or the schedule dialog.
+     * All days ticked / blank times are stored as null = the default schedule.
+     * @return array{days: ?array, report_times: ?array, offline_times: null, report_days: ?int}|string the values, or an error message
+     */
+    private static function scheduleFrom(Request $request): array|string
+    {
+        $raw = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\s,;]+/', (string) $request->input('send_times'))))));
+        if (count($raw) !== count(array_filter($raw, fn ($t) => AlertMailSetting::normalizeTimes([$t]) !== []))) {
+            return 'Times must be HH:MM (24 hour), separated by comma, e.g. 09:30, 17:00.';
+        }
+        $times = AlertMailSetting::normalizeTimes($raw);
+
+        $reportDays = trim((string) $request->input('report_days'));
+        if ($reportDays !== '' && (!ctype_digit($reportDays) || (int) $reportDays < 1 || (int) $reportDays > 365)) {
+            return 'Data of last (days) must be a whole number from 1 to 365, or blank.';
+        }
+        $reportDays = $reportDays === '' ? null : (int) $reportDays;
+
+        $days = array_values(array_unique(array_intersect(
+            array_keys(AlertMailRecipient::DAYS),
+            array_map('intval', (array) $request->input('days', [])),
+        )));
+        if ($days === []) {
+            return 'Select at least one day.';
+        }
+        sort($days);
+
+        return [
+            'days'          => count($days) === count(AlertMailRecipient::DAYS) ? null : $days,
+            'report_times'  => $times ?: null, // one set of times for both reports
+            'offline_times' => null,
+            'report_days'   => $reportDays,
+        ];
+    }
+
+    private static function scopeRules(): array
+    {
+        return [
+            'scope'           => ['required', Rule::in(array_keys(AlertMailRecipient::SCOPES))],
+            'warehouse_ids'   => 'required_if:scope,' . AlertMailRecipient::SCOPE_WAREHOUSE . '|array|min:1',
+            'warehouse_ids.*' => 'integer|distinct|exists:warehouses,id',
+            'region_names'    => 'required_if:scope,' . AlertMailRecipient::SCOPE_REGION . '|array|min:1',
+            'region_names.*'  => 'string|distinct',
+        ];
+    }
+
+    /** scope=all stores no warehouses or regions; each scope keeps only its own list. */
+    private static function scopeData(Request $request): array
+    {
+        $scope = $request->input('scope');
+        $warehouse = $scope === AlertMailRecipient::SCOPE_WAREHOUSE;
+        $region = $scope === AlertMailRecipient::SCOPE_REGION;
+
+        return [
+            'scope'         => $warehouse || $region ? $scope : AlertMailRecipient::SCOPE_ALL,
+            'warehouse_ids' => $warehouse ? array_values(array_map('intval', $request->input('warehouse_ids', []))) : null,
+            'region_names'  => $region ? array_values($request->input('region_names', [])) : null,
+        ];
+    }
+
+    /** Activate, deactivate or delete several recipients at once. */
+    public function bulkRecipients(Request $request)
+    {
+        $request->validate([
+            'action' => ['required', Rule::in(['activate', 'deactivate', 'delete'])],
+            'ids'    => 'required|array|min:1',
+            'ids.*'  => 'integer',
+        ], ['ids.required' => 'Select at least one recipient.']);
+
+        $query = AlertMailRecipient::whereIn('id', $request->ids);
+        $n = match ($request->action) {
+            'activate'   => $query->update(['active' => true]),
+            'deactivate' => $query->update(['active' => false]),
+            'delete'     => $query->delete(),
+        };
+        $done = ['activate' => 'activated', 'deactivate' => 'deactivated', 'delete' => 'removed'][$request->action];
+
+        return back()->with('success', "{$n} recipient(s) {$done}.");
+    }
+
+    public function destroyRecipient(AlertMailRecipient $recipient)
+    {
+        $recipient->delete();
+
+        return back()->with('success', "{$recipient->email} removed.");
+    }
+
+    public function test(Request $request, AlertMailService $mail)
+    {
+        $request->validate(['test_email' => 'required|email']);
+
+        try {
+            $mail->sendTest($request->test_email);
+        } catch (\Throwable $e) {
+            return back()->withInput()->with('error', 'Test mail failed: ' . $e->getMessage());
+        }
+
+        return back()->with('success', "Test mail sent to {$request->test_email}.");
+    }
+
+    /** Sends the alert report or device offline report right now (to the saved recipients). */
+    public function sendNow(Request $request, AlertMailService $mail)
+    {
+        $request->validate(['type' => ['required', Rule::in(['report', 'offline'])]]);
+
+        try {
+            $counts = $request->type === 'report' ? $mail->sendAlertReport() : $mail->sendOfflineReport();
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Send failed: ' . $e->getMessage());
+        }
+
+        return $counts === []
+            ? back()->with('error', 'Not sent: check that sending is ON, SMTP, recipients and (for offline) device types.')
+            : back()->with('success', ($request->type === 'report' ? 'Alert report' : 'Device offline report') . ' sent.');
+    }
+}
