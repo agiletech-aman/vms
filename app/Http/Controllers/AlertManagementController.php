@@ -142,19 +142,23 @@ class AlertManagementController extends Controller
         ];
 
         $level = self::levelFilter($request);
+        $status = in_array($request->query('status'), ['open', 'action_taken', 'closed', 'active'], true)
+            ? $request->query('status') : null;
 
         $service = app(SensorAlertService::class);
 
         $alerts = $scope()
             ->with('actions.author:id,name')
             ->when($level, fn ($query) => $query->where('level', $level))
+            ->when($status === 'active', fn ($query) => $query->whereNotNull('open_key'))
+            ->when($status && $status !== 'active', fn ($query) => $query->where('status', $status))
             ->orderByRaw('case status when ? then 0 when ? then 1 else 2 end', [SensorAlert::STATUS_OPEN, SensorAlert::STATUS_ACTION_TAKEN])
             ->orderByDesc('last_reading_at')
             ->paginate(20)
             ->withQueryString()
             ->through(fn (SensorAlert $alert) => $this->presentSensor($alert, $config, $service));
 
-        return view('alert-management.sensor', compact('config', 'alerts', 'stats', 'level', 'canAct'));
+        return view('alert-management.sensor', compact('config', 'alerts', 'stats', 'level', 'status', 'canAct'));
     }
 
     /** CSV export of every alert of this type the user can see. */

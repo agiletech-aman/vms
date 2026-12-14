@@ -72,6 +72,18 @@ class AlertMailController extends Controller
         return back()->with('success', 'Mail schedule saved.');
     }
 
+    /** On/off switches for the instant alert mails (fire, smoke, rodent, gas digest, unknown face). */
+    public function saveInstant(Request $request)
+    {
+        $keys = array_keys(AlertMailSetting::INSTANT_MAILS);
+        $on = array_values(array_filter($keys, fn ($k) => $request->boolean($k)));
+
+        $settings = AlertMailSetting::first() ?? new AlertMailSetting(['port' => 587, 'encryption' => 'tls']);
+        $settings->fill(['instant_mails' => $on])->save();
+
+        return back()->with('success', 'Instant alert mails saved.');
+    }
+
     public function storeRecipients(Request $request)
     {
         if ($request->input('scope') === AlertMailRecipient::SCOPE_WAREHOUSE) {

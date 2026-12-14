@@ -26,6 +26,10 @@ class AlertMailService
 
     public function sendGasDigest(): int
     {
+        if (!$this->instantOn('gas')) {
+            return 0;
+        }
+
         $alerts = SensorAlert::whereNotNull('open_key')
             ->whereIn('level', [SensorAlert::LEVEL_SEVERE, SensorAlert::LEVEL_CRITICAL])
             ->orderByRaw("CASE WHEN level = 'critical' THEN 0 ELSE 1 END")
@@ -71,6 +75,10 @@ class AlertMailService
 
     public function sendCameraAlert(CameraAlert $alert): void
     {
+        if (!$this->instantOn($alert->type)) {
+            return;
+        }
+
         $type = ucfirst($alert->type);
 
         $mail = new AlertMail(
@@ -95,7 +103,7 @@ class AlertMailService
     /** @param array<int, array> $logs FRS detection log rows */
     public function sendUnknownFaces(array $logs): void
     {
-        if ($logs === []) {
+        if ($logs === [] || !$this->instantOn('face')) {
             return;
         }
 
@@ -522,6 +530,16 @@ class AlertMailService
         $mailer->alwaysFrom($s->from_address, $s->from_name ?: config('app.name'));
 
         return $mailer;
+    }
+
+    /** Instant mail toggle from the Alert Mail page; a settings read failure never blocks the mail. */
+    private function instantOn(string $key): bool
+    {
+        try {
+            return AlertMailSetting::current()->instantEnabled($key);
+        } catch (\Throwable) {
+            return true;
+        }
     }
 
     private function time($at): string

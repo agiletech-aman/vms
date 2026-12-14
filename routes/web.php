@@ -77,6 +77,7 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
         Route::get('/alert-mail',                          [\App\Http\Controllers\AlertMailController::class, 'index'])->name('alert-mail.index');
         Route::post('/alert-mail/settings',                [\App\Http\Controllers\AlertMailController::class, 'saveSettings'])->name('alert-mail.settings');
         Route::post('/alert-mail/schedule',                [\App\Http\Controllers\AlertMailController::class, 'saveSchedule'])->name('alert-mail.schedule');
+        Route::post('/alert-mail/instant',                 [\App\Http\Controllers\AlertMailController::class, 'saveInstant'])->name('alert-mail.instant');
         Route::post('/alert-mail/send-now',                [\App\Http\Controllers\AlertMailController::class, 'sendNow'])->name('alert-mail.send-now');
         Route::post('/alert-mail/test',                    [\App\Http\Controllers\AlertMailController::class, 'test'])->name('alert-mail.test');
         Route::post('/alert-mail/recipients',              [\App\Http\Controllers\AlertMailController::class, 'storeRecipients'])->name('alert-mail.recipients.store');

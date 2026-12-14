@@ -27,6 +27,9 @@
 .am-option { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid var(--am-border); border-radius: 8px; margin-bottom: 8px; cursor: pointer; font-size: 14px; }
 .am-option input { margin-top: 3px; flex-shrink: 0; }
 .am-form-error { color: #b91c1c; font-size: 13px; margin-top: 8px; }
+.am-stat-link { display: block; text-decoration: none; color: inherit; cursor: pointer; transition: box-shadow .15s, border-color .15s; }
+.am-stat-link:hover { box-shadow: 0 4px 12px rgba(0,0,0,.08); color: inherit; }
+.am-stat-link.is-active { outline: 2px solid #3b82f6; }
 .am-history-title { font-size: 13px; font-weight: 700; margin: 18px 0 8px; }
 </style>
 
@@ -48,11 +51,22 @@
     </div>
 
     <div class="am-stats">
-        <div class="am-stat"><div class="label">Open</div><div class="value text-danger">{{ $stats['open'] }}</div></div>
-        <div class="am-stat"><div class="label">Action Taken</div><div class="value text-warning">{{ $stats['action_taken'] }}</div></div>
-        <div class="am-stat"><div class="label">Closed</div><div class="value text-success">{{ $stats['closed'] }}</div></div>
-        <div class="am-stat"><div class="label">Active Severe</div><div class="value">{{ $stats['severe'] }}</div></div>
-        <div class="am-stat"><div class="label">Active Critical</div><div class="value">{{ $stats['critical'] }}</div></div>
+        @php
+            $cards = [
+                ['Open', $stats['open'], 'text-danger', ['status' => 'open']],
+                ['Action Taken', $stats['action_taken'], 'text-warning', ['status' => 'action_taken']],
+                ['Closed', $stats['closed'], 'text-success', ['status' => 'closed']],
+                ['Active Severe', $stats['severe'], '', ['status' => 'active', 'level' => 'severe']],
+                ['Active Critical', $stats['critical'], '', ['status' => 'active', 'level' => 'critical']],
+            ];
+        @endphp
+        @foreach($cards as [$label, $count, $color, $query])
+            @php $isActive = $status === $query['status'] && ($query['level'] ?? $level) === $level; @endphp
+            <a href="{{ $isActive ? url()->current() : url()->current() . '?' . http_build_query($query) }}"
+               class="am-stat am-stat-link {{ $isActive ? 'is-active' : '' }}">
+                <div class="label">{{ $label }}</div><div class="value {{ $color }}">{{ $count }}</div>
+            </a>
+        @endforeach
     </div>
 
     <div class="am-table-card">
@@ -60,6 +74,7 @@
             <h5><i class="{{ $config['icon'] }}"></i> {{ $config['title'] }} List</h5>
             <div class="am-tools">
                 <form method="GET">
+                    @if($status)<input type="hidden" name="status" value="{{ $status }}">@endif
                     <select name="level" class="am-filter" aria-label="Filter by severity" onchange="this.form.submit()">
                         <option value="">All severities</option>
                         <option value="severe" @selected($level === 'severe')>Severe</option>
