@@ -14,7 +14,38 @@ class AlertMailRecipient extends Model
         'camera' => 'Fire / Smoke / Rodent',
         'face'   => 'Unknown Face',
         'offline' => 'Device Offline',
+        'device'  => 'NVR / BTS / Workstation (instant)',
     ];
+
+    /** Groups that make up the single "Instant Alerts" switch; which types go out is set by the instant toggles. */
+    public const INSTANT_GROUPS = ['gas', 'camera', 'face', 'device'];
+
+    /** Switches shown on the Alert Mail page (add form and recipient table). */
+    public const RECEIVES = [
+        'instant' => 'Instant Alerts',
+        'offline' => 'Device Offline Report',
+    ];
+
+    /** Group flags from the page switches: "instant" sets every instant group. */
+    public static function flagsFrom(\Illuminate\Http\Request $request): array
+    {
+        $flags = array_fill_keys(self::INSTANT_GROUPS, $request->boolean('instant'));
+        $flags['offline'] = $request->boolean('offline');
+
+        return $flags;
+    }
+
+    /** "Instant Alerts" switch state: on when any instant group is on. */
+    public function getInstantAttribute(): bool
+    {
+        foreach (self::INSTANT_GROUPS as $g) {
+            if ($this->$g) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /** ISO weekday => label */
     public const DAYS = [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun'];
@@ -43,6 +74,7 @@ class AlertMailRecipient extends Model
         'camera' => 'boolean',
         'face'   => 'boolean',
         'offline' => 'boolean',
+        'device'  => 'boolean',
         'active' => 'boolean',
         'warehouse_ids' => 'array',
         'region_names'  => 'array',

@@ -100,6 +100,54 @@ class AlertMailService
             !$r || $r->allowsWarehouse($alert->warehouse_code, $alert->warehouse_name) ? $mail : null);
     }
 
+    /**
+     * Instant mail for NVR / BTS / Workstation devices that just went offline, to the "device" group.
+     * @param array<int, array> $devices NMS offline rows (name, type, warehouse_name, region_name, ip_address, last_polled)
+     */
+    public function sendDeviceOffline(array $devices): void
+    {
+        if ($devices === []) {
+            return;
+        }
+
+        $this->deliver('device', function (?AlertMailRecipient $r) use ($devices) {
+            $mine = $r ? array_values(array_filter($devices, fn (array $d) => $r->allowsWarehouse($d['warehouse_name'] ?? null))) : $devices;
+
+            return $mine === [] ? null : $this->deviceOfflineMail($mine);
+        });
+    }
+
+    private function deviceOfflineMail(array $devices): AlertMail
+    {
+        $rows = array_map(fn (array $d) => [
+            'Device'      => (string) ($d['name'] ?? '-'),
+            'Type'        => (string) ($d['type'] ?? '-'),
+            'Region'      => (string) ($d['region_name'] ?? '-'),
+            'Warehouse'   => (string) ($d['warehouse_name'] ?? '-'),
+            'IP Address'  => (string) ($d['ip_address'] ?? '-'),
+            'Last Polled' => $this->nmsTime($d['last_polled'] ?? null),
+        ], $devices);
+
+        $types = implode(' / ', array_unique(array_map(fn ($d) => (string) ($d['type'] ?? 'Device'), $devices)));
+        $first = $devices[0]['warehouse_name'] ?? '';
+
+        return new AlertMail(
+            count($devices) === 1
+                ? trim("[{$types} OFFLINE] " . ($devices[0]['name'] ?? '') . ' ' . $first)
+                : '[DEVICE OFFLINE] ' . count($devices) . " {$types} device(s) went offline",
+            'Device Offline',
+            count($devices) . ' device(s) just went offline. Please check them in NMS.',
+            $rows,
+            '#d35400',
+        );
+    }
+
+    /** @return array<int, array> offline devices of one NMS type (NVR / BTS / Workstation) */
+    public function offlineDevicesOf(string $type): array
+    {
+        return $this->offlineDevices($type);
+    }
+
     /** @param array<int, array> $logs FRS detection log rows */
     public function sendUnknownFaces(array $logs): void
     {
@@ -483,7 +531,7 @@ class AlertMailService
 
         // The same e-mail may be in several rows (each with its own schedule). Instant alerts
         // (gas / camera / face) go to it once; scheduled reports go once per row on purpose.
-        $instant = in_array($group, ['gas', 'camera', 'face'], true);
+        $instant = in_array($group, ['gas', 'camera', 'face', 'device'], true);
         $mailed = [];
 
         foreach ($batches as [$to, $make]) {

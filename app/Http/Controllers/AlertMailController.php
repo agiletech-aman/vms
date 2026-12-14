@@ -18,7 +18,7 @@ class AlertMailController extends Controller
         return view('admin.alert-mail.index', [
             'settings'   => AlertMailSetting::current(),
             'recipients' => AlertMailRecipient::orderBy('email')->get(),
-            'groups'     => AlertMailRecipient::GROUPS,
+            'groups'     => AlertMailRecipient::RECEIVES,
             'offlineTypes' => AlertMailSetting::OFFLINE_TYPES,
             'scopes'     => AlertMailRecipient::SCOPES,
             'warehouses' => DB::table('warehouses')->orderBy('warehouse')->get(['id', 'warehouse', 'location']),
@@ -105,10 +105,7 @@ class AlertMailController extends Controller
             return back()->withInput()->withErrors(['emails' => 'Invalid e-mail: ' . implode(', ', $invalid)]);
         }
 
-        $flags = [];
-        foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
-            $flags[$g] = $request->boolean($g);
-        }
+        $flags = AlertMailRecipient::flagsFrom($request);
         // Days / times from the add form (sent only by the form; other callers keep the default).
         if ($request->has('send_times')) {
             $schedule = self::scheduleFrom($request);
@@ -159,10 +156,7 @@ class AlertMailController extends Controller
             $byEmail[$email]['names'][] = $wh->warehouse;
         }
 
-        $flags = [];
-        foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
-            $flags[$g] = $request->boolean($g);
-        }
+        $flags = AlertMailRecipient::flagsFrom($request);
         // Days / times from the add form (sent only by the form; other callers keep the default).
         if ($request->has('send_times')) {
             $schedule = self::scheduleFrom($request);
@@ -226,10 +220,7 @@ class AlertMailController extends Controller
             $byEmail[$r['manager_email']][] = $r['region_name'];
         }
 
-        $flags = [];
-        foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
-            $flags[$g] = $request->boolean($g);
-        }
+        $flags = AlertMailRecipient::flagsFrom($request);
         // Days / times from the add form (sent only by the form; other callers keep the default).
         if ($request->has('send_times')) {
             $schedule = self::scheduleFrom($request);
@@ -282,10 +273,7 @@ class AlertMailController extends Controller
             return back()->with('success', "{$recipient->email} updated.");
         }
 
-        $data = ['active' => $request->boolean('active')];
-        foreach (array_keys(AlertMailRecipient::GROUPS) as $g) {
-            $data[$g] = $request->boolean($g);
-        }
+        $data = ['active' => $request->boolean('active')] + AlertMailRecipient::flagsFrom($request);
         $recipient->update($data);
 
         return back()->with('success', "{$recipient->email} updated.");
