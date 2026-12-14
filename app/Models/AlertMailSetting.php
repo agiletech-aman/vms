@@ -19,7 +19,13 @@ class AlertMailSetting extends Model
         'rodent' => 'Rodent Alert',
         'gas'    => 'CO2 / PH3 Gas Digest',
         'face'   => 'Unknown Face',
+        'nvr'         => 'NVR Offline',
+        'bts'         => 'BTS Offline',
+        'workstation' => 'Workstation Offline',
     ];
+
+    /** Instant device-offline toggle key => NMS device type. */
+    public const INSTANT_DEVICE_TYPES = ['nvr' => 'NVR', 'bts' => 'BTS', 'workstation' => 'Workstation'];
 
     protected $guarded = ['id'];
 
