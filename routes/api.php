@@ -39,7 +39,7 @@ Route::get('/warehouses', [DashboardApiController::class, 'getWarehouses']);
 
 
 /**
- * Alert Management counts: open / in_progress / closed per type (fire, rodent, smoke, co2, ph3).
+ * Alert Management counts: open / acknowledged / closed per type (fire, rodent, smoke, co2, ph3).
  * Optional ?warehouse_code=
  */
 Route::get('/alert-management/counts', [\App\Http\Controllers\AlertManagementController::class, 'counts']);
