@@ -21,7 +21,9 @@
     $woStateId     = null;
     $woLocationId  = null;
     if ($isWarehouseOfficer) {
-        $woWarehouseId = session('wo_warehouse_id') ?? session('wo_nms_id') ?? \Illuminate\Support\Facades\DB::table('warehouse_id_maps')->where('manager_email', $user->email)->value('nms_id');
+        // NMS warehouse id from the warehouse.officer middleware (users.warehouse_id is the local table id)
+        $woWarehouseId = session('wo_warehouse_id') ?? session('wo_nms_id')
+            ?? app(\App\Services\WarehouseResolverService::class)->ensureSession($user);
         $woStateId     = session('wo_state_id');
         $woLocationId  = session('wo_location_id');
     }
@@ -99,7 +101,7 @@
                 {{-- ══ WO MENU ══ --}}
                 <li class="menu-title">My Warehouse</li>
                 <li class="{{ $currentRoute === 'nms.pages.warehouse.detail' ? 'mm-active' : '' }}">
-                    <a href="{{ route('nms.pages.warehouse.detail', $woWarehouseId) }}" class="waves-effect">
+                    <a href="{{ $woWarehouseId ? route('nms.pages.warehouse.detail', $woWarehouseId) : 'javascript:void(0);' }}" class="waves-effect">
                         <i class="ri-building-2-line text-primary"></i>
                         <span>Dashboard</span>
                     </a>

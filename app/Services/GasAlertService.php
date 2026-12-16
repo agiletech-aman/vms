@@ -278,6 +278,25 @@ class GasAlertService
         return ($deviceTypeId === self::DEVICE_CO2 && in_array($deviceType, ['CO2', 'CO₂'], true))
             || ($deviceTypeId === self::DEVICE_PH3 && in_array($deviceType, ['PH3', 'PH₃'], true));
     }
+    /**
+     * Latest status of every sensor in a warehouse, keyed by device code.
+     * Empty if upstream cannot be reached.
+     */
+    public function devicesForWarehouse(int $nmsId): array
+    {
+        try {
+            $response = Http::timeout(config('external-apis.timeout_fast', 10))
+                ->get($this->baseUrl() . '/devices/' . $nmsId, ['pageNumber' => 1, 'pageSize' => 200]);
+
+            return $response->successful()
+                ? collect($response->json('data') ?? [])->keyBy('code')->all()
+                : [];
+        } catch (\Exception $e) {
+            Log::error('GasAlert devicesForWarehouse error', ['nmsId' => $nmsId, 'msg' => $e->getMessage()]);
+            return [];
+        }
+    }
+
     /* ── Fetch by warehouse nms_id ── */
     public function fetchByWarehouse(int $nmsId, array $params = []): array
     {

@@ -105,15 +105,11 @@ class WarehouseOfficerMiddleware
 
         // ── WAREHOUSE OFFICER ────────────────────────────────
         if ($user->hasRole('warehouse_officer')) {
-            // Resolve warehouse ID
-            $warehouseId = session('wo_warehouse_id') ?? session('wo_nms_id') ?? \Illuminate\Support\Facades\DB::table('warehouse_id_maps')->where('manager_email', $user->email)->value('nms_id');
-            if (!$warehouseId) {
-                $resolver    = app(WarehouseResolverService::class);
-                $warehouseId = $resolver->resolveByEmail($user->email);
-                if ($warehouseId) session(['wo_warehouse_id' => $warehouseId]);
-            }
+            // Resolve NMS warehouse ID: warehouse set in User Management first,
+            // then email. Rebuilt automatically when the assignment changes.
+            $warehouseId = app(WarehouseResolverService::class)->ensureSession($user);
 
-            if (!$warehouseId) abort(403, 'No warehouse assigned. Contact administrator.');
+            if (!$warehouseId) abort(403, 'No warehouse assigned, or the assigned warehouse is not linked to NMS. Contact administrator.');
 
             // Block non-allowed routes
             if ($currentRoute && !in_array($currentRoute, self::WO_ALLOWED_ROUTES)) {

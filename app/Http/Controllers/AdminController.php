@@ -19,13 +19,10 @@ class AdminController extends Controller
         $user = auth()->user();
 
         if ($user->hasRole('warehouse_officer')) {
-            $warehouseId = session('wo_warehouse_id')
-                ?? session('wo_nms_id')
-                ?? \Illuminate\Support\Facades\DB::table('warehouse_id_maps')->where('manager_email', $user->email)->value('nms_id')
-                ?? app(WarehouseResolverService::class)->resolveByEmail($user->email);
+            // NMS warehouse id (users.warehouse_id is the local table id, not the NMS one)
+            $warehouseId = app(WarehouseResolverService::class)->ensureSession($user);
 
             if ($warehouseId) {
-                session(['wo_warehouse_id' => $warehouseId]);
                 return redirect()->route('nms.pages.warehouse.detail', $warehouseId);
             }
         }

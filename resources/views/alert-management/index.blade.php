@@ -133,7 +133,7 @@
                 <label for="amRemarkOption" class="form-label fw-semibold">Action Taken</label>
                 <select id="amRemarkOption" class="form-select mb-3">
                     <option value="">Select remark…</option>
-                    @foreach(\App\Http\Controllers\AlertManagementController::REMARK_OPTIONS as $opt)
+                    @foreach(\App\Http\Controllers\AlertManagementController::REMARK_OPTIONS[$config['type']] as $opt)
                     <option value="{{ $opt }}">{{ $opt }}</option>
                     @endforeach
                 </select>
