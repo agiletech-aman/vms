@@ -22,7 +22,8 @@
     $woLocationId  = null;
     if ($isWarehouseOfficer) {
         // NMS warehouse id from the warehouse.officer middleware (users.warehouse_id is the local table id)
-        $woWarehouseId = session('wo_warehouse_id') ?? session('wo_nms_id');
+        $woWarehouseId = session('wo_warehouse_id') ?? session('wo_nms_id')
+            ?? app(\App\Services\WarehouseResolverService::class)->ensureSession($user);
         $woStateId     = session('wo_state_id');
         $woLocationId  = session('wo_location_id');
     }

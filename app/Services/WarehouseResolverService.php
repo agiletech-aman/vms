@@ -217,6 +217,17 @@ class WarehouseResolverService
             }
         }
 
+        // Still nothing: any warehouse_id_maps row for this email, even one without a location_id
+        if (empty($ids['nms_id'])) {
+            $row = DB::table('warehouse_id_maps')
+                ->where('manager_email', strtolower(str_replace(' ', '', trim($email))))
+                ->whereNotNull('nms_id')
+                ->first();
+            if ($row) {
+                $ids = $this->rowToIds($row);
+            }
+        }
+
         // Still nothing: match manager_email in the NMS warehouses API
         if (empty($ids['nms_id'])) {
             try {
