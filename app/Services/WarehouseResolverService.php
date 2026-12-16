@@ -15,9 +15,118 @@ class WarehouseResolverService
             config('apis.iot_base', 'https://co2ph3master.agiletech.net.in/api'));
     }
 
+    /* ==================================================================
+     |  Warehouse Officer scope (used by login, middleware, dashboard)
+     | ================================================================== */
+
+    /**
+     * Make sure the session holds the logged-in Warehouse Officer's IDs and
+     * return their NMS warehouse id (or null if nothing could be found).
+     *
+     * The warehouse set in User Management wins. If it was changed since the
+     * session was built, the session is rebuilt, so edits apply right away.
+     */
+    public function ensureSession($user): ?int
+    {
+        $source = (string) ($user->warehouse_id ?? '');
+
+        if (session('wo_warehouse_id') && (string) session('wo_source', '') === $source) {
+            return (int) session('wo_warehouse_id');
+        }
+
+        // Nothing was found a moment ago: don't hit the APIs again on every request
+        $failKey = 'wo_scope_failed_' . $user->id . '_' . $source;
+        if (Cache::has($failKey)) {
+            return null;
+        }
+
+        $ids = $this->resolveForUser($user);
+        if (empty($ids['nms_id'])) {
+            Cache::put($failKey, true, 300);
+            return null;
+        }
+
+        session([
+            'wo_warehouse_id'   => (int) $ids['nms_id'],
+            'wo_location_id'    => $ids['location_id']    ?? null,
+            'wo_state_id'       => $ids['state_id']       ?? null,
+            'wo_warehouse_name' => $ids['warehouse_name'] ?? null,
+            'wo_region_name'    => $ids['region_name']    ?? null,
+            'wo_nms_id'         => $ids['nms_id']         ?? null,
+            'wo_frs_id'         => $ids['frs_id']         ?? null,
+            'wo_frs_region_id'  => $ids['region_frs_id']  ?? null,
+            'wo_lynk_id'        => $ids['lynk_id']        ?? null,
+            'wo_source'         => $source,
+            'wo_resolved_by'    => $ids['source']         ?? null,
+        ]);
+
+        Log::info('WO scope resolved', [
+            'email'       => $user->email,
+            'source'      => $ids['source'] ?? null,
+            'nms_id'      => $ids['nms_id'],
+            'local_wh_id' => $user->warehouse_id,
+        ]);
+
+        return (int) $ids['nms_id'];
+    }
+
+    /**
+     * All IDs for a user: from the warehouse assigned in User Management,
+     * otherwise from their email (old behaviour).
+     */
+    public function resolveForUser($user): array
+    {
+        if ($user->warehouse_id) {
+            $ids = $this->idsForLocalWarehouse((int) $user->warehouse_id);
+            if ($ids) {
+                return $ids + ['source' => 'assigned'];
+            }
+            Log::warning('Assigned warehouse is not linked to NMS (no warehouse_id_maps row) - falling back to email', [
+                'email' => $user->email, 'warehouse_id' => $user->warehouse_id,
+            ]);
+        }
+
+        return $this->resolveByEmailFull($user->email);
+    }
+
+    /**
+     * Map a row of the local `warehouses` table to its NMS / IoT / FRS IDs
+     * through warehouse_id_maps (by an nms_id column if the table has one,
+     * otherwise by warehouse name).
+     */
+    public function idsForLocalWarehouse(int $localId): ?array
+    {
+        $row = $this->mapRowForLocalWarehouse($localId);
+        return $row ? $this->rowToIds($row) : null;
+    }
+
+    /**
+     * IDs of local warehouses that are linked to an NMS warehouse.
+     * Used by User Management to warn about unlinked warehouses.
+     */
+    public function linkedLocalWarehouseIds(): array
+    {
+        $mapNames = DB::table('warehouse_id_maps')->whereNotNull('warehouse_name')->pluck('warehouse_name')
+            ->map(fn ($n) => $this->norm($n))->flip();
+        $mapNms   = DB::table('warehouse_id_maps')->whereNotNull('nms_id')->pluck('nms_id')
+            ->map(fn ($n) => (string) $n)->flip();
+
+        $linked = [];
+        foreach (DB::table('warehouses')->get() as $wh) {
+            if ((!empty($wh->nms_id) && isset($mapNms[(string) $wh->nms_id]))
+                || (!empty($wh->warehouse) && isset($mapNames[$this->norm($wh->warehouse)]))) {
+                $linked[] = (int) $wh->id;
+            }
+        }
+        return $linked;
+    }
+
+    /* ==================================================================
+     |  Email based lookup (old behaviour, still used as fallback)
+     | ================================================================== */
+
     /**
      * Resolve NMS warehouse_id from email.
-     * Used by middleware and sidebar.
      */
     public function resolveByEmail(string $email): ?int
     {
@@ -42,16 +151,7 @@ class WarehouseResolverService
         // Read from DB
         $row = DB::table('warehouse_id_maps')->where('manager_email', $email)->first();
         if ($row && $row->location_id) {
-            $data = [
-                'nms_id'         => $row->nms_id,
-                'frs_id'         => $row->frs_id,
-                'lynk_id'        => $row->lynk_id ?? null,
-                'location_id'    => $row->location_id,
-                'state_id'       => $row->state_id,
-                'region_frs_id'  => $row->region_frs_id,
-                'warehouse_name' => $row->warehouse_name,
-                'region_name'    => $row->region_name,
-            ];
+            $data = $this->rowToIds($row);
             Cache::put($cacheKey, $data, 86400 * 7);
             return $data;
         }

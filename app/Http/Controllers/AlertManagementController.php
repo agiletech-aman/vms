@@ -23,16 +23,28 @@ class AlertManagementController extends Controller
 
     public const REMARK_OTHER = 'Other (remarks mandatory)';
 
-    /** Predefined remark choices shown in the Add Remark modal. */
+    /** Predefined remark choices shown in the Add Remark modal, per alert type. */
     public const REMARK_OPTIONS = [
-        'False Alert – No Action Required',
-        'Fire/Smoke – Extinguished through Local Fire Fighting',
-        'Fire/Smoke – Local Authority Informed, Action Initiated as per SOP',
-        'Smoke Source Checked – No Fire Found (Dust/Steam/Exhaust)',
-        'Rodent Removed through Local Pest Control (Traps/Bait Placed)',
-        'Pest Control Team Informed – Action Initiated as per SOP',
-        'Entry Points Sealed / Preventive Action Taken',
-        self::REMARK_OTHER,
+        'fire' => [
+            'False Alert – No Action Required',
+            'Fire/Smoke – Extinguished through Local Fire Fighting',
+            'Fire/Smoke – Local Authority Informed, Action Initiated as per SOP',
+            self::REMARK_OTHER,
+        ],
+        'smoke' => [
+            'False Alert – No Action Required',
+            'Fire/Smoke – Extinguished through Local Fire Fighting',
+            'Fire/Smoke – Local Authority Informed, Action Initiated as per SOP',
+            'Smoke Source Checked – No Fire Found (Dust/Steam/Exhaust)',
+            self::REMARK_OTHER,
+        ],
+        'rodent' => [
+            'False Alert – No Action Required',
+            'Rodent Removed through Local Pest Control (Traps/Bait Placed)',
+            'Pest Control Team Informed – Action Initiated as per SOP',
+            'Entry Points Sealed / Preventive Action Taken',
+            self::REMARK_OTHER,
+        ],
     ];
 
     /** Roles that may open Alert Management. Only warehouse officers can act on alerts. */
@@ -369,7 +381,7 @@ class AlertManagementController extends Controller
         $this->authorizeAlert($alert);
 
         $option = $request->input('option');
-        if (!is_string($option) || !in_array($option, self::REMARK_OPTIONS, true)) {
+        if (!is_string($option) || !in_array($option, self::REMARK_OPTIONS[$alert->type] ?? [], true)) {
             return response()->json(['message' => 'Please select a remark.'], 422);
         }
 
@@ -549,7 +561,10 @@ class AlertManagementController extends Controller
         $locationId = session('wo_location_id');
 
         if (!$locationId) {
-            $nmsId = session('wo_warehouse_id') ?? auth()->user()?->warehouse_id;
+            // Never users.warehouse_id: that is the local table id, not the NMS one.
+            $user  = auth()->user();
+            $nmsId = session('wo_warehouse_id')
+                ?? ($user?->hasRole('warehouse_officer') ? app(\App\Services\WarehouseResolverService::class)->ensureSession($user) : null);
             $locationId = $nmsId
                 ? DB::table('warehouse_id_maps')->where('nms_id', $nmsId)->value('location_id')
                 : null;
