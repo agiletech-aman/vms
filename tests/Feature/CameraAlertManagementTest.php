@@ -230,4 +230,24 @@ class CameraAlertManagementTest extends TestCase
         $this->assertSame(1, $summary['fire']['pending']);
         $this->assertSame(0, $summary['smoke']['pending']);
     }
+
+    public function test_alerts_before_the_show_from_date_are_hidden(): void
+    {
+        config(['alerts.show_from' => '2026-12-16']);
+        $scoped = new \ReflectionMethod(\App\Http\Controllers\AlertManagementController::class, 'scoped');
+        $at = fn (string $ist) => Carbon::parse($ist, CameraAlert::DISPLAY_TZ)->utc();
+
+        $this->alert(['device_key' => 'old', 'last_seen_at' => $at('2026-12-15 23:59:59')]);
+        $new = $this->alert(['device_key' => 'new', 'last_seen_at' => $at('2026-12-16 00:00:00')]);
+        $this->assertSame([$new->id], $scoped->invoke(null, CameraAlert::query(), null)->pluck('id')->all());
+
+        $gas = fn (string $key, string $last) => \App\Models\SensorAlert::create([
+            'sensor_device_id' => $key, 'device_type' => 'co2', 'warehouse_code' => 'WH070', 'level' => 'severe',
+            'start_time' => $at('2026-12-10 10:00:00'), 'start_reading' => 1, 'max_reading' => 1,
+            'max_reading_at' => $at($last), 'last_reading' => 1, 'last_reading_at' => $at($last), 'status' => 'open',
+        ]);
+        $gas('1', '2026-12-15 23:59:59');
+        $active = $gas('2', '2026-12-16 09:00:00');
+        $this->assertSame([$active->id], $scoped->invoke(null, \App\Models\SensorAlert::query(), null)->pluck('id')->all());
+    }
 }

@@ -8,6 +8,7 @@ use App\Services\RegionResolverService;
 use App\Services\SensorAlertService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -101,7 +102,7 @@ class AlertManagementController extends Controller
         $code = self::officerWarehouseCode();
 
         $cameraPending = $code
-            ? CameraAlert::where('warehouse_code', $code)
+            ? self::scoped(CameraAlert::query(), [$code])
                 ->where('status', CameraAlert::STATUS_PENDING)
                 ->groupBy('type')
                 ->selectRaw('type, count(*) as total')
@@ -109,7 +110,7 @@ class AlertManagementController extends Controller
             : collect();
 
         $sensorPending = $code
-            ? SensorAlert::where('warehouse_code', $code)
+            ? self::scoped(SensorAlert::query(), [$code])
                 ->where('status', SensorAlert::STATUS_OPEN)
                 ->groupBy('device_type')
                 ->selectRaw('device_type, count(*) as total')
@@ -519,7 +520,25 @@ class AlertManagementController extends Controller
 
     private static function scoped($query, ?array $codes)
     {
+        self::sinceStartDate($query);
+
         return $codes === null ? $query : $query->whereIn('warehouse_code', $codes);
+    }
+
+    /**
+     * Hides alerts whose last activity is before config('alerts.show_from') (IST date).
+     * Last activity, not start: an older gas alert that is still active must stay visible.
+     */
+    private static function sinceStartDate($query)
+    {
+        $from = config('alerts.show_from');
+        if (!$from) {
+            return $query;
+        }
+
+        $column = $query->getModel() instanceof SensorAlert ? 'last_reading_at' : 'last_seen_at';
+
+        return $query->where($column, '>=', Carbon::parse($from, CameraAlert::DISPLAY_TZ)->startOfDay()->utc());
     }
 
     /** WH-codes of every warehouse in the region officer's region. */
