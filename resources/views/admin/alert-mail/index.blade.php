@@ -228,9 +228,7 @@
                                 <div class="form-text">24 hour HH:MM, comma separated, e.g. 09:30, 17:00. Blank = default. At each time the recipient gets the mails switched on above.</div>
                             </div>
                             <div class="mb-3">
-                                <label class="form-label small fw-semibold">Data of last (days)</label>
-                                <input type="number" name="report_days" min="1" max="365" class="form-control" value="{{ old('report_days') }}" placeholder="Blank = since previous send time">
-                                <div class="form-text">How many days of alerts the alert report carries, up to the send time. E.g. 7 = last 7 days.</div>
+                                @include('admin.alert-mail._period-field', ['value' => old('report_period'), 'from' => old('report_from'), 'to' => old('report_to')])
                             </div>
                             </div>
                             </div>
@@ -409,7 +407,7 @@
                                                 data-email="{{ $r->email }}"
                                                 data-days='@json($r->days())'
                                                 data-times="{{ implode(', ', $r->report_times ?? []) }}"
-                                                data-report-days="{{ $r->report_days }}">Schedule</button>
+                                                data-period="{{ $r->report_period }}" data-from="{{ $r->report_from }}" data-to="{{ $r->report_to }}">Schedule</button>
                                     </td>
                                     @foreach ($groups as $key => $label)
                                         <td class="text-center">
@@ -517,11 +515,9 @@
                     <div class="form-text">24 hour HH:MM, comma separated. Blank = default.</div>
                 </div>
                 <div class="mt-3">
-                    <label class="form-label small fw-semibold">Data of last (days)</label>
-                    <input type="number" name="report_days" min="1" max="365" class="form-control" placeholder="Blank = since previous send time">
-                    <div class="form-text">How many days of alerts the alert report carries, up to the send time.</div>
+                    @include('admin.alert-mail._period-field', ['value' => '', 'from' => '', 'to' => ''])
                 </div>
-                <div class="small text-muted mt-3"><i class="ri-information-line"></i> What is sent follows the switches in the table: CO2/PH3, Fire/Smoke/Rodent and Unknown Face pick the report sheets; Device Offline turns the offline report on; Escalation Report sends alerts still open 24 hours after they started. Days and times apply to the alert report and the offline report; instant alerts still go out as they happen.</div>
+                <div class="small text-muted mt-3"><i class="ri-information-line"></i> What is sent follows the switches in the table: CO2/PH3, Fire/Smoke/Rodent and Unknown Face pick the report sheets; Device Offline turns the offline report on; Escalation Report sends alerts still open 24 hours after they started. Days and times apply to the alert report and the offline report, and the time period to the alert report; instant alerts still go out as they happen.</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
@@ -578,6 +574,13 @@
         });
     });
 
+    // Time period: show From / To only for a custom window.
+    document.querySelectorAll('.js-period').forEach(function (sel) {
+        sel.addEventListener('change', function () {
+            sel.closest('.js-period-wrap').querySelector('.js-custom-window').hidden = sel.value !== 'custom';
+        });
+    });
+
     var schedModal = document.getElementById('scheduleModal');
     var schedForm = document.getElementById('recipientScheduleForm');
     document.querySelectorAll('.js-edit-schedule').forEach(function (btn) {
@@ -587,7 +590,14 @@
             var days = JSON.parse(btn.dataset.days || '[]').map(String);
             schedForm.querySelectorAll('.js-day').forEach(function (cb) { cb.checked = days.indexOf(cb.value) !== -1; });
             schedForm.querySelector('[name="send_times"]').value = btn.dataset.times || '';
-            schedForm.querySelector('[name="report_days"]').value = btn.dataset.reportDays || '';
+            var sel = schedForm.querySelector('[name="report_period"]'), period = btn.dataset.period || '';
+            if (period && !sel.querySelector('option[value="' + period + '"]')) {
+                sel.add(new Option('Last ' + parseInt(period, 10) + ' days', period)); // older "last N days" setting
+            }
+            sel.value = period;
+            schedForm.querySelector('[name="report_from"]').value = btn.dataset.from || '';
+            schedForm.querySelector('[name="report_to"]').value = btn.dataset.to || '';
+            sel.dispatchEvent(new Event('change'));
             bootstrap.Modal.getOrCreateInstance(schedModal).show();
         });
     });

@@ -61,6 +61,17 @@ class AlertMailRecipient extends Model
         'face'   => ['Unknown Faces'],
     ];
 
+    /** Alert report period choices (dropdown). Null = since the previous send time. */
+    public const PERIODS = [
+        ''          => 'Since previous send time',
+        '24h'       => 'Last 24 hours',
+        'today'     => 'Today (midnight to send time)',
+        'yesterday' => 'Yesterday (full day)',
+        '7d'        => 'Last 7 days',
+        '30d'       => 'Last 30 days',
+        'custom'    => 'Custom time window',
+    ];
+
     public const SCOPE_ALL       = 'all';
     public const SCOPE_WAREHOUSE = 'warehouse';
     public const SCOPE_REGION    = 'region';
@@ -134,7 +145,7 @@ class AlertMailRecipient extends Model
 
     public function hasOwnSchedule(): bool
     {
-        return !empty($this->days) || !empty($this->report_times) || !empty($this->report_days);
+        return !empty($this->days) || !empty($this->report_times) || !empty($this->report_period);
     }
 
     /** @return string[] alert report sheets this recipient gets: all of them when "Alert Report" is on */
@@ -155,9 +166,61 @@ class AlertMailRecipient extends Model
     /** How much data the alert report covers, e.g. "last 7 days" or "since previous send". */
     public function periodText(): string
     {
-        return $this->report_days
-            ? 'last ' . $this->report_days . ' day' . ($this->report_days > 1 ? 's' : '')
-            : 'since previous send';
+        $p = (string) $this->report_period;
+        if ($p === 'custom') {
+            return 'daily ' . $this->report_from . ' to ' . $this->report_to;
+        }
+        if (preg_match('/^(\d+)d$/', $p, $m) && !isset(self::PERIODS[$p])) {
+            return 'last ' . $m[1] . ' day' . ($m[1] > 1 ? 's' : '');
+        }
+
+        return $p === '' ? 'since previous send' : lcfirst(self::PERIODS[$p] ?? 'since previous send');
+    }
+
+    /** Batch key: recipients with the same times and period share one report. */
+    public function periodKey(): string
+    {
+        return $this->report_period === 'custom'
+            ? 'custom:' . $this->report_from . '-' . $this->report_to
+            : (string) $this->report_period;
+    }
+
+    /**
+     * Report window for a send at $to (IST). $previous is the start of the
+     * "since previous send" window, used when no period is chosen.
+     * @return array{0: \Carbon\CarbonImmutable, 1: \Carbon\CarbonImmutable}
+     */
+    public function reportWindow(\Carbon\CarbonImmutable $previous, \Carbon\CarbonImmutable $to): array
+    {
+        $p = (string) $this->report_period;
+
+        if ($p === '24h') {
+            return [$to->subHours(24), $to];
+        }
+        if ($p === 'today') {
+            return [$to->startOfDay(), $to];
+        }
+        if ($p === 'yesterday') {
+            return [$to->subDay()->startOfDay(), $to->subDay()->endOfDay()];
+        }
+        if (preg_match('/^(\d+)d$/', $p, $m)) {
+            return [$to->subDays((int) $m[1]), $to];
+        }
+        if ($p === 'custom' && $this->report_from && $this->report_to) {
+            // The latest window that has ended by the send time; From after To means it runs overnight.
+            $end = $to->startOfDay()->setTimeFromTimeString($this->report_to);
+            if ($end->gt($to)) {
+                $end = $end->subDay();
+            }
+            $start = $end->startOfDay()->setTimeFromTimeString($this->report_from);
+            if ($start->gte($end)) {
+                $start = $start->subDay();
+            }
+
+            return [$start, $end];
+        }
+
+        return [$previous, $to];
     }
 
     public function seesAll(): bool
