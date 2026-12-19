@@ -136,21 +136,7 @@
 
 <div class="am-layout">
     {{-- Mini sidebar: the right side shows the active page --}}
-    <div class="card am-side mb-0">
-        <div class="nav flex-column am-tabs p-2" role="tablist">
-            <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-recipients" type="button" data-tab="recipients">
-                <i class="ri-group-line"></i><span>Recipients</span>
-                <span class="badge bg-primary-subtle text-primary ms-auto">{{ $recipients->count() }}</span>
-            </button>
-            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-sender" type="button" data-tab="sender">
-                <i class="ri-mail-settings-line"></i><span>Sender</span>
-                <span class="am-dot ms-auto {{ $isOn ? 'bg-success' : 'bg-secondary' }}" title="{{ $isOn ? 'Sending ON' : 'Sending OFF' }}"></span>
-            </button>
-            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-view" type="button" data-tab="view">
-                <i class="ri-eye-line"></i><span>View</span>
-            </button>
-        </div>
-    </div>
+    @include('admin.alert-mail._mini-nav', ['current' => 'index', 'recipientCount' => $recipients->count()])
 
 <div class="card mb-0 am-main">
     <div class="card-body tab-content p-3 p-md-4">
@@ -450,10 +436,6 @@
                             <tr id="noMatch" hidden><td colspan="{{ count($groups) + 5 }}" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
                             </tbody>
                         </table>
-                    </div>
-                    <div class="d-flex flex-wrap gap-2 mt-3">
-                        <a href="{{ route('alert-mail.who') }}" class="btn btn-sm btn-outline-primary"><i class="ri-calendar-schedule-line"></i> Who gets what, when</a>
-                        <a href="{{ route('alert-mail.logs') }}" class="btn btn-sm btn-outline-secondary"><i class="ri-file-list-3-line"></i> Mail logs</a>
                     </div>
 
         </div>

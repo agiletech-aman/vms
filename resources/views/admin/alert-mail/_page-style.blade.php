@@ -10,4 +10,12 @@
     .bg-warning-subtle { background: rgba(var(--bs-warning-rgb), .15) !important; }
     .bg-danger-subtle  { background: rgba(var(--bs-danger-rgb), .12) !important; }
     .bg-info-subtle    { background: rgba(var(--bs-info-rgb), .14) !important; }
+    .am-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 16px; align-items: start; }
+    @media (max-width: 991.98px) { .am-layout { grid-template-columns: 1fr; } }
+    .am-side { position: sticky; top: 80px; }
+    .am-side .nav-link { display: flex; align-items: center; gap: 10px; text-align: left; border: 0; border-radius: 8px; padding: 10px 12px; margin-bottom: 2px; color: #495057; font-weight: 600; }
+    .am-side .nav-link i { font-size: 18px; }
+    .am-side .nav-link:hover { background: #f4f5f7; }
+    .am-side .nav-link.active { background: rgba(var(--bs-primary-rgb), .1); color: var(--bs-primary); border: 0; }
+    .am-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 </style>

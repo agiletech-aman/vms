@@ -40,7 +40,18 @@ class AlertMailController extends Controller
         }
         ksort($timeline);
 
-        return view('admin.alert-mail.who', compact('timeline'));
+        return view('admin.alert-mail.who', compact('timeline') + $this->navData());
+    }
+
+    /** Values the Alert Mail mini sidebar shows. */
+    private function navData(): array
+    {
+        $settings = AlertMailSetting::current();
+
+        return [
+            'recipientCount' => AlertMailRecipient::count(),
+            'isOn'           => $settings->enabled && $settings->isConfigured(),
+        ];
     }
 
     /** Log of every alert mail sent or failed, newest first, with filters. */
@@ -75,7 +86,7 @@ class AlertMailController extends Controller
             'filters' => $filters,
             'stats'   => $stats,
             'types'   => \App\Models\AlertMailLog::TYPES,
-        ]);
+        ] + $this->navData());
     }
 
     public function saveSettings(Request $request)
