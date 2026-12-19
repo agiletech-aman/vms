@@ -12,9 +12,9 @@
 <div class="card am-side mb-0">
     <div class="nav flex-column am-tabs p-2" role="tablist">
         @foreach ([
-            'recipients' => ['ri-group-line', 'Recipients'],
+            'recipients' => ['ri-user-add-line', 'Add Recipient'],
             'sender'     => ['ri-mail-settings-line', 'Sender'],
-            'view'       => ['ri-eye-line', 'View'],
+            'view'       => ['ri-group-line', 'Recipients'],
         ] as $tab => [$icon, $label])
             @if ($onIndex)
                 <button class="nav-link {{ $tab === 'recipients' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-{{ $tab }}" type="button" data-tab="{{ $tab }}">
@@ -22,7 +22,7 @@
                 <a class="nav-link" href="{{ route('alert-mail.index') }}#{{ $tab }}">
             @endif
                 <i class="{{ $icon }}"></i><span>{{ $label }}</span>
-                @if ($tab === 'recipients')
+                @if ($tab === 'view')
                     <span class="badge bg-primary-subtle text-primary ms-auto">{{ $recipientCount }}</span>
                 @elseif ($tab === 'sender')
                     <span class="am-dot ms-auto {{ $isOn ? 'bg-success' : 'bg-secondary' }}" title="{{ $isOn ? 'Sending ON' : 'Sending OFF' }}"></span>
