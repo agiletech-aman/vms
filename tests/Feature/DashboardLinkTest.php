@@ -63,13 +63,24 @@ class DashboardLinkTest extends TestCase
         $link = $res->json('link');
         $this->assertGuest();
 
-        $this->get($link)->assertRedirect(route('nms.pages.region.detail', 'BHOPAL'));
+        $this->get($link)->assertRedirect(route('alert.management', 'fire'));
+        $this->assertSame('BHOPAL', session('ro_region_name'));
         $this->assertAuthenticatedAs($ro);
         $this->assertSame('secret123', decrypt(session('lynkit_pwd')));
 
         auth()->logout();
         $this->get($link)->assertRedirect('/login');
         $this->assertGuest();
+    }
+
+    public function test_optional_type_opens_that_alert_page(): void
+    {
+        $this->user('ro@example.com', 'region_officer');
+
+        $link = $this->postJson('/api/dashboard-link', ['email' => 'ro@example.com', 'password' => 'secret123', 'type' => 'co2'])->json('link');
+        $this->get($link)->assertRedirect(route('alert.management', 'co2'));
+
+        $this->postJson('/api/dashboard-link', ['email' => 'ro@example.com', 'password' => 'secret123', 'type' => 'xyz'])->assertStatus(422);
     }
 
     public function test_wrong_password_other_roles_and_tampered_links_are_refused(): void
