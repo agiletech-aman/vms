@@ -79,6 +79,8 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
 
         /* ALERT MAIL — sender SMTP + recipients */
         Route::get('/alert-mail',                          [\App\Http\Controllers\AlertMailController::class, 'index'])->name('alert-mail.index');
+        Route::get('/alert-mail/who-gets-what',            [\App\Http\Controllers\AlertMailController::class, 'whoGetsWhat'])->name('alert-mail.who');
+        Route::get('/alert-mail/logs',                     [\App\Http\Controllers\AlertMailController::class, 'logs'])->name('alert-mail.logs');
         Route::post('/alert-mail/settings',                [\App\Http\Controllers\AlertMailController::class, 'saveSettings'])->name('alert-mail.settings');
         Route::post('/alert-mail/schedule',                [\App\Http\Controllers\AlertMailController::class, 'saveSchedule'])->name('alert-mail.schedule');
         Route::post('/alert-mail/instant',                 [\App\Http\Controllers\AlertMailController::class, 'saveInstant'])->name('alert-mail.instant');

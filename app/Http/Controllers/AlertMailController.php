@@ -26,6 +26,58 @@ class AlertMailController extends Controller
         ]);
     }
 
+    /** "Who gets what, when": active recipients grouped by send time (IST). */
+    public function whoGetsWhat()
+    {
+        $timeline = [];
+        foreach (AlertMailRecipient::where('active', true)->orderBy('email')->get() as $rcp) {
+            if (!$rcp->reportSheets() && !$rcp->offline && !$rcp->escalation) {
+                continue;
+            }
+            foreach ($rcp->reportTimes() as $t) {
+                $timeline[$t][] = $rcp;
+            }
+        }
+        ksort($timeline);
+
+        return view('admin.alert-mail.who', compact('timeline'));
+    }
+
+    /** Log of every alert mail sent or failed, newest first, with filters. */
+    public function logs(Request $request)
+    {
+        $filters = $request->validate([
+            'type'   => ['nullable', Rule::in(array_keys(\App\Models\AlertMailLog::TYPES))],
+            'status' => ['nullable', Rule::in(['sent', 'failed'])],
+            'email'  => 'nullable|string|max:255',
+            'from'   => 'nullable|date',
+            'to'     => 'nullable|date',
+        ]);
+        $tz = 'Asia/Kolkata';
+        $utc = fn ($d, $end) => \Carbon\Carbon::parse($d, $tz)->{$end ? 'endOfDay' : 'startOfDay'}()->utc();
+
+        $query = \App\Models\AlertMailLog::query()
+            ->when($filters['type'] ?? null, fn ($q, $v) => $q->where('type', $v))
+            ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
+            ->when($filters['email'] ?? null, fn ($q, $v) => $q->where('recipients', 'like', '%' . addcslashes($v, '%_\\') . '%'))
+            ->when($filters['from'] ?? null, fn ($q, $v) => $q->where('created_at', '>=', $utc($v, false)))
+            ->when($filters['to'] ?? null, fn ($q, $v) => $q->where('created_at', '<=', $utc($v, true)));
+
+        $today = \App\Models\AlertMailLog::where('created_at', '>=', now($tz)->startOfDay()->utc());
+        $stats = [
+            'today'  => (clone $today)->where('status', 'sent')->count(),
+            'failed' => (clone $today)->where('status', 'failed')->count(),
+            'people' => (clone $today)->where('status', 'sent')->sum('recipient_count'),
+        ];
+
+        return view('admin.alert-mail.logs', [
+            'logs'    => $query->orderByDesc('id')->paginate(50)->withQueryString(),
+            'filters' => $filters,
+            'stats'   => $stats,
+            'types'   => \App\Models\AlertMailLog::TYPES,
+        ]);
+    }
+
     public function saveSettings(Request $request)
     {
         $data = $request->validate([

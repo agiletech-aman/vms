@@ -24,6 +24,9 @@ class Kernel extends ConsoleKernel
     {
         // $schedule->command('inspire')->hourly();
         $schedule->command('logs:clear-old')->daily();
+        // Alert Mail Logs page: keep the last 90 days.
+        $schedule->call(fn () => \App\Models\AlertMailLog::where('created_at', '<', now()->subDays(\App\Models\AlertMailLog::KEEP_DAYS))->delete())
+            ->daily()->name('alert-mail-logs:prune')->withoutOverlapping();
         $schedule->command('alerts:sync-camera')->everyMinute()->withoutOverlapping(15)->runInBackground();
         $schedule->command('alerts:sync-sensor')->everyMinute()->withoutOverlapping(15)->runInBackground();
         // Excel alert report + device offline report at the IST times chosen in the Alert Mail module

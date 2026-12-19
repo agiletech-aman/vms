@@ -75,6 +75,7 @@ class AlertMailRecipientScopeTest extends TestCase
             $table->timestamps();
         });
         Schema::create('users', fn (Blueprint $table) => $table->id());
+        \Illuminate\Support\Facades\Artisan::call('migrate', ['--path' => 'database/migrations/2026_12_19_000002_create_alert_mail_logs_table.php', '--force' => true]);
         \Illuminate\Support\Facades\Artisan::call('migrate', ['--path' => 'database/migrations/2026_11_05_000002_create_camera_alerts_tables.php', '--force' => true]);
         Schema::create('sensor_alerts', function (Blueprint $table) {
             $table->id();
@@ -240,5 +241,20 @@ class AlertMailRecipientScopeTest extends TestCase
 
         $this->assertSame([], app(AlertMailService::class)->sendEscalationReport());
         Mail::assertNothingSent();
+    }
+
+    public function test_each_sent_mail_is_logged_with_its_recipients(): void
+    {
+        $this->recipient('admin@test.local');
+        $this->recipient('mohali@test.local', 'warehouse', [1]);
+
+        app(AlertMailService::class)->sendGasDigest();
+
+        $logs = \App\Models\AlertMailLog::orderBy('id')->get();
+        $this->assertCount(2, $logs);
+        $this->assertSame(['gas', 'gas'], $logs->pluck('type')->all());
+        $this->assertSame(['sent', 'sent'], $logs->pluck('status')->all());
+        $this->assertEqualsCanonicalizing(['admin@test.local', 'mohali@test.local'], $logs->pluck('recipients')->all());
+        $this->assertStringStartsWith('[CO2/PH3]', $logs[0]->subject);
     }
 }
