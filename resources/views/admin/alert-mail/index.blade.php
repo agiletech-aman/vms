@@ -122,7 +122,7 @@
     @foreach ([
         ['ri-group-line', 'primary', $activeCount . ' / ' . $recipients->count(), 'Active recipients'],
         ['ri-time-line', 'success', count($timeline), 'Send times in use'],
-        ['ri-calendar-schedule-line', 'warning', $recipients->filter->hasOwnSchedule()->count(), 'Own schedules'],
+        ['ri-calendar-check-line', 'warning', $recipients->filter->hasOwnSchedule()->count(), 'Own schedules'],
         ['ri-user-star-line', 'info', $recipients->reject->seesAll()->count(), 'Warehouse / regional managers'],
     ] as [$icon, $color, $val, $label])
         <div class="col-6 col-xl-3">
@@ -398,7 +398,7 @@
                                                 data-warehouses='@json($r->warehouse_ids ?? [])'
                                                 data-regions='@json($r->region_names ?? [])'>Edit</button>
                                         <div class="mt-1 text-muted">
-                                            <i class="ri-calendar-schedule-line"></i>
+                                            <i class="ri-calendar-check-line"></i>
                                             {{ $r->scheduleSummary() }}
                                             @unless ($r->hasOwnSchedule())<span class="fst-italic">(default)</span>@endunless
                                         </div>

@@ -1,5 +1,14 @@
 {{-- Alert Mail mini sidebar. On the Alert Mail page the first three are tabs; elsewhere they link back to it. --}}
 @php $onIndex = $current === 'index'; @endphp
+@once
+<style>
+    /* Full height and sticky: stays in view while the page scrolls. */
+    .am-side { position: sticky !important; top: 80px; height: calc(100vh - 100px); overflow-y: auto; }
+    .am-side .nav-link { width: 100%; background: transparent; }
+    .am-side .nav-link.active { background: rgba(var(--bs-primary-rgb), .1); }
+    @media (max-width: 991.98px) { .am-side { position: static !important; height: auto; } }
+</style>
+@endonce
 <div class="card am-side mb-0">
     <div class="nav flex-column am-tabs p-2" role="tablist">
         @foreach ([
@@ -21,7 +30,7 @@
             {!! $onIndex ? '</button>' : '</a>' !!}
         @endforeach
         <a class="nav-link {{ $current === 'who' ? 'active' : '' }}" href="{{ route('alert-mail.who') }}">
-            <i class="ri-calendar-schedule-line"></i><span>Who Gets What</span>
+            <i class="ri-calendar-check-line"></i><span>Who Gets What</span>
         </a>
         <a class="nav-link {{ $current === 'logs' ? 'active' : '' }}" href="{{ route('alert-mail.logs') }}">
             <i class="ri-file-list-3-line"></i><span>Mail Logs</span>
