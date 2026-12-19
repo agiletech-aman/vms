@@ -345,7 +345,7 @@ class AlertMailController extends Controller
     /**
      * Own days and times from the add form or the schedule dialog.
      * All days ticked / blank times are stored as null = the default schedule.
-     * @return array{days: ?array, report_times: ?array, offline_times: null, report_days: ?int}|string the values, or an error message
+     * @return array{days: ?array, report_times: ?array, offline_times: null, report_days: null, report_period: ?string, report_from: ?string, report_to: ?string}|string the values, or an error message
      */
     private static function scheduleFrom(Request $request): array|string
     {
@@ -355,11 +355,18 @@ class AlertMailController extends Controller
         }
         $times = AlertMailSetting::normalizeTimes($raw);
 
-        $reportDays = trim((string) $request->input('report_days'));
-        if ($reportDays !== '' && (!ctype_digit($reportDays) || (int) $reportDays < 1 || (int) $reportDays > 365)) {
-            return 'Data of last (days) must be a whole number from 1 to 365, or blank.';
+        $period = (string) $request->input('report_period', '');
+        if (!isset(AlertMailRecipient::PERIODS[$period]) && !preg_match('/^([1-9]\d{0,2})d$/', $period)) {
+            return 'Choose a valid time period.';
         }
-        $reportDays = $reportDays === '' ? null : (int) $reportDays;
+        $from = $to = null;
+        if ($period === 'custom') {
+            $from = AlertMailSetting::normalizeTimes([(string) $request->input('report_from')])[0] ?? null;
+            $to   = AlertMailSetting::normalizeTimes([(string) $request->input('report_to')])[0] ?? null;
+            if (!$from || !$to || $from === $to) {
+                return 'For a custom time period enter different From and To times (HH:MM).';
+            }
+        }
 
         $days = array_values(array_unique(array_intersect(
             array_keys(AlertMailRecipient::DAYS),
@@ -374,7 +381,10 @@ class AlertMailController extends Controller
             'days'          => count($days) === count(AlertMailRecipient::DAYS) ? null : $days,
             'report_times'  => $times ?: null, // one set of times for both reports
             'offline_times' => null,
-            'report_days'   => $reportDays,
+            'report_days'   => null, // replaced by report_period
+            'report_period' => $period === '' ? null : $period,
+            'report_from'   => $from,
+            'report_to'     => $to,
         ];
     }
 
