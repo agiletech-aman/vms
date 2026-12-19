@@ -47,6 +47,8 @@
     .am-tabs .nav-link.active { color: var(--bs-primary); border-bottom-color: var(--bs-primary); background: transparent; }
     .am-tabs .nav-link .badge { font-weight: 600; }
     .am-block { border: 1px solid rgba(0,0,0,.08); border-radius: 12px; padding: 18px; height: 100%; }
+    /* Sender tab stacks several blocks in one column: 100% height made the last one spill out of the card. */
+    #tab-sender .am-block { height: auto; }
     .am-block-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
     .am-block-head .ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; flex-shrink: 0; }
     .am-chips { display: flex; flex-wrap: wrap; gap: 8px; min-height: 38px; }
