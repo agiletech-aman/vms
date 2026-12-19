@@ -46,6 +46,10 @@ Route::get('/gate-wb-activity/today', [NmsPagesController::class, 'getGateWbActi
 Route::get('/alert-image/{alert}', [\App\Http\Controllers\AlertManagementController::class, 'mailSnapshot'])
     ->middleware(['signed', 'throttle:120,1'])->name('alert.image');
 
+// One-time dashboard link from POST /api/dashboard-link: logs the manager in.
+Route::get('/dashboard-link/{token}', [\App\Http\Controllers\Auth\DashboardLinkController::class, 'open'])
+    ->middleware(['signed', 'throttle:30,1'])->name('dashboard.link');
+
 Route::middleware(['auth', 'warehouse.officer'])->group(function () {
 
     /* DASHBOARD AJAX API */

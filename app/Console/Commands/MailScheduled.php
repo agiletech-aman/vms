@@ -47,6 +47,13 @@ class MailScheduled extends Command
             $this->runMail('offline report', fn (AlertMailService $m) => $m->sendOfflineReport($offlineIds));
         }
 
+        $escalationIds = $recipients
+            ->filter(fn (AlertMailRecipient $r) => $r->escalation && in_array($hm, $r->reportTimes(), true))
+            ->pluck('id')->all();
+        if ($escalationIds && Cache::add("alert-mail:escalation:{$key}", 1, 7200)) {
+            $this->runMail('escalation report', fn (AlertMailService $m) => $m->sendEscalationReport($escalationIds));
+        }
+
         return self::SUCCESS;
     }
 

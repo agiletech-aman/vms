@@ -70,9 +70,12 @@ class AlertMailRecipientScopeTest extends TestCase
             $table->boolean('camera')->default(true);
             $table->boolean('face')->default(true);
             $table->boolean('offline')->default(true);
+            $table->boolean('escalation')->default(false);
             $table->boolean('active')->default(true);
             $table->timestamps();
         });
+        Schema::create('users', fn (Blueprint $table) => $table->id());
+        \Illuminate\Support\Facades\Artisan::call('migrate', ['--path' => 'database/migrations/2026_11_05_000002_create_camera_alerts_tables.php', '--force' => true]);
         Schema::create('sensor_alerts', function (Blueprint $table) {
             $table->id();
             $table->string('sensor_device_id');
@@ -192,5 +195,50 @@ class AlertMailRecipientScopeTest extends TestCase
         $this->assertSame(['WH002', 'WH003'], $codes($manager));
         $this->assertSame([], $codes($empty));
         $this->assertSame(['WH001', 'WH002', 'WH003'], $codes($admin));
+    }
+
+    public function test_escalation_report_lists_only_alerts_open_for_24_hours_per_manager(): void
+    {
+        config(['alerts.show_from' => null]);
+        $now = now();
+        // Gas alerts from setUp started now: too new. Make WH001's 25 h old and WH002's 25 h old but closed.
+        SensorAlert::where('warehouse_code', 'WH001')->update(['start_time' => $now->copy()->subHours(25)]);
+        SensorAlert::where('warehouse_code', 'WH002')->update(['start_time' => $now->copy()->subHours(25), 'status' => 'closed']);
+        $fire = fn (string $code, int $hours, array $extra = []) => CameraAlert::create($extra + [
+            'type' => 'fire', 'warehouse_code' => $code, 'device_key' => "cam-$code-$hours", 'status' => 'Pending',
+            'first_seen_at' => $now->copy()->subHours($hours), 'last_seen_at' => $now->copy()->subHours($hours),
+        ]);
+        $fire('WH002', 30);                                                   // open 30 h: escalated
+        $fire('WH002', 23);                                                   // only 23 h
+        $fire('WH003', 30, ['status' => 'Acknowledged', 'remark' => 'done']); // closed with a remark
+
+        AlertMailRecipient::create(['email' => 'admin@test.local', 'escalation' => true]);
+        AlertMailRecipient::create(['email' => 'mohali@test.local', 'scope' => 'warehouse', 'warehouse_ids' => [1], 'escalation' => true]);
+        AlertMailRecipient::create(['email' => 'nashik@test.local', 'scope' => 'warehouse', 'warehouse_ids' => [3], 'escalation' => true]);
+        AlertMailRecipient::create(['email' => 'off@test.local']);
+
+        $counts = app(AlertMailService::class)->sendEscalationReport();
+
+        $this->assertSame(1, $counts['Fire']);
+        $this->assertSame(1, $counts['CO2']);
+        $summary = function (string $email) {
+            $rows = null;
+            Mail::assertSent(AlertMail::class, function (AlertMail $m) use ($email, &$rows) {
+                if ($m->hasTo($email)) { $rows = array_column($m->rows, 'Open 24+ hours', 'Alert'); }
+                return true;
+            });
+            return $rows;
+        };
+        $this->assertSame(['Fire' => '1', 'CO2' => '1'], $summary('admin@test.local'));
+        $this->assertSame(['CO2' => '1'], $summary('mohali@test.local'));
+        Mail::assertNotSent(AlertMail::class, fn (AlertMail $m) => $m->hasTo('nashik@test.local') || $m->hasTo('off@test.local'));
+    }
+
+    public function test_escalation_report_is_not_sent_when_nothing_is_24_hours_old(): void
+    {
+        AlertMailRecipient::create(['email' => 'admin@test.local', 'escalation' => true]);
+
+        $this->assertSame([], app(AlertMailService::class)->sendEscalationReport());
+        Mail::assertNothingSent();
     }
 }

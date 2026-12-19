@@ -68,6 +68,61 @@ class AlertReportService
         return $sheets;
     }
 
+    /**
+     * Alerts started more than 24 hours before $now and still not closed:
+     * fire / smoke / rodent without a remark, CO2 / PH3 not closed.
+     * Alerts with no activity since config('alerts.show_from') are left out, as in Alert Management.
+     * @return array<string, array<int, array<string, string>>> sheet title => rows
+     */
+    public function escalationSheets(CarbonImmutable $now): array
+    {
+        $cutoff = $this->db($now->subHours(24));
+        $from = config('alerts.show_from')
+            ? $this->db(CarbonImmutable::parse(config('alerts.show_from'), self::TZ)->startOfDay())
+            : null;
+        $openFor = fn ($at) => $at ? (string) (int) floor($at->diffInMinutes($now, true) / 60) : '-';
+
+        $sheets = [];
+        foreach (['fire' => 'Fire', 'smoke' => 'Smoke', 'rodent' => 'Rodent'] as $type => $title) {
+            $sheets[$title] = CameraAlert::where('type', $type)
+                ->whereNull('remark')
+                ->where('first_seen_at', '<=', $cutoff)
+                ->when($from, fn ($q) => $q->where('last_seen_at', '>=', $from))
+                ->orderBy('first_seen_at')
+                ->get()
+                ->map(fn (CameraAlert $a) => [
+                    'Detected At'    => $this->time($a->first_seen_at),
+                    'Open For (hrs)' => $openFor($a->first_seen_at),
+                    'Warehouse'      => (string) $a->warehouse_code,
+                    'Warehouse Name' => (string) ($a->warehouse_name ?? ''),
+                    'Camera'         => (string) ($a->device_label ?? $a->device_key),
+                    'Status'         => (string) $a->status,
+                    'Image'          => $a->imageUrl(),
+                ])->values()->all();
+        }
+        foreach ([SensorAlert::TYPE_CO2 => 'CO2', SensorAlert::TYPE_PH3 => 'PH3'] as $type => $title) {
+            $sheets[$title] = SensorAlert::where('device_type', $type)
+                ->where('status', '!=', SensorAlert::STATUS_CLOSED)
+                ->where('start_time', '<=', $cutoff)
+                ->when($from, fn ($q) => $q->where('last_reading_at', '>=', $from))
+                ->orderBy('start_time')
+                ->get()
+                ->map(fn (SensorAlert $a) => [
+                    'Started At'     => $this->time($a->start_time),
+                    'Open For (hrs)' => $openFor($a->start_time),
+                    'Level'          => ucfirst($a->level),
+                    'Warehouse'      => (string) $a->warehouse_code,
+                    'Warehouse Name' => (string) ($a->warehouse_name ?? ''),
+                    'Sensor'         => (string) ($a->device_label ?? $a->sensor_device_id),
+                    'Max Reading'    => (string) $a->max_reading,
+                    'Last Reading'   => (string) $a->last_reading,
+                    'Status'         => ucfirst(str_replace('_', ' ', $a->status)),
+                ])->values()->all();
+        }
+
+        return $sheets;
+    }
+
     /** Writes the workbook and returns its binary contents. */
     public function workbook(array $sheets): string
     {

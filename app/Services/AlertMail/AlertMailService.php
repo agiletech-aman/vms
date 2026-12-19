@@ -304,6 +304,46 @@ class AlertMailService
         return $sent ? $counts : [];
     }
 
+    /**
+     * Escalation report: alerts still open 24 hours after they started, sent at the recipient's
+     * report times to recipients with "Escalation Report" on, each seeing only their warehouses.
+     * Nothing is sent when no alert is that old.
+     * @return array<string, int> sheet => count, or [] if nothing was sent
+     */
+    public function sendEscalationReport(?array $onlyIds = null): array
+    {
+        $now = now(self::TZ);
+        $sheets = app(AlertReportService::class)->escalationSheets($now->toImmutable());
+        $counts = array_map('count', $sheets);
+        if (array_sum($counts) === 0) {
+            return [];
+        }
+
+        $sent = $this->deliver('escalation', function (?AlertMailRecipient $r) use ($sheets, $now) {
+            $mine = array_filter($this->sheetsFor($r, $sheets));
+            if ($mine === []) {
+                return null;
+            }
+            $summary = [];
+            foreach ($mine as $title => $rows) {
+                $summary[] = ['Alert' => $title, 'Open 24+ hours' => (string) count($rows)];
+            }
+            $total = array_sum(array_map('count', $mine));
+
+            return new AlertMail(
+                "[ESCALATION] {$total} alert(s) open for more than 24 hours - " . $now->format('d M Y h:i A'),
+                'Escalation Report',
+                "{$total} alert(s) were raised more than 24 hours ago and are still not closed, as of " . $now->format('d M Y, h:i A') . ' IST. Please close them in Alert Management. Details are in the attached Excel file.',
+                $summary,
+                '#c0392b',
+                app(AlertReportService::class)->workbook($mine),
+                'escalation-' . $now->format('Y-m-d-Hi') . '.xlsx',
+            );
+        }, null, $onlyIds);
+
+        return $sent ? $counts : [];
+    }
+
     /** Offline count per device type (sensor sheets hold a count per warehouse). */
     private function offlineCounts(array $types, array $sheets): array
     {
