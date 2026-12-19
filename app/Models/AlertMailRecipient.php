@@ -25,6 +25,7 @@ class AlertMailRecipient extends Model
         'instant' => 'Instant Alerts',
         'report'  => 'Alert Report',
         'offline' => 'Device Offline Report',
+        'escalation' => 'Escalation Report',
     ];
 
     /** Group flags from the page switches: "instant" sets every instant group. */
@@ -33,6 +34,7 @@ class AlertMailRecipient extends Model
         $flags = array_fill_keys(self::INSTANT_GROUPS, $request->boolean('instant'));
         $flags['report']  = $request->boolean('report');
         $flags['offline'] = $request->boolean('offline');
+        $flags['escalation'] = $request->boolean('escalation');
 
         return $flags;
     }
@@ -78,6 +80,7 @@ class AlertMailRecipient extends Model
         'offline' => 'boolean',
         'device'  => 'boolean',
         'report'  => 'boolean',
+        'escalation' => 'boolean',
         'active' => 'boolean',
         'warehouse_ids' => 'array',
         'region_names'  => 'array',

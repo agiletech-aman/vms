@@ -9,7 +9,7 @@
     // View page: every send time in use, with the active recipients that get mail then.
     $timeline = [];
     foreach ($recipients->where('active', true) as $rcp) {
-        if (!$rcp->reportSheets() && !$rcp->offline) {
+        if (!$rcp->reportSheets() && !$rcp->offline && !$rcp->escalation) {
             continue;
         }
         foreach ($rcp->reportTimes() as $t) {
@@ -461,10 +461,12 @@
                 <div class="d-flex gap-2">
                     <button type="submit" form="sendReportNow" class="btn btn-sm btn-outline-success" onclick="return confirm('Send the alert report to all recipients now?')"><i class="ri-send-plane-line"></i> Send report now</button>
                     <button type="submit" form="sendOfflineNow" class="btn btn-sm btn-outline-warning" onclick="return confirm('Send the device offline report now?')"><i class="ri-send-plane-line"></i> Send offline now</button>
+                    <button type="submit" form="sendEscalationNow" class="btn btn-sm btn-outline-danger" onclick="return confirm('Send the escalation report (alerts open 24+ hours) now?')"><i class="ri-send-plane-line"></i> Send escalation now</button>
                 </div>
             </div>
             <form id="sendReportNow" action="{{ route('alert-mail.send-now') }}" method="POST" class="d-none">@csrf<input type="hidden" name="type" value="report"></form>
             <form id="sendOfflineNow" action="{{ route('alert-mail.send-now') }}" method="POST" class="d-none">@csrf<input type="hidden" name="type" value="offline"></form>
+            <form id="sendEscalationNow" action="{{ route('alert-mail.send-now') }}" method="POST" class="d-none">@csrf<input type="hidden" name="type" value="escalation"></form>
 
             @forelse ($timeline as $time => $list)
                 <div class="am-block mb-3" style="height:auto">
@@ -486,6 +488,7 @@
                                     <td class="small">
                                         @foreach ($rcp->reportSheets() as $sheet)<span class="badge bg-success-subtle text-success me-1">{{ $sheet }}</span>@endforeach
                                         @if ($rcp->offline)<span class="badge bg-warning-subtle text-warning-emphasis">Device Offline</span>@endif
+                                        @if ($rcp->escalation)<span class="badge bg-danger-subtle text-danger">Escalation</span>@endif
                                     </td>
                                 </tr>
                             @endforeach
@@ -577,7 +580,7 @@
                     <input type="number" name="report_days" min="1" max="365" class="form-control" placeholder="Blank = since previous send time">
                     <div class="form-text">How many days of alerts the alert report carries, up to the send time.</div>
                 </div>
-                <div class="small text-muted mt-3"><i class="ri-information-line"></i> What is sent follows the switches in the table: CO2/PH3, Fire/Smoke/Rodent and Unknown Face pick the report sheets; Device Offline turns the offline report on. Days and times apply to the alert report and the offline report; instant alerts still go out as they happen.</div>
+                <div class="small text-muted mt-3"><i class="ri-information-line"></i> What is sent follows the switches in the table: CO2/PH3, Fire/Smoke/Rodent and Unknown Face pick the report sheets; Device Offline turns the offline report on; Escalation Report sends alerts still open 24 hours after they started. Days and times apply to the alert report and the offline report; instant alerts still go out as they happen.</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>

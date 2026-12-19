@@ -43,3 +43,9 @@ Route::get('/warehouses', [DashboardApiController::class, 'getWarehouses']);
  * Optional ?warehouse_code=
  */
 Route::get('/alert-management/counts', [\App\Http\Controllers\AlertManagementController::class, 'counts']);
+
+/**
+ * Direct dashboard link for warehouse / regional managers: email + password -> one-time link (5 min).
+ */
+Route::post('/dashboard-link', [\App\Http\Controllers\Auth\DashboardLinkController::class, 'create'])
+    ->middleware('throttle:5,1');

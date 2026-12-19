@@ -383,16 +383,22 @@ class AlertMailController extends Controller
     /** Sends the alert report or device offline report right now (to the saved recipients). */
     public function sendNow(Request $request, AlertMailService $mail)
     {
-        $request->validate(['type' => ['required', Rule::in(['report', 'offline'])]]);
+        $request->validate(['type' => ['required', Rule::in(['report', 'offline', 'escalation'])]]);
 
         try {
-            $counts = $request->type === 'report' ? $mail->sendAlertReport() : $mail->sendOfflineReport();
+            $counts = match ($request->type) {
+                'report'     => $mail->sendAlertReport(),
+                'offline'    => $mail->sendOfflineReport(),
+                'escalation' => $mail->sendEscalationReport(),
+            };
         } catch (\Throwable $e) {
             return back()->with('error', 'Send failed: ' . $e->getMessage());
         }
 
         return $counts === []
-            ? back()->with('error', 'Not sent: check that sending is ON, SMTP, recipients and (for offline) device types.')
-            : back()->with('success', ($request->type === 'report' ? 'Alert report' : 'Device offline report') . ' sent.');
+            ? back()->with('error', $request->type === 'escalation'
+                ? 'Not sent: no alert has been open for 24 hours, or check that sending is ON, SMTP and recipients.'
+                : 'Not sent: check that sending is ON, SMTP, recipients and (for offline) device types.')
+            : back()->with('success', ['report' => 'Alert report', 'offline' => 'Device offline report', 'escalation' => 'Escalation report'][$request->type] . ' sent.');
     }
 }

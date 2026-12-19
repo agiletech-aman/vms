@@ -114,7 +114,16 @@ public function store(LoginRequest $request): RedirectResponse
     $request->authenticate();
     $request->session()->regenerate();
         session(['lynkit_pwd' => encrypt($request->password)]);
-    $user = Auth::user();
+
+    return $this->redirectAfterLogin(Auth::user());
+}
+
+/**
+ * Sets up the warehouse / region session and sends the user to their dashboard.
+ * Used by the login form and by the one-time dashboard link (DashboardLinkController).
+ */
+public function redirectAfterLogin($user): RedirectResponse
+{
 
     // Warehouse Officer: warehouse set in User Management first, then email lookup
     if ($user->hasRole('warehouse_officer')) {
