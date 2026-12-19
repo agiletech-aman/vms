@@ -430,7 +430,7 @@
                                 </tr>
                             @empty
                                 <tr><td colspan="{{ count($groups) + 5 }}" class="text-center text-muted py-5">
-                                    <i class="ri-mail-add-line fs-2 d-block mb-2"></i>No recipients yet. Add the first one under Recipients.
+                                    <i class="ri-mail-add-line fs-2 d-block mb-2"></i>No recipients yet. Add the first one under Add Recipient.
                                 </td></tr>
                             @endforelse
                             <tr id="noMatch" hidden><td colspan="{{ count($groups) + 5 }}" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
