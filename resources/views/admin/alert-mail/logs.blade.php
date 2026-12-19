@@ -10,7 +10,6 @@
         <h4 class="mb-1">Mail Logs</h4>
         <div class="text-muted small">Every alert e-mail: which mail, to whom and when (IST). Kept for {{ \App\Models\AlertMailLog::KEEP_DAYS }} days.</div>
     </div>
-    <a href="{{ route('alert-mail.who') }}" class="btn btn-sm btn-outline-primary"><i class="ri-calendar-schedule-line"></i> Who gets what, when</a>
 </div>
 
 <div class="row g-3 mb-3">
@@ -28,7 +27,9 @@
     @endforeach
 </div>
 
-<div class="card"><div class="card-body p-3 p-md-4">
+<div class="am-layout">
+@include('admin.alert-mail._mini-nav', ['current' => 'logs'])
+<div class="card mb-0"><div class="card-body p-3 p-md-4">
     <form method="GET" class="row g-2 align-items-end mb-3">
         <div class="col-md-3">
             <label class="form-label small fw-semibold mb-1">E-mail</label>
@@ -97,4 +98,5 @@
 
     <div class="mt-3">{{ $logs->links() }}</div>
 </div></div>
+</div>
 @endsection

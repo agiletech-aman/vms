@@ -10,12 +10,13 @@
         <h4 class="mb-1">Who Gets What, When</h4>
         <div class="text-muted small">Active recipients by send time (IST). Fire / Smoke / Rodent and Unknown Face mails also go out instantly. Change recipients on the <a href="{{ route('alert-mail.index') }}">Alert Mail</a> page.</div>
     </div>
-    <a href="{{ route('alert-mail.logs') }}" class="btn btn-sm btn-outline-secondary"><i class="ri-file-list-3-line"></i> Mail logs</a>
 </div>
 
 @include('admin.alert-mail._flash')
 
-<div class="card"><div class="card-body p-3 p-md-4">
+<div class="am-layout">
+@include('admin.alert-mail._mini-nav', ['current' => 'who'])
+<div class="card mb-0"><div class="card-body p-3 p-md-4">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div>
                 <h6 class="mb-1">Send now</h6>
@@ -63,4 +64,5 @@
             <div class="text-center text-muted py-5"><i class="ri-calendar-close-line fs-2 d-block mb-2"></i>No active recipient gets scheduled mail yet.</div>
         @endforelse
 </div></div>
+</div>
 @endsection

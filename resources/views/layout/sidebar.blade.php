@@ -375,22 +375,10 @@
                 <li class="menu-title">Alert Management</li>
                 @include('layout.sidebar-alert-management')
                 @if($isSuperAdmin)
-                <li class="{{ str_starts_with($currentRoute, 'alert-mail.') && !in_array($currentRoute, ['alert-mail.who', 'alert-mail.logs'], true) ? 'sb-active' : '' }}">
+                <li class="{{ str_starts_with($currentRoute, 'alert-mail.') ? 'sb-active' : '' }}">
                     <a href="{{ route('alert-mail.index') }}" class="waves-effect">
                         <i class="ri-mail-settings-line text-info"></i>
                         <span>Alert Mail</span>
-                    </a>
-                </li>
-                <li class="{{ $isActive('alert-mail.who') ? 'sb-active' : '' }}">
-                    <a href="{{ route('alert-mail.who') }}" class="waves-effect">
-                        <i class="ri-calendar-schedule-line text-success"></i>
-                        <span>Who Gets What, When</span>
-                    </a>
-                </li>
-                <li class="{{ $isActive('alert-mail.logs') ? 'sb-active' : '' }}">
-                    <a href="{{ route('alert-mail.logs') }}" class="waves-effect">
-                        <i class="ri-file-list-3-line text-danger"></i>
-                        <span>Mail Logs</span>
                     </a>
                 </li>
                 @endif
