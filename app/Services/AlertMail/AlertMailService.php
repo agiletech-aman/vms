@@ -3,6 +3,7 @@
 namespace App\Services\AlertMail;
 
 use App\Mail\AlertMail;
+use App\Models\AlertMailLog;
 use App\Models\AlertMailRecipient;
 use App\Models\AlertMailSetting;
 use App\Models\CameraAlert;
@@ -509,13 +510,20 @@ class AlertMailService
             throw new \RuntimeException('Save SMTP host, port and from address first.');
         }
 
-        $this->mailer($settings)->to($to)->send(new AlertMail(
-            '[TEST] Alert mail is working',
-            'Test Mail',
-            'If you can read this, alert e-mails from ' . config('app.name') . ' are configured correctly.',
-            [],
-            '#27ae60',
-        ));
+        $subject = '[TEST] Alert mail is working';
+        try {
+            $this->mailer($settings)->to($to)->send(new AlertMail(
+                $subject,
+                'Test Mail',
+                'If you can read this, alert e-mails from ' . config('app.name') . ' are configured correctly.',
+                [],
+                '#27ae60',
+            ));
+        } catch (\Throwable $e) {
+            AlertMailLog::record('test', $subject, [$to], $e->getMessage());
+            throw $e;
+        }
+        AlertMailLog::record('test', $subject, [$to]);
     }
 
     /**
@@ -589,9 +597,11 @@ class AlertMailService
                 }
                 $this->mailer($settings)->to($to)->send($mail);
                 $sent++;
+                AlertMailLog::record($group ?? 'report', $mail->subjectLine, $to);
             } catch (\Throwable $e) {
                 // One bad recipient must not stop the others.
                 Log::error('Alert mail failed', ['group' => $group, 'to' => $to, 'message' => $e->getMessage()]);
+                AlertMailLog::record($group ?? 'report', isset($mail) ? $mail->subjectLine : '(mail not built)', $to, $e->getMessage());
             }
         }
 
