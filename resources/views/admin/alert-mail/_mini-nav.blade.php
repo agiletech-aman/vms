@@ -2,7 +2,9 @@
 @php $onIndex = $current === 'index'; @endphp
 @once
 <style>
-    /* Full height and sticky: stays in view while the page scrolls. */
+    /* Full height and sticky: stays in view while the page scrolls. The theme sets
+       .main-content { overflow: hidden }, which stops sticky; clip looks the same but lets it work. */
+    .main-content { overflow: clip; }
     .am-side { position: sticky !important; top: 80px; height: calc(100vh - 100px); overflow-y: auto; }
     .am-side .nav-link { width: 100%; background: transparent; }
     .am-side .nav-link.active { background: rgba(var(--bs-primary-rgb), .1); }
