@@ -39,10 +39,12 @@ class UserManagementController extends Controller
             $warehouse = null; // warehouse of another region: the region filter wins
         }
 
-        $perPage = $request->get('per_page');
+        // Remember the choice, so a refresh or coming back to the page keeps it
+        $perPage = $request->get('per_page') ?? session('users_per_page');
         if ($perPage !== 'all') {
             $perPage = in_array((int) $perPage, self::PER_PAGE_OPTIONS, true) ? (int) $perPage : self::DEFAULT_PER_PAGE;
         }
+        session(['users_per_page' => $perPage]);
 
         $query = User::with('roles', 'region', 'warehouse.region')->orderBy('name');
 
@@ -58,9 +60,7 @@ class UserManagementController extends Controller
         }
 
         if ($warehouse) {
-            // The warehouse already implies its region
-            $autoIds = $this->autoAssignedUserIds($warehouse->warehouse);
-            $query->where(fn ($q) => $q->where('warehouse_id', $warehouse->id)->orWhereIn('id', $autoIds));
+            $query->whereIn('id', $this->userIdsShownInWarehouse($warehouse->warehouse, $regionId));
         } elseif ($regionId) {
             $query->where(function ($q) use ($regionId) {
                 $q->where('region_id', $regionId)
@@ -81,7 +81,10 @@ class UserManagementController extends Controller
             'roleNames'  => $roleNames,
             'regions'    => Region::orderBy('name')->get(),
             'filters'    => ['q' => $search, 'role' => $role, 'region_id' => $regionId, 'warehouse_id' => $warehouse?->id],
-            'warehouses' => $warehouses,
+            // The same warehouse can be stored twice: offer it once, but keep the selected row
+            'warehouses' => $warehouses->sortBy(fn ($w) => $w->id === $warehouse?->id ? 0 : 1)
+                ->unique(fn ($w) => $this->warehouseKey($w->warehouse) . '|' . $w->region_id)
+                ->sortBy('warehouse', SORT_NATURAL | SORT_FLAG_CASE)->values(),
             'perPage'    => $perPage,
             'perPageOptions' => self::PER_PAGE_OPTIONS,
             'linkedWarehouseIds' => $this->linkedWarehouseIds(),
@@ -236,22 +239,31 @@ class UserManagementController extends Controller
     }
 
     /**
-     * Officers without a saved warehouse whose email lookup (the "auto" badge
-     * in the list) points to the given warehouse name.
+     * Warehouse officers whose Assignment column shows the given warehouse:
+     * the saved warehouse first, then the email lookup ("auto" badge). Matched
+     * by name, because the same warehouse can exist under more than one id.
      */
-    private function autoAssignedUserIds(?string $warehouseName): array
+    private function userIdsShownInWarehouse(?string $warehouseName, $regionId): array
     {
-        $wanted = mb_strtolower(trim((string) $warehouseName));
-        if ($wanted === '') {
-            return [];
-        }
+        $wanted = $this->warehouseKey($warehouseName);
 
-        return User::role('warehouse_officer')->whereNull('warehouse_id')->get(['id', 'email'])
-            ->filter(function ($user) use ($wanted) {
+        return User::role('warehouse_officer')->with('warehouse')->get(['id', 'email', 'warehouse_id'])
+            ->filter(function ($user) use ($wanted, $regionId) {
+                if ($user->warehouse?->warehouse) {
+                    return $this->warehouseKey($user->warehouse->warehouse) === $wanted
+                        && (!$regionId || (string) $user->warehouse->region_id === (string) $regionId);
+                }
                 $cached = Cache::get('wo_ids_' . str_replace(' ', '', strtolower(trim($user->email))));
-                return mb_strtolower(trim((string) ($cached['warehouse_name'] ?? ''))) === $wanted;
+                return !empty($cached['warehouse_name'])
+                    && $this->warehouseKey($cached['warehouse_name']) === $wanted;
             })
             ->pluck('id')->all();
+    }
+
+    /** Warehouse name without case and spacing differences */
+    private function warehouseKey(?string $name): string
+    {
+        return mb_strtolower(preg_replace('/\s+/', '', (string) $name));
     }
 
     /**
