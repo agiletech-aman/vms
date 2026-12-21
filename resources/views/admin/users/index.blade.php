@@ -54,7 +54,7 @@
 {{-- ── Summary cards (click to filter) ── --}}
 <div class="row g-3 mb-3">
     <div class="col-6 col-md-4 col-xl">
-        <a href="{{ route('users.index', array_filter(['q' => $filters['q'], 'region_id' => $filters['region_id']])) }}" class="text-reset text-decoration-none">
+        <a href="{{ route('users.index', array_filter(['q' => $filters['q'], 'region_id' => $filters['region_id'], 'warehouse_id' => $filters['warehouse_id'], 'per_page' => request('per_page')])) }}" class="text-reset text-decoration-none">
             <div class="card um-stat mb-0 {{ !$filters['role'] ? 'active' : '' }}">
                 <div class="card-body d-flex align-items-center gap-3">
                     <div class="um-icon bg-primary"><i class="ri-team-line"></i></div>
@@ -69,7 +69,7 @@
     @foreach($roleCounts as $name => $count)
         @php $ri = $roleInfo($name); @endphp
         <div class="col-6 col-md-4 col-xl">
-            <a href="{{ route('users.index', array_filter(['q' => $filters['q'], 'region_id' => $filters['region_id'], 'role' => $name])) }}" class="text-reset text-decoration-none">
+            <a href="{{ route('users.index', array_filter(['q' => $filters['q'], 'region_id' => $filters['region_id'], 'warehouse_id' => $filters['warehouse_id'], 'per_page' => request('per_page'), 'role' => $name])) }}" class="text-reset text-decoration-none">
                 <div class="card um-stat mb-0 {{ $filters['role'] === $name ? 'active' : '' }}">
                     <div class="card-body d-flex align-items-center gap-3">
                         <div class="um-icon {{ $ri['class'] }}"><i class="{{ $ri['icon'] }}"></i></div>
@@ -87,15 +87,15 @@
 {{-- ── Filters ── --}}
 <div class="card mb-3">
     <div class="card-body py-3">
-        <form method="GET" action="{{ route('users.index') }}" class="row g-2 align-items-end um-filters">
-            <div class="col-md-5">
+        <form method="GET" id="umFilterForm" action="{{ route('users.index') }}" class="row g-2 align-items-end um-filters">
+            <div class="col-md-4">
                 <label class="form-label small text-muted mb-1">Search</label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="ri-search-line"></i></span>
                     <input type="text" name="q" value="{{ $filters['q'] }}" class="form-control" placeholder="Name or email">
                 </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label class="form-label small text-muted mb-1">Role</label>
                 <select name="role" class="form-select">
                     <option value="">All roles</option>
@@ -106,16 +106,25 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label small text-muted mb-1">Region</label>
-                <select name="region_id" class="form-select">
+                <select name="region_id" id="umRegion" class="form-select">
                     <option value="">All regions</option>
                     @foreach($regions as $region)
                         <option value="{{ $region->id }}" @selected((string) $filters['region_id'] === (string) $region->id)>{{ $region->name }}</option>
                     @endforeach
                 </select>
             </div>
+            <div class="col-md-2">
+                <label class="form-label small text-muted mb-1">Warehouse</label>
+                <select name="warehouse_id" id="umWarehouse" class="form-select">
+                    <option value="">All warehouses</option>
+                    @foreach($warehouses as $wh)
+                        <option value="{{ $wh->id }}" data-region="{{ $wh->region_id }}" @selected((string) $filters['warehouse_id'] === (string) $wh->id)>{{ $wh->warehouse }}</option>
+                    @endforeach
+                </select>
+            </div>
             <div class="col-md-2 d-flex gap-2">
                 <button class="btn btn-primary flex-fill"><i class="ri-filter-3-line"></i> Filter</button>
-                @if($filters['q'] || $filters['role'] || $filters['region_id'])
+                @if($filters['q'] || $filters['role'] || $filters['region_id'] || $filters['warehouse_id'])
                     <a href="{{ route('users.index') }}" class="btn btn-light" title="Clear filters"><i class="ri-close-line"></i></a>
                 @endif
             </div>
@@ -125,6 +134,16 @@
 
 {{-- ── Users table ── --}}
 <div class="card">
+    <div class="card-header bg-transparent d-flex align-items-center gap-2">
+        <label for="umPerPage" class="small text-muted mb-0">Show</label>
+        <select name="per_page" id="umPerPage" form="umFilterForm" class="form-select form-select-sm w-auto">
+            @foreach($perPageOptions as $n)
+                <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
+            @endforeach
+            <option value="all" @selected($perPage === 'all')>All</option>
+        </select>
+        <span class="small text-muted">entries</span>
+    </div>
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table um-table mb-0">
@@ -293,6 +312,26 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    // "Show N entries": reload with the current filters, from page 1
+    document.getElementById('umPerPage').addEventListener('change', function () {
+        document.getElementById('umFilterForm').submit();
+    });
+
+    // Only offer warehouses of the selected region
+    var regionSel = document.getElementById('umRegion');
+    var whSel     = document.getElementById('umWarehouse');
+    var whOptions = Array.from(whSel.options);
+    function syncWarehouses() {
+        var region = regionSel.value, current = whSel.value;
+        whSel.replaceChildren.apply(whSel, whOptions.filter(function (o) {
+            return !o.value || !region || o.dataset.region === region;
+        }));
+        whSel.value = current;
+        if (whSel.selectedIndex < 0) whSel.value = '';
+    }
+    regionSel.addEventListener('change', syncWarehouses);
+    syncWarehouses();
+
     var modalEl = document.getElementById('deleteUserModal');
     var modal   = new bootstrap.Modal(modalEl);
     document.querySelectorAll('.js-delete').forEach(function (btn) {

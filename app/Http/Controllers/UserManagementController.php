@@ -16,6 +16,10 @@ use Spatie\Permission\Models\Permission;
 
 class UserManagementController extends Controller
 {
+    /** Choices of the "Show N entries" dropdown ("all" is offered as well) */
+    private const PER_PAGE_OPTIONS = [10, 15, 25, 50, 100];
+    private const DEFAULT_PER_PAGE = 15;
+
     /**
      * List users with search, filters and pagination
      */
@@ -28,6 +32,17 @@ class UserManagementController extends Controller
         $search   = trim((string) $request->get('q', ''));
         $role     = $request->get('role');
         $regionId = $request->get('region_id');
+
+        $warehouses = Warehouse::orderBy('warehouse')->get(['id', 'warehouse', 'region_id']);
+        $warehouse  = $warehouses->firstWhere('id', (int) $request->get('warehouse_id'));
+        if ($warehouse && $regionId && (string) $warehouse->region_id !== (string) $regionId) {
+            $warehouse = null; // warehouse of another region: the region filter wins
+        }
+
+        $perPage = $request->get('per_page');
+        if ($perPage !== 'all') {
+            $perPage = in_array((int) $perPage, self::PER_PAGE_OPTIONS, true) ? (int) $perPage : self::DEFAULT_PER_PAGE;
+        }
 
         $query = User::with('roles', 'region', 'warehouse.region')->orderBy('name');
 
@@ -42,7 +57,11 @@ class UserManagementController extends Controller
             $query->role($role);
         }
 
-        if ($regionId) {
+        if ($warehouse) {
+            // The warehouse already implies its region
+            $autoIds = $this->autoAssignedUserIds($warehouse->warehouse);
+            $query->where(fn ($q) => $q->where('warehouse_id', $warehouse->id)->orWhereIn('id', $autoIds));
+        } elseif ($regionId) {
             $query->where(function ($q) use ($regionId) {
                 $q->where('region_id', $regionId)
                   ->orWhereHas('warehouse', fn ($w) => $w->where('region_id', $regionId));
@@ -56,12 +75,15 @@ class UserManagementController extends Controller
         }
 
         return view('admin.users.index', [
-            'users'      => $query->paginate(15)->withQueryString(),
+            'users'      => $query->paginate($perPage === 'all' ? max(1, $query->count()) : $perPage)->withQueryString(),
             'totalUsers' => User::count(),
             'roleCounts' => $roleCounts,
             'roleNames'  => $roleNames,
             'regions'    => Region::orderBy('name')->get(),
-            'filters'    => ['q' => $search, 'role' => $role, 'region_id' => $regionId],
+            'filters'    => ['q' => $search, 'role' => $role, 'region_id' => $regionId, 'warehouse_id' => $warehouse?->id],
+            'warehouses' => $warehouses,
+            'perPage'    => $perPage,
+            'perPageOptions' => self::PER_PAGE_OPTIONS,
             'linkedWarehouseIds' => $this->linkedWarehouseIds(),
         ]);
     }
@@ -211,6 +233,25 @@ class UserManagementController extends Controller
         if (!auth()->user()->hasRole('superadmin')) {
             abort(403, 'Only SuperAdmin can access this section.');
         }
+    }
+
+    /**
+     * Officers without a saved warehouse whose email lookup (the "auto" badge
+     * in the list) points to the given warehouse name.
+     */
+    private function autoAssignedUserIds(?string $warehouseName): array
+    {
+        $wanted = mb_strtolower(trim((string) $warehouseName));
+        if ($wanted === '') {
+            return [];
+        }
+
+        return User::role('warehouse_officer')->whereNull('warehouse_id')->get(['id', 'email'])
+            ->filter(function ($user) use ($wanted) {
+                $cached = Cache::get('wo_ids_' . str_replace(' ', '', strtolower(trim($user->email))));
+                return mb_strtolower(trim((string) ($cached['warehouse_name'] ?? ''))) === $wanted;
+            })
+            ->pluck('id')->all();
     }
 
     /**
