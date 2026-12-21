@@ -14,8 +14,17 @@
     ];
 @endphp
 
+@push('scripts')
+    <script src="{{ asset('backends/assets/libs/select2/js/select2.min.js') }}"></script>
+@endpush
+
 @section('content')
+<link href="{{ asset('backends/assets/libs/select2/css/select2.min.css') }}" rel="stylesheet">
 <style>
+    /* Searchable dropdowns: same look as .form-select */
+    .um-filters .select2-container .select2-selection--single { height: calc(1.5em + .94rem + 2px); border: 1px solid var(--bs-border-color, #ced4da); border-radius: .25rem; display: flex; align-items: center; }
+    .um-filters .select2-container .select2-selection--single .select2-selection__rendered { flex: 1; min-width: 0; padding-left: .75rem; padding-right: 28px; line-height: 1.5; color: inherit; }
+    .um-filters .select2-container .select2-selection--single .select2-selection__arrow { height: 100%; top: 0; right: 6px; }
     .um-bg-purple { background-color: #6f42c1 !important; color: #fff; }
     .um-stat { cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; border: 1px solid transparent; }
     .um-stat:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.08); }
@@ -329,8 +338,27 @@ document.addEventListener('DOMContentLoaded', function () {
         whSel.value = current;
         if (whSel.selectedIndex < 0) whSel.value = '';
     }
-    regionSel.addEventListener('change', syncWarehouses);
     syncWarehouses();
+
+    // Type-to-search on region and warehouse (plain dropdowns if Select2 is missing)
+    if (window.jQuery && jQuery.fn.select2) {
+        var $both = jQuery([regionSel, whSel]);
+        $both.select2({ width: '100%' });
+        $both.on('select2:open', function () {
+            // jQuery 3.6+ does not focus the search box by itself
+            setTimeout(function () {
+                var box = document.querySelector('.select2-container--open .select2-search__field');
+                if (box) { box.placeholder = 'Type to search...'; box.focus(); }
+            }, 0);
+        });
+        // Select2 fires jQuery events only, so listen through jQuery
+        jQuery(regionSel).on('change', function () {
+            syncWarehouses();
+            jQuery(whSel).trigger('change.select2');
+        });
+    } else {
+        regionSel.addEventListener('change', syncWarehouses);
+    }
 
     var modalEl = document.getElementById('deleteUserModal');
     var modal   = new bootstrap.Modal(modalEl);
