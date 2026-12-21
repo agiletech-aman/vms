@@ -25,20 +25,27 @@ class UserManagementController extends Controller
 
         $roleNames = Role::orderBy('name')->pluck('name');
 
-        $search   = trim((string) $request->get('q', ''));
-        $role     = $request->get('role');
-        $regionId = $request->get('region_id');
+        $search      = trim((string) $request->get('q', ''));
+        $role        = $request->get('role');
+        $regionId    = $request->get('region_id');
+        $warehouseId = $request->get('warehouse_id');
+        $status      = $request->get('status');
+        $sort        = $request->get('sort', 'name');
+        $perPage     = in_array((int) $request->get('per_page'), [15, 25, 50, 100], true) ? (int) $request->get('per_page') : 15;
 
-        $query = User::with('roles', 'region', 'warehouse.region')->orderBy('name');
+        $query = User::with('roles', 'region', 'warehouse.region');
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%");
+                  ->orWhere('email', 'like', "%{$search}%")
+                  ->orWhereHas('warehouse', fn ($w) => $w->where('warehouse', 'like', "%{$search}%"));
             });
         }
 
-        if ($role && $roleNames->contains($role)) {
+        if ($role === 'none') {
+            $query->doesntHave('roles');
+        } elseif ($role && $roleNames->contains($role)) {
             $query->role($role);
         }
 
@@ -49,6 +56,33 @@ class UserManagementController extends Controller
             });
         }
 
+        if ($warehouseId) {
+            $query->where('warehouse_id', $warehouseId);
+        }
+
+        // Assignment status: warehouse officers need a warehouse, region officers a region
+        if ($status === 'assigned') {
+            $query->where(function ($q) {
+                $q->where(fn ($w) => $w->role('warehouse_officer')->whereNotNull('warehouse_id'))
+                  ->orWhere(fn ($r) => $r->role('region_officer')->whereNotNull('region_id'));
+            });
+        } elseif ($status === 'unassigned') {
+            $query->where(function ($q) {
+                $q->where(fn ($w) => $w->role('warehouse_officer')->whereNull('warehouse_id'))
+                  ->orWhere(fn ($r) => $r->role('region_officer')->whereNull('region_id'));
+            });
+        }
+
+        match ($sort) {
+            'name_desc' => $query->orderByDesc('name'),
+            'newest'    => $query->orderByDesc('created_at')->orderBy('name'),
+            'oldest'    => $query->orderBy('created_at')->orderBy('name'),
+            'warehouse' => $query->orderByRaw('(SELECT warehouse FROM warehouses WHERE warehouses.id = users.warehouse_id) IS NULL')
+                                 ->orderBy(Warehouse::select('warehouse')->whereColumn('warehouses.id', 'users.warehouse_id'))
+                                 ->orderBy('name'),
+            default     => $query->orderBy('name'),
+        };
+
         // Counts per role for the summary cards
         $roleCounts = [];
         foreach ($roleNames as $name) {
@@ -56,12 +90,17 @@ class UserManagementController extends Controller
         }
 
         return view('admin.users.index', [
-            'users'      => $query->paginate(15)->withQueryString(),
+            'users'      => $query->paginate($perPage)->withQueryString(),
             'totalUsers' => User::count(),
+            'noRoleCount' => User::doesntHave('roles')->count(),
             'roleCounts' => $roleCounts,
             'roleNames'  => $roleNames,
             'regions'    => Region::orderBy('name')->get(),
-            'filters'    => ['q' => $search, 'role' => $role, 'region_id' => $regionId],
+            'warehouses' => Warehouse::orderBy('warehouse')->get(['id', 'warehouse', 'region_id']),
+            'filters'    => [
+                'q' => $search, 'role' => $role, 'region_id' => $regionId, 'warehouse_id' => $warehouseId,
+                'status' => $status, 'sort' => $sort, 'per_page' => $perPage,
+            ],
             'linkedWarehouseIds' => $this->linkedWarehouseIds(),
         ]);
     }
