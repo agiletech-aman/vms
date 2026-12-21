@@ -63,7 +63,7 @@
 {{-- ── Summary cards (click to filter) ── --}}
 <div class="row g-3 mb-3">
     <div class="col-6 col-md-4 col-xl">
-        <a href="{{ route('users.index', array_filter(['q' => $filters['q'], 'region_id' => $filters['region_id'], 'warehouse_id' => $filters['warehouse_id'], 'per_page' => request('per_page')])) }}" class="text-reset text-decoration-none">
+        <a href="{{ route('users.index', array_filter(['q' => $filters['q'], 'region_id' => $filters['region_id'], 'warehouse_id' => $filters['warehouse_id'], 'per_page' => $perPage])) }}" class="text-reset text-decoration-none">
             <div class="card um-stat mb-0 {{ !$filters['role'] ? 'active' : '' }}">
                 <div class="card-body d-flex align-items-center gap-3">
                     <div class="um-icon bg-primary"><i class="ri-team-line"></i></div>
@@ -78,7 +78,7 @@
     @foreach($roleCounts as $name => $count)
         @php $ri = $roleInfo($name); @endphp
         <div class="col-6 col-md-4 col-xl">
-            <a href="{{ route('users.index', array_filter(['q' => $filters['q'], 'region_id' => $filters['region_id'], 'warehouse_id' => $filters['warehouse_id'], 'per_page' => request('per_page'), 'role' => $name])) }}" class="text-reset text-decoration-none">
+            <a href="{{ route('users.index', array_filter(['q' => $filters['q'], 'region_id' => $filters['region_id'], 'warehouse_id' => $filters['warehouse_id'], 'per_page' => $perPage, 'role' => $name])) }}" class="text-reset text-decoration-none">
                 <div class="card um-stat mb-0 {{ $filters['role'] === $name ? 'active' : '' }}">
                     <div class="card-body d-flex align-items-center gap-3">
                         <div class="um-icon {{ $ri['class'] }}"><i class="{{ $ri['icon'] }}"></i></div>
@@ -106,7 +106,7 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label small text-muted mb-1">Role</label>
-                <select name="role" class="form-select">
+                <select name="role" id="umRole" autocomplete="off" class="form-select">
                     <option value="">All roles</option>
                     @foreach($roleNames as $name)
                         <option value="{{ $name }}" @selected($filters['role'] === $name)>{{ $roleInfo($name)['label'] }}</option>
@@ -115,7 +115,7 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label small text-muted mb-1">Region</label>
-                <select name="region_id" id="umRegion" class="form-select">
+                <select name="region_id" id="umRegion" autocomplete="off" class="form-select">
                     <option value="">All regions</option>
                     @foreach($regions as $region)
                         <option value="{{ $region->id }}" @selected((string) $filters['region_id'] === (string) $region->id)>{{ $region->name }}</option>
@@ -124,7 +124,7 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label small text-muted mb-1">Warehouse</label>
-                <select name="warehouse_id" id="umWarehouse" class="form-select">
+                <select name="warehouse_id" id="umWarehouse" autocomplete="off" class="form-select">
                     <option value="">All warehouses</option>
                     @foreach($warehouses as $wh)
                         <option value="{{ $wh->id }}" data-region="{{ $wh->region_id }}" @selected((string) $filters['warehouse_id'] === (string) $wh->id)>{{ $wh->warehouse }}</option>
@@ -145,7 +145,7 @@
 <div class="card">
     <div class="card-header bg-transparent d-flex align-items-center gap-2">
         <label for="umPerPage" class="small text-muted mb-0">Show</label>
-        <select name="per_page" id="umPerPage" form="umFilterForm" class="form-select form-select-sm w-auto">
+        <select name="per_page" id="umPerPage" form="umFilterForm" autocomplete="off" class="form-select form-select-sm w-auto">
             @foreach($perPageOptions as $n)
                 <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
             @endforeach
@@ -322,9 +322,9 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     // "Show N entries": reload with the current filters, from page 1
-    document.getElementById('umPerPage').addEventListener('change', function () {
-        document.getElementById('umFilterForm').submit();
-    });
+    function applyFilters() { document.getElementById('umFilterForm').submit(); }
+    document.getElementById('umPerPage').addEventListener('change', applyFilters);
+    document.getElementById('umRole').addEventListener('change', applyFilters);
 
     // Only offer warehouses of the selected region
     var regionSel = document.getElementById('umRegion');
@@ -354,10 +354,12 @@ document.addEventListener('DOMContentLoaded', function () {
         // Select2 fires jQuery events only, so listen through jQuery
         jQuery(regionSel).on('change', function () {
             syncWarehouses();
-            jQuery(whSel).trigger('change.select2');
+            applyFilters();
         });
+        jQuery(whSel).on('change', applyFilters);
     } else {
-        regionSel.addEventListener('change', syncWarehouses);
+        regionSel.addEventListener('change', function () { syncWarehouses(); applyFilters(); });
+        whSel.addEventListener('change', applyFilters);
     }
 
     var modalEl = document.getElementById('deleteUserModal');
