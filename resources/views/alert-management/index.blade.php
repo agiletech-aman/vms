@@ -3,7 +3,10 @@
 @section('title', $config['title'])
 
 @section('content')
-@php $canRoRemark = \App\Http\Controllers\AlertManagementController::canRoRemark(); @endphp
+@php
+    $canRoRemark = \App\Http\Controllers\AlertManagementController::canRoRemark();
+    $canRoBulk   = \App\Http\Controllers\AlertManagementController::canRoBulkRemark();
+@endphp
 
 @include('alert-management._styles')
 
@@ -74,7 +77,7 @@
             <table class="am-table" id="amTable">
                 <thead>
                     <tr>
-                        @if($canRoRemark)<th><input type="checkbox" class="form-check-input" id="amRoCheckAll" title="Select all"></th>@endif
+                        @if($canRoBulk)<th><input type="checkbox" class="form-check-input" id="amRoCheckAll" title="Select all"></th>@endif
                         <th>#</th>
                         <th>Date / Time</th>
                         <th>Warehouse</th>
@@ -96,7 +99,7 @@
                         data-remark='@json($alert['remark'])'
                         data-ro-remark='@json($alert['ro_remark'])'>
                         @if($canRoRemark)
-                        <td><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['status'] === 'Closed' || $alert['ro_remark'])></td>
+                        <td @class(['d-none' => !$canRoBulk])><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['status'] === 'Closed' || $alert['ro_remark'])></td>
                         @endif
                         <td>{{ $alerts->firstItem() + $i }}</td>
                         <td class="am-mono">
@@ -150,7 +153,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="{{ 8 + ($canRoRemark ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    <tr><td colspan="{{ 8 + ($canRoBulk ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
                     @endforelse
                 </tbody>
             </table>

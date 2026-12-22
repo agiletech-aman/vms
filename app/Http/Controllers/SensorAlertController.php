@@ -92,6 +92,8 @@ class SensorAlertController extends Controller
 
     public function storeAction(StoreSensorAlertActionRequest $request, SensorAlert $sensorAlert): JsonResponse
     {
+        abort_unless($request->user()->can('act_sensor_alerts'), 403, 'You do not have permission for this action.');
+
         if ($sensorAlert->ro_remark !== null) {
             return response()->json(['message' => 'Region Officer has already remarked on this alert; WO remark is closed.'], 409);
         }
@@ -121,6 +123,7 @@ class SensorAlertController extends Controller
 
     public function close(CloseSensorAlertRequest $request, SensorAlert $sensorAlert): JsonResponse
     {
+        abort_unless($request->user()->can('close_sensor_alerts'), 403, 'You do not have permission for this action.');
         $this->alerts->close($sensorAlert, $request->user()->id);
 
         return response()->json(['status' => $sensorAlert->status]);

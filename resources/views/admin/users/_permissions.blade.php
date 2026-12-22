@@ -20,17 +20,35 @@
                 <button type="button" class="btn btn-sm btn-light border text-nowrap" id="permNone">Clear</button>
             </div>
             <div class="row um-perm-list">
-                @forelse($permissions as $permission)
-                    <div class="col-md-6 perm-item" data-name="{{ strtolower($permission->name) }}">
-                        <div class="form-check">
-                            <input class="form-check-input perm-checkbox" type="checkbox" name="permissions[]"
-                                   value="{{ $permission->name }}" id="perm_{{ $permission->id }}"
-                                   @checked(in_array($permission->name, $selectedPerms))>
-                            <label class="form-check-label" for="perm_{{ $permission->id }}">
-                                {{ ucfirst(str_replace('_', ' ', $permission->name)) }}
-                            </label>
-                        </div>
+                @php
+                    // Group by module from config/permissions.php; anything not listed goes under "Other".
+                    $byName = $permissions->keyBy('name');
+                    $groups = [];
+                    foreach (config('permissions') as $module) {
+                        foreach ($module['permissions'] as $name => [$label]) {
+                            if ($byName->has($name)) {
+                                $groups[$module['label']][] = [$byName->pull($name), $label];
+                            }
+                        }
+                    }
+                    foreach ($byName as $p) {
+                        $groups['Other'][] = [$p, ucfirst(str_replace('_', ' ', $p->name))];
+                    }
+                @endphp
+                @forelse($groups as $groupLabel => $items)
+                    <div class="col-12 perm-item mt-2" data-name="{{ strtolower($groupLabel) }}">
+                        <div class="fw-semibold small text-primary border-bottom pb-1">{{ $groupLabel }}</div>
                     </div>
+                    @foreach($items as [$permission, $label])
+                        <div class="col-md-6 perm-item" data-name="{{ strtolower($groupLabel . ' ' . $label . ' ' . $permission->name) }}">
+                            <div class="form-check">
+                                <input class="form-check-input perm-checkbox" type="checkbox" name="permissions[]"
+                                       value="{{ $permission->name }}" id="perm_{{ $permission->id }}"
+                                       @checked(in_array($permission->name, $selectedPerms))>
+                                <label class="form-check-label" for="perm_{{ $permission->id }}">{{ $label }}</label>
+                            </div>
+                        </div>
+                    @endforeach
                 @empty
                     <div class="col text-muted small">No permissions defined.</div>
                 @endforelse

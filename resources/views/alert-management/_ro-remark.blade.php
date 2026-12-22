@@ -67,8 +67,10 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('amRoSelCount').textContent = n;
         bar.classList.toggle('d-none', n === 0);
         const all = boxes();
-        allBox.checked = all.length > 0 && n === all.length;
-        allBox.indeterminate = n > 0 && n < all.length;
+        if (allBox) {
+            allBox.checked = all.length > 0 && n === all.length;
+            allBox.indeterminate = n > 0 && n < all.length;
+        }
     }
 
     allBox?.addEventListener('change', () => { boxes().forEach(b => b.checked = allBox.checked); refresh(); });

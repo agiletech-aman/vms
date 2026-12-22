@@ -413,6 +413,12 @@
                         <li><a href="{{ route('users.create') }}">Create User</a></li>
                     </ul>
                 </li>
+                <li class="{{ $currentRoute === 'roles-permissions.index' ? 'sb-active' : '' }}">
+                    <a href="{{ route('roles-permissions.index') }}" class="waves-effect">
+                        <i class="ri-shield-keyhole-line text-primary"></i>
+                        <span>Roles &amp; Permissions</span>
+                    </a>
+                </li>
                 @endif
 
                 @endif {{-- end role check --}}

@@ -8,7 +8,9 @@
         'co2'    => ['CO2',    'ri-cloud-line'],
         'ph3'    => ['PH3',    'ri-flask-line'],
     ];
+    $amItems = array_filter($amItems, fn ($i, $type) => auth()->user()->can('view_am_' . $type), ARRAY_FILTER_USE_BOTH);
 @endphp
+@if($amItems && auth()->user()->can('view_alert_management'))
 
 <li class="{{ $amActive ? 'mm-active' : '' }}">
     <a href="javascript:void(0);" class="has-arrow waves-effect {{ $amActive ? 'active' : '' }}">
@@ -23,3 +25,4 @@
         @endforeach
     </ul>
 </li>
+@endif

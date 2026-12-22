@@ -62,6 +62,8 @@ class CameraAlertSyncService
             ->where('warehouse_code', $detection['warehouse_code'])
             ->where('type', $detection['type'])
             ->where('device_key', $detection['device_key'])
+            // Several cameras can share one IP (NVR channels): the label tells them apart.
+            ->where('device_label', $detection['device_label'])
             ->where('status', CameraAlert::STATUS_PENDING)
             ->first();
 
@@ -171,8 +173,9 @@ class CameraAlertSyncService
 
             foreach ($payload['data'] ?? [] as $row) {
                 $detection = $this->normalize($row, $alert->type);
-                if (!$detection || $detection['device_key'] !== $alert->device_key
+                if (!$detection || !$this->sameCamera($detection, $alert)
                     || $detection['at']->gt($alert->last_seen_at->copy()->addMinute())
+                    || $detection['at']->lt($alert->first_seen_at->copy()->subMinute())
                     || (!$detection['snapshot_base64'] && !$detection['snapshot_url'])) {
                     continue;
                 }
@@ -217,7 +220,7 @@ class CameraAlertSyncService
 
             foreach ($payload['data'] ?? [] as $row) {
                 $d = $this->normalize($row, $alert->type);
-                if (!$d || $d['device_key'] !== $alert->device_key || $d['at']->lt($start) || $d['at']->gt($end)) {
+                if (!$d || !$this->sameCamera($d, $alert) || $d['at']->lt($start) || $d['at']->gt($end)) {
                     continue;
                 }
                 $image = $this->imageSource($d);
@@ -237,6 +240,13 @@ class CameraAlertSyncService
         usort($items, fn ($a, $b) => $b['ts'] <=> $a['ts']);
 
         return ['items' => $items, 'next_page' => $page <= $last ? $page : null];
+    }
+
+    /** Same camera as the alert: same IP/key and same camera name + location. */
+    private function sameCamera(array $detection, CameraAlert $alert): bool
+    {
+        return $detection['device_key'] === $alert->device_key
+            && $detection['device_label'] === $alert->device_label;
     }
 
     /** A data: URI for a base64 image, else the absolute snapshot URL, else null. */
@@ -280,12 +290,18 @@ class CameraAlertSyncService
             $bytes = $data !== '' ? base64_decode(preg_replace('/\s+/', '', $data), true) : false;
 
             if ($bytes !== false && isset(self::MIME_EXT[$mime])) {
-                $path = 'camera-alerts/' . $alert->id . '.' . self::MIME_EXT[$mime];
-                if ($alert->snapshot && $alert->snapshot !== $path && !str_starts_with($alert->snapshot, 'http')) {
-                    Storage::disk('local')->delete($alert->snapshot);
+                // Unique per detection: a leftover file of an older alert with the same id can never be shown.
+                $path = 'camera-alerts/' . $alert->id . '-' . substr(sha1($detection['id'] . '|' . $bytes), 0, 12)
+                    . '.' . self::MIME_EXT[$mime];
+                // The local disk has 'throw' => false: a failed write returns false instead of throwing.
+                if (!Storage::disk('local')->put($path, $bytes)) {
+                    throw new \RuntimeException("Could not write $path (check storage/app/camera-alerts permissions)");
                 }
-                Storage::disk('local')->put($path, $bytes);
+                $old = $alert->snapshot;
                 $alert->update(['snapshot' => $path]);
+                if ($old && $old !== $path && !str_starts_with($old, 'http')) {
+                    Storage::disk('local')->delete($old);
+                }
                 return;
             }
 
