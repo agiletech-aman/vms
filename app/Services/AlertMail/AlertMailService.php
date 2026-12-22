@@ -607,7 +607,7 @@ class AlertMailService
     }
 
     /** Every alert mail is also sent (BCC) to this address. */
-    public const ALWAYS_BCC = 'noreply@agiletech.net.in';
+    public const ALWAYS_BCC = 'noreply@cwcnewcctv.in';
 
     /** BCC list for a mail, skipped when that address is already a direct recipient. */
     private function bccFor(array $to): array
