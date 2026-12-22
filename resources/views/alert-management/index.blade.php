@@ -62,7 +62,7 @@
                         data-remark='@json($alert['remark'])'
                         data-ro-remark='@json($alert['ro_remark'])'>
                         @if($canRoRemark)
-                        <td><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['ro_remark'])></td>
+                        <td><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['status'] === 'Closed')></td>
                         @endif
                         <td>{{ $alerts->firstItem() + $i }}</td>
                         <td class="am-mono">{{ $alert['id'] }}</td>
@@ -107,6 +107,11 @@
                                 @if($hasRemark)
                                     <button type="button" class="am-btn am-btn-view js-view-btn">
                                         <i class="ri-eye-line"></i> View
+                                    </button>
+                                @endif
+                                @if($canRoRemark && $hasRemark && $alert['status'] !== 'Closed')
+                                    <button type="button" class="am-btn am-btn-close-alert js-ro-close-one">
+                                        <i class="ri-close-circle-line"></i> Close
                                     </button>
                                 @endif
                                 @if($canAct && $alert['status'] !== 'Closed')
