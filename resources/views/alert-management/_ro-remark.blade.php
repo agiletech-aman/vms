@@ -109,7 +109,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Close (camera only): marks rows Closed; alerts without any remark are skipped by the server.
     async function closeAlerts(list) {
-        if (!list.length || !confirm(`Close ${list.length} alert(s)?`)) return;
+        const hasRemark = b => {
+            const r = b.closest('tr').dataset;
+            return (r.remark && r.remark !== 'null') || (r.roRemark && r.roRemark !== 'null');
+        };
+        const noRemark = list.filter(b => !hasRemark(b));
+        list = list.filter(hasRemark);
+        if (!list.length) return toast('Alerts without a remark cannot be closed. Add a remark first.', true);
+        const note = noRemark.length ? ` ${noRemark.length} alert(s) without a remark will be skipped.` : '';
+        if (!(await window.amConfirm(`Are you sure you want to close ${list.length} selected alert(s)?${note}`))) return;
         let data;
         try {
             const res = await fetch(@json(route('alert.management.ro-close')), {

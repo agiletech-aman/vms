@@ -27,6 +27,14 @@
 .am-table thead th { background: #f9fafb; color: var(--am-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; padding: 14px 16px; border-bottom: 1px solid var(--am-border); white-space: nowrap; }
 .am-table tbody td { padding: 14px 16px; color: var(--am-text); font-size: 14px; font-weight: 500; border-bottom: 1px solid #f3f4f6; vertical-align: middle; }
 .am-table tbody tr:hover { background: #f9fafb; }
+/* Wide table with horizontal scroll instead of squeezed, wrapping cells */
+.am-table-card .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.am-table-card .table-responsive::-webkit-scrollbar { height: 10px; }
+.am-table-card .table-responsive::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 6px; }
+.am-table { min-width: 1500px; }
+.am-table tbody td { white-space: nowrap; }
+.am-table tbody td .am-ro-remark { white-space: normal; min-width: 220px; }
+.am-actions { flex-wrap: nowrap; }
 .am-mono { font-family: 'IBM Plex Mono', monospace !important; font-size: 12px; color: var(--am-muted); }
 .am-sub { font-size: 12px; color: var(--am-muted); }
 .am-badge { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }

@@ -234,6 +234,7 @@
 </div>
 
 @include('alert-management._ro-remark', ['kind' => 'sensor'])
+@include('alert-management._confirm')
 
 @endsection
 
@@ -444,7 +445,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (e.target.closest('.js-open-form')) {
             openForm(row);
         } else if (e.target.closest('.js-close')) {
-            if (!window.confirm(`Close alert ${row.dataset.id}?`)) return;
+            if (!(await window.amConfirm(`Are you sure you want to close ${row.dataset.id}?`))) return;
             try {
                 await request(row.dataset.closeUrl, { method: 'POST', body: '{}' });
                 window.location.reload();

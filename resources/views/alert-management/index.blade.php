@@ -216,6 +216,8 @@
 
 @include('alert-management._ro-remark', ['kind' => 'camera'])
 
+@include('alert-management._confirm')
+
 {{-- Toast --}}
 <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090;">
     <div id="amToast" class="toast align-items-center text-white bg-success border-0" role="status" aria-live="polite" aria-atomic="true" data-bs-delay="3000">
@@ -362,7 +364,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     async function closeAlert(row) {
         const btn = row.querySelector('.js-close');
-        if (!confirm(`Close ${row.dataset.id}?`)) return;
+        if (!(await window.amConfirm(`Are you sure you want to close ${row.dataset.id}?`))) return;
         btn.disabled = true;
         let data;
         try {
