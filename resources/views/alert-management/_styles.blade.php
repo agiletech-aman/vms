@@ -34,6 +34,11 @@
 .am-table { min-width: 1500px; }
 .am-table tbody td { white-space: nowrap; }
 .am-table tbody td .am-ro-remark { white-space: normal; min-width: 220px; }
+.am-table tbody td.am-wrap-cell { white-space: normal; min-width: 200px; max-width: 260px; word-break: break-word; }
+.am-table tbody td.am-by-cell { white-space: normal; min-width: 150px; max-width: 200px; }
+.am-by-cell > div { display: flex; align-items: flex-start; gap: 6px; line-height: 1.3; }
+.am-by-cell > div + div { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e5e7eb; }
+.am-by-cell .am-by-tag { flex-shrink: 0; margin-top: 1px; }
 .am-actions { flex-wrap: nowrap; }
 .am-mono { font-family: 'IBM Plex Mono', monospace !important; font-size: 12px; color: var(--am-muted); }
 .am-sub { font-size: 12px; color: var(--am-muted); }
