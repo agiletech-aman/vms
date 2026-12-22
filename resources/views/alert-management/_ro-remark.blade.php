@@ -1,0 +1,128 @@
+{{-- Region Officer remark: select one or many alerts, one remark each (cannot be changed later). --}}
+@if(\App\Http\Controllers\AlertManagementController::canRoRemark())
+@php($roOptions = \App\Http\Controllers\AlertManagementController::RO_REMARK_OPTIONS)
+
+<div class="am-ro-bar d-none" id="amRoBar">
+    <span><strong id="amRoSelCount">0</strong> alert(s) selected</span>
+    <button type="button" class="am-btn am-btn-remark" id="amRoOpen"><i class="ri-chat-3-line"></i> Add RO Remark</button>
+    <button type="button" class="btn btn-sm btn-light" id="amRoClear">Clear</button>
+</div>
+
+<div class="modal fade am-modal" id="amRoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">RO Remark &middot; <span id="amRoModalCount"></span> alert(s)</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label for="amRoOption" class="form-label fw-semibold">Remark</label>
+                <select id="amRoOption" class="form-select mb-3">
+                    <option value="">Select remark…</option>
+                    @foreach($roOptions as $opt)
+                        <option value="{{ $opt }}">{{ $opt }}</option>
+                    @endforeach
+                </select>
+                <label for="amRoText" class="form-label fw-semibold">Details <span class="am-sub" id="amRoHint">(optional)</span></label>
+                <textarea id="amRoText" class="form-control" rows="3" placeholder="Max 100 words…"></textarea>
+                <div class="text-danger small mt-1 d-none" id="amRoError"></div>
+                <div class="am-sub mt-2"><i class="ri-information-line"></i> RO remark can be given only once. After it, the Warehouse Officer cannot add a remark.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="am-btn-save" id="amRoSave">Save Remark</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@push('scripts')
+<style>
+.am-ro-bar { position: sticky; bottom: 12px; z-index: 20; display: flex; gap: 12px; align-items: center; justify-content: center;
+    background: #1e3a8a; color: #fff; padding: 10px 16px; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.2); width: fit-content; margin: 12px auto; }
+.am-ro-remark { font-size: 12px; max-width: 220px; white-space: normal; }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const table   = document.getElementById('amTable');
+    const bar     = document.getElementById('amRoBar');
+    const allBox  = document.getElementById('amRoCheckAll');
+    const modal   = new bootstrap.Modal(document.getElementById('amRoModal'));
+    const optEl   = document.getElementById('amRoOption');
+    const textEl  = document.getElementById('amRoText');
+    const errEl   = document.getElementById('amRoError');
+    const OTHER   = @json(\App\Http\Controllers\AlertManagementController::RO_REMARK_OTHER);
+    const csrf    = document.querySelector('meta[name="csrf-token"]').content;
+
+    // Put the bar right after the table card.
+    table.closest('.am-table-card').after(bar);
+
+    const boxes    = () => [...table.querySelectorAll('.js-ro-check:not(:disabled)')];
+    const selected = () => boxes().filter(b => b.checked);
+
+    function refresh() {
+        const n = selected().length;
+        document.getElementById('amRoSelCount').textContent = n;
+        bar.classList.toggle('d-none', n === 0);
+        const all = boxes();
+        allBox.checked = all.length > 0 && n === all.length;
+        allBox.indeterminate = n > 0 && n < all.length;
+    }
+
+    allBox?.addEventListener('change', () => { boxes().forEach(b => b.checked = allBox.checked); refresh(); });
+    table.addEventListener('change', e => { if (e.target.classList.contains('js-ro-check')) refresh(); });
+    document.getElementById('amRoClear').addEventListener('click', () => { boxes().forEach(b => b.checked = false); refresh(); });
+
+    document.getElementById('amRoOpen').addEventListener('click', () => {
+        document.getElementById('amRoModalCount').textContent = selected().length;
+        optEl.value = ''; textEl.value = ''; errEl.classList.add('d-none');
+        document.getElementById('amRoHint').textContent = '(optional)';
+        modal.show();
+    });
+
+    optEl.addEventListener('change', () => {
+        document.getElementById('amRoHint').textContent = optEl.value === OTHER ? '(mandatory)' : '(optional)';
+    });
+
+    const fail = msg => { errEl.textContent = msg; errEl.classList.remove('d-none'); };
+
+    document.getElementById('amRoSave').addEventListener('click', async function () {
+        const option = optEl.value, remark = textEl.value.trim();
+        const words  = remark ? remark.split(/\s+/).length : 0;
+        if (!option) return fail('Please select a remark.');
+        if (option === OTHER && !words) return fail('Please enter details for "Other".');
+        if (words > 100) return fail('Remark cannot exceed 100 words.');
+
+        const checked = selected();
+        this.disabled = true;
+        try {
+            const res = await fetch(@json(route('alert.management.ro-remark')), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                body: JSON.stringify({ kind: @json($kind), ids: checked.map(b => +b.value), option, remark }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) return fail(data.message || 'Could not save. Please refresh and try again.');
+
+            checked.forEach(b => {
+                const row = b.closest('tr');
+                b.checked = false; b.disabled = true;
+                const cell = row.querySelector('.js-ro-cell');
+                cell.replaceChildren();
+                const t = Object.assign(document.createElement('div'), { className: 'am-ro-remark', textContent: data.remark.text });
+                const m = Object.assign(document.createElement('div'), { className: 'am-sub', textContent: `${data.remark.by} · ${data.remark.at}` });
+                cell.append(t, m);
+            });
+            refresh();
+            modal.hide();
+            alert(data.message);
+        } catch (e) {
+            fail('Network error. Please try again.');
+        } finally {
+            this.disabled = false;
+        }
+    });
+});
+</script>
+@endpush
+@endif

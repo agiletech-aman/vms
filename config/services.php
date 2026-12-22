@@ -39,4 +39,14 @@ return [
 'sso' => ['secret' => env('SSO_SHARED_SECRET')],
 
 
+'leeway_sms' => [
+    'url'        => env('LEEWAY_SMS_URL', 'https://api.leewayapi.in/xml-transconnect-api'),
+    'username'   => env('LEEWAY_SMS_USERNAME'),
+    'password'   => env('LEEWAY_SMS_PASSWORD'),
+    'senderid'   => env('LEEWAY_SMS_SENDERID'),
+    'peid'       => env('LEEWAY_SMS_PEID'),
+    'contentid'  => env('LEEWAY_SMS_CONTENTID'),
+    'tm_id'      => env('LEEWAY_SMS_TMID'),
+],
+
 ];

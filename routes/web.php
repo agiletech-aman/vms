@@ -207,6 +207,14 @@ Route::middleware(['auth', 'role:' . \App\Http\Controllers\AlertManagementContro
     Route::get('/alert-management/alerts/{alert}/detections', [\App\Http\Controllers\AlertManagementController::class, 'detections'])
         ->whereNumber('alert')
         ->name('alert.management.detections');
+    Route::get('/alert-management/bell', [\App\Http\Controllers\AlertManagementController::class, 'bell'])
+        ->name('alert.management.bell');
+});
+
+    /* ALERT MANAGEMENT — RO remark (single or bulk) */
+Route::middleware(['auth', 'role:region_officer'])->group(function () {
+    Route::post('/alert-management/ro-remark', [\App\Http\Controllers\AlertManagementController::class, 'roRemark'])
+        ->name('alert.management.ro-remark');
 });
 
     /* ALERT MANAGEMENT — actions: warehouse officers only */
@@ -267,3 +275,9 @@ Route::get('/cctv/{portal}', [CctvRedirectController::class, 'redirect'])
 require __DIR__ . '/auth.php';
 Route::get('/redirect/gate', [\App\Http\Controllers\LynkitRedirectController::class, 'gate'])->name('lynkit.gate');
 Route::get('/redirect/smartlock', [\App\Http\Controllers\LynkitRedirectController::class, 'smartlock'])->name('lynkit.smartlock');
+// Static SMS module
+Route::middleware(['auth'])->prefix('sms')->name('sms.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\SmsController::class, 'index'])->name('index');
+    Route::post('/send', [\App\Http\Controllers\SmsController::class, 'send'])->name('send');
+    Route::post('/clear', [\App\Http\Controllers\SmsController::class, 'clear'])->name('clear');
+});

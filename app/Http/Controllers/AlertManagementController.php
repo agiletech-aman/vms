@@ -48,6 +48,15 @@ class AlertManagementController extends Controller
         ],
     ];
 
+    public const RO_REMARK_OTHER = 'Other';
+
+    /** Region officer remark choices (same for every alert type). */
+    public const RO_REMARK_OPTIONS = [
+        'Sensitized WHM to close within 24 Hrs',
+        'Sensitized WHM to close within 48 Hrs',
+        self::RO_REMARK_OTHER,
+    ];
+
     /** Roles that may open Alert Management. Only warehouse officers can act on alerts. */
     public const VIEW_ROLES = 'warehouse_officer|region_officer|superadmin|admin';
 
@@ -99,18 +108,19 @@ class AlertManagementController extends Controller
      */
     public static function summary(): array
     {
-        $code = self::officerWarehouseCode();
+        $codes = self::visibleWarehouseCodes();
+        $any   = $codes !== [];
 
-        $cameraPending = $code
-            ? self::scoped(CameraAlert::query(), [$code])
+        $cameraPending = $any
+            ? self::scoped(CameraAlert::query(), $codes)
                 ->where('status', CameraAlert::STATUS_PENDING)
                 ->groupBy('type')
                 ->selectRaw('type, count(*) as total')
                 ->pluck('total', 'type')
             : collect();
 
-        $sensorPending = $code
-            ? self::scoped(SensorAlert::query(), [$code])
+        $sensorPending = $any
+            ? self::scoped(SensorAlert::query(), $codes)
                 ->where('status', SensorAlert::STATUS_OPEN)
                 ->groupBy('device_type')
                 ->selectRaw('device_type, count(*) as total')
@@ -123,6 +133,23 @@ class AlertManagementController extends Controller
         }
 
         return $summary;
+    }
+
+    /** JSON for the header bell: pending per type + total, polled by the layout. */
+    public function bell(): JsonResponse
+    {
+        $summary = self::summary();
+
+        return response()->json([
+            'total' => array_sum(array_column($summary, 'pending')),
+            'types' => collect($summary)->map(fn ($c, $type) => [
+                'title'   => $c['title'],
+                'icon'    => $c['icon'],
+                'color'   => $c['color'],
+                'pending' => $c['pending'],
+                'url'     => route('alert.management', $type),
+            ])->values(),
+        ]);
     }
 
     /**
@@ -199,7 +226,7 @@ class AlertManagementController extends Controller
         $stats   = ['total' => $total, 'pending' => $pending, 'acknowledged' => $total - $pending];
 
         $alerts = $scope()
-            ->with('remarkAuthor:id,name')
+            ->with(['remarkAuthor:id,name', 'roRemarkAuthor:id,name'])
             ->orderByRaw('case when status = ? then 0 else 1 end', [CameraAlert::STATUS_PENDING])
             ->orderByDesc('last_seen_at')
             ->paginate(20)
@@ -227,7 +254,7 @@ class AlertManagementController extends Controller
         $service = app(SensorAlertService::class);
 
         $alerts = $scope()
-            ->with('actions.author:id,name')
+            ->with(['actions.author:id,name', 'roRemarkAuthor:id,name'])
             ->when($level, fn ($query) => $query->where('level', $level))
             ->when($status === 'active', fn ($query) => $query->whereNotNull('open_key'))
             ->when($status && $status !== 'active', fn ($query) => $query->where('status', $status))
@@ -275,12 +302,12 @@ class AlertManagementController extends Controller
     private function writeCameraRows($handle, ?array $codes, string $type, array $config): int
     {
         fputcsv($handle, ['Alert ID', 'Warehouse', 'Warehouse Code', 'Camera', 'Confidence', 'Detections',
-            'First Seen', 'Last Seen', 'Status', 'Acknowledged At', 'Remark', 'Remark By', 'Remark At']);
+            'First Seen', 'Last Seen', 'Status', 'Acknowledged At', 'Remark', 'Remark By', 'Remark At', 'RO Remark', 'RO Remark By', 'RO Remark At']);
 
         $count = 0;
         self::scoped(CameraAlert::query(), $codes)
             ->where('type', $type)
-            ->with('remarkAuthor:id,name')
+            ->with(['remarkAuthor:id,name', 'roRemarkAuthor:id,name'])
             ->orderByDesc('id')
             ->lazy(500)
             ->each(function (CameraAlert $alert) use ($handle, $config, &$count) {
@@ -298,6 +325,9 @@ class AlertManagementController extends Controller
                     $alert->remark ?? '-',
                     $alert->remark === null ? '-' : ($alert->remarkAuthor?->name ?? 'Unknown'),
                     self::formatTime($alert->remark_at) ?? '-',
+                    $alert->ro_remark ?? '-',
+                    $alert->ro_remark === null ? '-' : ($alert->roRemarkAuthor?->name ?? 'Unknown'),
+                    self::formatTime($alert->ro_remark_at) ?? '-',
                 ]);
                 $count++;
             });
@@ -316,13 +346,13 @@ class AlertManagementController extends Controller
 
         fputcsv($handle, ['Alert ID', 'Warehouse', 'Warehouse Code', 'Sensor', 'Severity', 'Status', 'Start Time',
             'Max Reading', 'Max Reading At', 'Last Reading', 'Last Reading At', 'Latest Action', 'Remarks',
-            'Action By', 'Action At', 'Closed At']);
+            'Action By', 'Action At', 'Closed At', 'RO Remark', 'RO Remark By', 'RO Remark At']);
 
         $count = 0;
         self::scoped(SensorAlert::query(), $codes)
             ->where('device_type', $type)
             ->when($level, fn ($query) => $query->where('level', $level))
-            ->with('actions.author:id,name')
+            ->with(['actions.author:id,name', 'roRemarkAuthor:id,name'])
             ->orderByDesc('id')
             ->lazy(500)
             ->each(function (SensorAlert $alert) use ($handle, $config, $statusLabels, $service, &$count) {
@@ -348,6 +378,9 @@ class AlertManagementController extends Controller
                     $latest ? ($latest->author?->name ?? 'Unknown') : '-',
                     $latest ? self::formatTime($latest->created_at) : '-',
                     $closed,
+                    $alert->ro_remark ?? '-',
+                    $alert->ro_remark === null ? '-' : ($alert->roRemarkAuthor?->name ?? 'Unknown'),
+                    self::formatTime($alert->ro_remark_at) ?? '-',
                 ]);
                 $count++;
             });
@@ -408,6 +441,10 @@ class AlertManagementController extends Controller
             return response()->json(['message' => 'A remark has already been saved for this alert.'], 409);
         }
 
+        if ($alert->ro_remark !== null) {
+            return response()->json(['message' => 'Region Officer has already remarked on this alert; WO remark is closed.'], 409);
+        }
+
         $alert->update(['remark' => $text, 'remark_by' => auth()->id(), 'remark_at' => now()]);
 
         return response()->json(['remark' => [
@@ -415,6 +452,65 @@ class AlertManagementController extends Controller
             'by'   => auth()->user()->name,
             'at'   => self::formatTime($alert->remark_at),
         ]]);
+    }
+
+    /**
+     * Region officer remark on one or many alerts at once (camera or sensor).
+     * One RO remark per alert; alerts that already have one are skipped.
+     */
+    public function roRemark(Request $request): JsonResponse
+    {
+        abort_unless(self::canRoRemark(), 403);
+
+        $data = $request->validate([
+            'kind'   => 'required|in:camera,sensor',
+            'ids'    => 'required|array|min:1|max:200',
+            'ids.*'  => 'integer',
+            'option' => 'required|in:' . implode(',', self::RO_REMARK_OPTIONS),
+            'remark' => 'nullable|string|max:2000',
+        ], ['ids.required' => 'Select at least one alert.', 'option.required' => 'Please select a remark.']);
+
+        $text  = trim((string) ($data['remark'] ?? ''));
+        $words = $text === '' ? 0 : count(preg_split('/\s+/u', $text));
+        if ($data['option'] === self::RO_REMARK_OTHER && $words === 0) {
+            return response()->json(['message' => 'Please enter a remark for "Other".'], 422);
+        }
+        if ($words > self::MAX_REMARK_WORDS) {
+            return response()->json(['message' => 'Remark cannot exceed ' . self::MAX_REMARK_WORDS . ' words.'], 422);
+        }
+        $final = $text === '' ? $data['option'] : $data['option'] . ': ' . $text;
+
+        $model = $data['kind'] === 'camera' ? CameraAlert::class : SensorAlert::class;
+        $now   = now();
+
+        $saved = $model::query()
+            ->whereIn('id', $data['ids'])
+            ->whereIn('warehouse_code', self::regionWarehouseCodes())
+            ->whereNull('ro_remark')
+            ->update(['ro_remark' => $final, 'ro_remark_by' => auth()->id(), 'ro_remark_at' => $now]);
+
+        $skipped = count(array_unique($data['ids'])) - $saved;
+
+        return response()->json([
+            'saved'   => $saved,
+            'skipped' => $skipped,
+            'message' => "RO remark saved on $saved alert(s)" . ($skipped ? ", $skipped skipped (already remarked)." : '.'),
+            'remark'  => ['text' => $final, 'by' => auth()->user()->name, 'at' => self::formatTime($now)],
+        ]);
+    }
+
+    public static function canRoRemark(): bool
+    {
+        return (bool) auth()->user()?->hasRole('region_officer');
+    }
+
+    private static function presentRoRemark($alert): ?array
+    {
+        return $alert->ro_remark === null ? null : [
+            'text' => $alert->ro_remark,
+            'by'   => $alert->roRemarkAuthor?->name ?? 'Unknown',
+            'at'   => self::formatTime($alert->ro_remark_at),
+        ];
     }
 
     /** Snapshot opened from an alert e-mail (signed link, no login). */
@@ -617,6 +713,7 @@ class AlertManagementController extends Controller
                 'by'   => $alert->remarkAuthor?->name ?? 'Unknown',
                 'at'   => self::formatTime($alert->remark_at),
             ],
+            'ro_remark'   => self::presentRoRemark($alert),
         ];
     }
 
@@ -640,6 +737,7 @@ class AlertManagementController extends Controller
             'auto_closed'        => $alert->isClosed() && $alert->closed_by === null,
             'compartment_closed' => $alert->isClosed() ? false : $service->isFumigationPending($alert),
             'can_close'          => $service->closeBlockReason($alert) === null,
+            'ro_remark'          => self::presentRoRemark($alert),
             'latest_action'      => $latest ? [
                 'labels' => $service->labelsFor($alert->device_type, $latest->action_codes),
                 'by'     => $latest->author?->name ?? 'Unknown',
