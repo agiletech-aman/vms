@@ -76,6 +76,13 @@
             <div class="am-tools">
                 <form method="GET">
                     @if($status)<input type="hidden" name="status" value="{{ $status }}">@endif
+                    <label class="am-filter-label">Show
+                        <select name="per_page" class="am-filter" onchange="this.form.submit()">
+                            @foreach(\App\Http\Controllers\AlertManagementController::PER_PAGE_OPTIONS as $n)
+                                <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
+                            @endforeach
+                        </select> entries
+                    </label>
                     <select name="level" class="am-filter" aria-label="Filter by severity" onchange="this.form.submit()">
                         <option value="">All severities</option>
                         <option value="severe" @selected($level === 'severe')>Severe</option>
