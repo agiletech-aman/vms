@@ -3,7 +3,10 @@
 @section('title', $config['title'])
 
 @section('content')
-@php $canRoRemark = \App\Http\Controllers\AlertManagementController::canRoRemark(); @endphp
+@php
+    $canRoRemark = \App\Http\Controllers\AlertManagementController::canRoRemark();
+    $canRoBulk   = \App\Http\Controllers\AlertManagementController::canRoBulkRemark();
+@endphp
 
 @include('alert-management._styles')
 
@@ -96,7 +99,7 @@
             <table class="am-table" id="amTable">
                 <thead>
                     <tr>
-                        @if($canRoRemark)<th><input type="checkbox" class="form-check-input" id="amRoCheckAll" title="Select all"></th>@endif
+                        @if($canRoBulk)<th><input type="checkbox" class="form-check-input" id="amRoCheckAll" title="Select all"></th>@endif
                         <th>#</th>
                         <th>Sensor</th>
                         <th>Severity</th>
@@ -118,7 +121,7 @@
                         data-close-url="{{ route('alert.management.sensor.close', $alert['db_id']) }}"
                         @endif>
                         @if($canRoRemark)
-                        <td><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['ro_remark'])></td>
+                        <td @class(['d-none' => !$canRoBulk])><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['ro_remark'])></td>
                         @endif
                         <td>{{ $alerts->firstItem() + $i }}</td>
                         <td>
@@ -186,7 +189,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="{{ 10 + ($canRoRemark ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    <tr><td colspan="{{ 10 + ($canRoBulk ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
                     @endforelse
                 </tbody>
             </table>

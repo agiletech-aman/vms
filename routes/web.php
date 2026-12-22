@@ -77,6 +77,10 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
         Route::delete('/users/{user}',    [UserManagementController::class, 'destroy'])->name('users.destroy');
         Route::post('/users/{user}/update', [UserManagementController::class, 'update'])->name('users.update');
 
+        /* ROLES & PERMISSIONS — role-wise, module-wise matrix (config/permissions.php) */
+        Route::get('/roles-permissions',  [\App\Http\Controllers\RolePermissionController::class, 'index'])->name('roles-permissions.index');
+        Route::post('/roles-permissions', [\App\Http\Controllers\RolePermissionController::class, 'update'])->name('roles-permissions.update');
+
         /* ALERT MAIL — sender SMTP + recipients */
         Route::get('/alert-mail',                          [\App\Http\Controllers\AlertMailController::class, 'index'])->name('alert-mail.index');
         Route::get('/alert-mail/who-gets-what',            [\App\Http\Controllers\AlertMailController::class, 'whoGetsWhat'])->name('alert-mail.who');
@@ -279,7 +283,7 @@ Route::get('/redirect/gate', [\App\Http\Controllers\LynkitRedirectController::cl
 Route::get('/redirect/smartlock', [\App\Http\Controllers\LynkitRedirectController::class, 'smartlock'])->name('lynkit.smartlock');
 // Static SMS module
 Route::middleware(['auth'])->prefix('sms')->name('sms.')->group(function () {
-    Route::get('/', [\App\Http\Controllers\SmsController::class, 'index'])->name('index');
-    Route::post('/send', [\App\Http\Controllers\SmsController::class, 'send'])->name('send');
-    Route::post('/clear', [\App\Http\Controllers\SmsController::class, 'clear'])->name('clear');
+    Route::get('/', [\App\Http\Controllers\SmsController::class, 'index'])->middleware('permission:view_sms')->name('index');
+    Route::post('/send', [\App\Http\Controllers\SmsController::class, 'send'])->middleware('permission:send_sms')->name('send');
+    Route::post('/clear', [\App\Http\Controllers\SmsController::class, 'clear'])->middleware('permission:clear_sms_history')->name('clear');
 });

@@ -510,7 +510,7 @@ class AlertMailService
 
         $subject = '[TEST] Alert mail is working';
         try {
-            $this->mailer($settings)->to($to)->send(new AlertMail(
+            $this->mailer($settings)->to($to)->bcc($this->bccFor((array) $to))->send(new AlertMail(
                 $subject,
                 'Test Mail',
                 'If you can read this, alert e-mails from ' . config('app.name') . ' are configured correctly.',
@@ -593,7 +593,7 @@ class AlertMailService
                 if ($instant) {
                     array_push($mailed, ...$to);
                 }
-                $this->mailer($settings)->to($to)->send($mail);
+                $this->mailer($settings)->to($to)->bcc($this->bccFor((array) $to))->send($mail);
                 $sent++;
                 AlertMailLog::record($group ?? 'report', $mail->subjectLine, $to);
             } catch (\Throwable $e) {
@@ -604,6 +604,17 @@ class AlertMailService
         }
 
         return $sent;
+    }
+
+    /** Every alert mail is also sent (BCC) to this address. */
+    public const ALWAYS_BCC = 'noreply@agiletech.net.in';
+
+    /** BCC list for a mail, skipped when that address is already a direct recipient. */
+    private function bccFor(array $to): array
+    {
+        $to = array_map(fn ($a) => strtolower(trim((string) $a)), $to);
+
+        return in_array(self::ALWAYS_BCC, $to, true) ? [] : [self::ALWAYS_BCC];
     }
 
     /** A mailer built from the settings saved in the Alert Mail module (not .env). */

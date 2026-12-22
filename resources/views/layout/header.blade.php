@@ -61,7 +61,7 @@
                 @endphp
 
                 {{-- Alert bell: pending (new) alerts the user can see, refreshed every 60s --}}
-                @if($user->hasAnyRole(['warehouse_officer', 'region_officer', 'superadmin', 'admin']))
+                @if($user->hasAnyRole(['warehouse_officer', 'region_officer', 'superadmin', 'admin']) && $user->can('view_alert_bell'))
                 @php
                     try { $bellSummary = \App\Http\Controllers\AlertManagementController::summary(); }
                     catch (\Throwable $e) { $bellSummary = []; }

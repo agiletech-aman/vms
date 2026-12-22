@@ -138,6 +138,7 @@ class AlertManagementController extends Controller
     /** JSON for the header bell: pending per type + total, polled by the layout. */
     public function bell(): JsonResponse
     {
+        self::authorizePerm('view_alert_bell');
         $summary = self::summary();
 
         return response()->json([
@@ -207,10 +208,12 @@ class AlertManagementController extends Controller
     public function show(Request $request, string $type)
     {
         abort_unless(isset(self::TYPES[$type]), 404);
+        self::authorizePerm('view_alert_management');
+        self::authorizePerm('view_am_' . $type);
 
         $codes  = self::visibleWarehouseCodesOrAbort();
         $config = self::TYPES[$type] + ['type' => $type];
-        $canAct = self::canAct();
+        $canAct = self::canAct() && self::can($config['source'] === 'Camera' ? 'remark_camera_alerts' : 'act_sensor_alerts');
 
         return $config['source'] === 'Camera'
             ? $this->showCamera($request, $codes, $type, $config, $canAct)
@@ -296,6 +299,8 @@ class AlertManagementController extends Controller
     public function export(Request $request, string $type)
     {
         abort_unless(isset(self::TYPES[$type]), 404);
+        self::authorizePerm('export_alert_management');
+        self::authorizePerm('view_am_' . $type);
 
         $codes  = self::visibleWarehouseCodesOrAbort();
         $config = self::TYPES[$type];
@@ -454,6 +459,7 @@ class AlertManagementController extends Controller
     public function remark(Request $request, CameraAlert $alert): JsonResponse
     {
         $this->authorizeAlert($alert);
+        self::authorizePerm('remark_camera_alerts');
 
         $option = $request->input('option');
         if (!is_string($option) || !in_array($option, self::REMARK_OPTIONS[$alert->type] ?? [], true)) {
@@ -496,6 +502,7 @@ class AlertManagementController extends Controller
     public function close(CameraAlert $alert): JsonResponse
     {
         $this->authorizeAlert($alert);
+        self::authorizePerm('close_camera_alerts');
 
         if ($alert->ro_remark === null) {
             return response()->json(['message' => 'Add a remark to close this alert.'], 409);
@@ -527,6 +534,10 @@ class AlertManagementController extends Controller
             'option' => 'required|in:' . implode(',', self::RO_REMARK_OPTIONS),
             'remark' => 'nullable|string|max:2000',
         ], ['ids.required' => 'Select at least one alert.', 'option.required' => 'Please select a remark.']);
+
+        if (count(array_unique($data['ids'])) > 1 && !self::can('ro_bulk_remark_alerts')) {
+            return response()->json(['message' => 'You are not allowed to remark on multiple alerts at once.'], 403);
+        }
 
         $text  = trim((string) ($data['remark'] ?? ''));
         $words = $text === '' ? 0 : count(preg_split('/\s+/u', $text));
@@ -560,7 +571,24 @@ class AlertManagementController extends Controller
 
     public static function canRoRemark(): bool
     {
-        return (bool) auth()->user()?->hasRole('region_officer');
+        return (bool) auth()->user()?->hasRole('region_officer') && self::can('ro_remark_alerts');
+    }
+
+    /** RO may select several alerts and remark on them together. */
+    public static function canRoBulkRemark(): bool
+    {
+        return self::canRoRemark() && self::can('ro_bulk_remark_alerts');
+    }
+
+    /** Permission check (config/permissions.php); superadmin has all of them. */
+    public static function can(string $permission): bool
+    {
+        return (bool) auth()->user()?->can($permission);
+    }
+
+    private static function authorizePerm(string $permission): void
+    {
+        abort_unless(self::can($permission), 403, 'You do not have permission for this action.');
     }
 
     private static function presentRoRemark($alert): ?array
@@ -585,7 +613,7 @@ class AlertManagementController extends Controller
         abort_unless(\Illuminate\Support\Facades\Storage::disk('local')->exists($alert->snapshot), 404);
 
         return \Illuminate\Support\Facades\Storage::disk('local')->response($alert->snapshot, null, [
-            'Cache-Control' => 'private, max-age=86400',
+            'Cache-Control' => 'no-cache, private',
         ]);
     }
 
@@ -593,6 +621,7 @@ class AlertManagementController extends Controller
     public function snapshot(CameraAlert $alert)
     {
         abort_unless(self::canViewAlert($alert->warehouse_code), 403);
+        self::authorizePerm('view_alert_snapshots');
         if (!$alert->snapshot) {
             app(\App\Services\CameraAlertSyncService::class)->fillSnapshot($alert, 5);
         }
@@ -603,7 +632,7 @@ class AlertManagementController extends Controller
         abort_unless(\Illuminate\Support\Facades\Storage::disk('local')->exists($alert->snapshot), 404);
 
         return \Illuminate\Support\Facades\Storage::disk('local')->response($alert->snapshot, null, [
-            'Cache-Control' => 'private, max-age=86400',
+            'Cache-Control' => 'no-cache, private',
         ]);
     }
 
@@ -611,6 +640,7 @@ class AlertManagementController extends Controller
     public function detections(Request $request, CameraAlert $alert): JsonResponse
     {
         abort_unless(self::canViewAlert($alert->warehouse_code), 403);
+        self::authorizePerm('view_alert_snapshots');
         abort_if(!$alert->first_seen_at || !$alert->last_seen_at, 404);
 
         $page = max(1, (int) $request->query('page', 1));
