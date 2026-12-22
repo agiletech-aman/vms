@@ -73,7 +73,7 @@
                             @endif
                         </td>
                         <td>{{ $alert['warehouse'] }}</td>
-                        <td class="am-mono">{{ $alert['device'] }}</td>
+                        <td class="am-mono am-wrap-cell">{{ $alert['device'] }}</td>
                         <td>
                             <strong>{{ $alert['value'] }}</strong>
                             @if($alert['occurrences'] > 1)
@@ -91,7 +91,7 @@
                             @endif
                         </td>
                         <td><span class="am-badge am-st-{{ $alert['status'] }} js-status">{{ $alert['status'] }}</span></td>
-                        <td class="js-ro-cell">
+                        <td class="js-ro-cell am-by-cell">
                             @if($alert['remark'])<div><span class="am-by-tag">WO</span> {{ $alert['remark']['by'] }}</div>@endif
                             @if($alert['ro_remark'])<div><span class="am-by-tag am-by-ro">RO</span> {{ $alert['ro_remark']['by'] }}</div>@endif
                             @if(!$alert['remark'] && !$alert['ro_remark'])<span class="am-sub">—</span>@endif
