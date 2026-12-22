@@ -92,6 +92,10 @@ class SensorAlertController extends Controller
 
     public function storeAction(StoreSensorAlertActionRequest $request, SensorAlert $sensorAlert): JsonResponse
     {
+        if ($sensorAlert->ro_remark !== null) {
+            return response()->json(['message' => 'Region Officer has already remarked on this alert; WO remark is closed.'], 409);
+        }
+
         $validated = $request->validated();
 
         $action = $this->alerts->submitAction(

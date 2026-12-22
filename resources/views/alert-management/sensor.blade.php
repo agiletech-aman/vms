@@ -3,6 +3,7 @@
 @section('title', $config['title'])
 
 @section('content')
+@php $canRoRemark = \App\Http\Controllers\AlertManagementController::canRoRemark(); @endphp
 
 @include('alert-management._styles')
 
@@ -88,6 +89,7 @@
             <table class="am-table" id="amTable">
                 <thead>
                     <tr>
+                        @if($canRoRemark)<th><input type="checkbox" class="form-check-input" id="amRoCheckAll" title="Select all"></th>@endif
                         <th>#</th>
                         <th>Alert ID</th>
                         <th>Sensor</th>
@@ -97,6 +99,7 @@
                         <th>Last Reading</th>
                         <th>Status</th>
                         <th>Latest Action</th>
+                        <th>RO Remark</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -108,6 +111,9 @@
                         data-action-url="{{ route('alert.management.sensor.actions', $alert['db_id']) }}"
                         data-close-url="{{ route('alert.management.sensor.close', $alert['db_id']) }}"
                         @endif>
+                        @if($canRoRemark)
+                        <td><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['ro_remark'])></td>
+                        @endif
                         <td>{{ $alerts->firstItem() + $i }}</td>
                         <td class="am-mono">{{ $alert['id'] }}</td>
                         <td>
@@ -144,12 +150,18 @@
                                 <span class="am-sub">—</span>
                             @endif
                         </td>
+                        <td class="js-ro-cell">@include('alert-management._ro-remark-cell', ['r' => $alert['ro_remark']])</td>
                         <td>
                             <div class="am-actions">
-                                @if($alert['status'] === 'closed' || !$canAct)
+                                @if($alert['status'] === 'closed' || !$canAct || $alert['ro_remark'])
                                     <button type="button" class="am-btn am-btn-view js-open-form">
                                         <i class="ri-eye-line"></i> View
                                     </button>
+                                    @if($canAct && $alert['status'] !== 'closed' && $alert['can_close'])
+                                        <button type="button" class="am-btn am-btn-close-alert js-close">
+                                            <i class="ri-close-circle-line"></i> Close
+                                        </button>
+                                    @endif
                                 @else
                                     <button type="button" class="am-btn am-btn-remark js-open-form">
                                         <i class="ri-tools-line"></i> Take Action
@@ -164,7 +176,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="10" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    <tr><td colspan="{{ 11 + ($canRoRemark ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -215,6 +227,8 @@
         </div>
     </div>
 </div>
+
+@include('alert-management._ro-remark', ['kind' => 'sensor'])
 
 @endsection
 

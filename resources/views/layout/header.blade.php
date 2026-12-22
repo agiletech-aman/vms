@@ -60,6 +60,33 @@
                     }
                 @endphp
 
+                {{-- Alert bell: pending (new) alerts the user can see, refreshed every 60s --}}
+                @if($user->hasAnyRole(['warehouse_officer', 'region_officer', 'superadmin', 'admin']))
+                @php
+                    try { $bellSummary = \App\Http\Controllers\AlertManagementController::summary(); }
+                    catch (\Throwable $e) { $bellSummary = []; }
+                    $bellTotal = array_sum(array_column($bellSummary, 'pending'));
+                @endphp
+                <div class="dropdown d-inline-block">
+                    <button type="button" class="btn header-item noti-icon position-relative" id="amBellBtn"
+                            data-bs-toggle="dropdown" aria-expanded="false" title="New alerts">
+                        <i class="ri-notification-3-line {{ $bellTotal ? 'am-bell-ring' : '' }}" id="amBellIcon"></i>
+                        <span class="am-bell-count {{ $bellTotal ? '' : 'd-none' }}" id="amBellCount">{{ $bellTotal > 99 ? '99+' : $bellTotal }}</span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end p-0 am-bell-menu">
+                        <div class="px-3 py-2 border-bottom fw-semibold">New Alerts</div>
+                        <div id="amBellList">
+                            @foreach($bellSummary as $type => $c)
+                                <a href="{{ route('alert.management', $type) }}" class="dropdown-item d-flex align-items-center justify-content-between">
+                                    <span><i class="{{ $c['icon'] }} me-2" style="color: {{ $c['color'] }}"></i>{{ $c['title'] }}</span>
+                                    <span class="badge {{ $c['pending'] ? 'bg-danger' : 'bg-light text-muted' }}">{{ $c['pending'] }}</span>
+                                </a>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+                @endif
+
                 <div class="d-none d-lg-block">
                     <span class="badge badge-soft-{{ $currentRole['color'] }} px-3 py-2">
                         <i class="{{ $currentRole['icon'] }} me-1"></i>
@@ -184,4 +211,40 @@ body.vertical-collpsed .navbar-brand-box, .vertical-collpsed .navbar-brand-box {
     #page-topbar h4 { font-size: 1rem; }
     .navbar-brand-box { width: 70px; height: 60px; }
 }
+.noti-icon i { font-size: 22px; }
+.am-bell-count { position: absolute; top: 8px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    background: #ef4444; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; border: 2px solid #1e3a8a; }
+.am-bell-menu { min-width: 260px; border: none; border-radius: 8px; box-shadow: 0 10px 40px rgba(30,64,175,.2); overflow: hidden; }
+.am-bell-ring { display: inline-block; animation: amBellRing 2s ease-in-out infinite; transform-origin: top center; }
+@keyframes amBellRing { 0%,60%,100% { transform: rotate(0) } 10%,30% { transform: rotate(14deg) } 20%,40% { transform: rotate(-14deg) } }
 </style>
+<script>
+(function () {
+    const countEl = document.getElementById('amBellCount');
+    if (!countEl) return;
+    const icon = document.getElementById('amBellIcon'), list = document.getElementById('amBellList');
+    const url = @json(route('alert.management.bell'));
+
+    async function poll() {
+        try {
+            const res = await fetch(url, { headers: { Accept: 'application/json' } });
+            if (!res.ok) return;
+            const d = await res.json();
+            countEl.textContent = d.total > 99 ? '99+' : d.total;
+            countEl.classList.toggle('d-none', !d.total);
+            icon.classList.toggle('am-bell-ring', d.total > 0);
+            list.replaceChildren(...d.types.map(t => {
+                const a = Object.assign(document.createElement('a'), { href: t.url, className: 'dropdown-item d-flex align-items-center justify-content-between' });
+                const label = document.createElement('span');
+                const i = Object.assign(document.createElement('i'), { className: t.icon + ' me-2' });
+                i.style.color = t.color;
+                label.append(i, t.title);
+                const b = Object.assign(document.createElement('span'), { className: 'badge ' + (t.pending ? 'bg-danger' : 'bg-light text-muted'), textContent: t.pending });
+                a.append(label, b);
+                return a;
+            }));
+        } catch (e) { /* keep last count */ }
+    }
+    setInterval(poll, 60000);
+})();
+</script>

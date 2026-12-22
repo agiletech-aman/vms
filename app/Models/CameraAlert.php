@@ -31,6 +31,7 @@ class CameraAlert extends Model
         'last_seen_at'    => 'datetime',
         'acknowledged_at' => 'datetime',
         'remark_at'       => 'datetime',
+        'ro_remark_at'    => 'datetime',
         'confidence'      => 'float',
         'occurrences'     => 'integer',
     ];
@@ -39,4 +40,10 @@ class CameraAlert extends Model
     {
         return $this->belongsTo(User::class, 'remark_by');
     }
+
+    public function roRemarkAuthor(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'ro_remark_by');
+    }
+
 }

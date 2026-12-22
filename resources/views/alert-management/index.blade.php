@@ -3,6 +3,7 @@
 @section('title', $config['title'])
 
 @section('content')
+@php $canRoRemark = \App\Http\Controllers\AlertManagementController::canRoRemark(); @endphp
 
 @include('alert-management._styles')
 
@@ -37,6 +38,7 @@
             <table class="am-table" id="amTable">
                 <thead>
                     <tr>
+                        @if($canRoRemark)<th><input type="checkbox" class="form-check-input" id="amRoCheckAll" title="Select all"></th>@endif
                         <th>#</th>
                         <th>Alert ID</th>
                         <th>Date / Time</th>
@@ -45,6 +47,7 @@
                         <th>{{ $config['metric'] }}</th>
                         <th>Snapshot</th>
                         <th>Status</th>
+                        <th>RO Remark</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -56,6 +59,9 @@
                         data-remark-url="{{ route('alert.management.remark', $alert['db_id']) }}"
                         @endif
                         data-remark='@json($alert['remark'])'>
+                        @if($canRoRemark)
+                        <td><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['ro_remark'])></td>
+                        @endif
                         <td>{{ $alerts->firstItem() + $i }}</td>
                         <td class="am-mono">{{ $alert['id'] }}</td>
                         <td class="am-mono">
@@ -83,6 +89,7 @@
                             @endif
                         </td>
                         <td><span class="am-badge am-st-{{ $alert['status'] }} js-status">{{ $alert['status'] }}</span></td>
+                        <td class="js-ro-cell">@include('alert-management._ro-remark-cell', ['r' => $alert['ro_remark']])</td>
                         <td>
                             <div class="am-actions">
                                 @if(!$canAct)
@@ -101,6 +108,8 @@
                                     <button type="button" class="am-btn am-btn-view js-view-btn">
                                         <i class="ri-eye-line"></i> View
                                     </button>
+                                @elseif($alert['ro_remark'])
+                                    <span class="am-sub" title="Region Officer has remarked; WO remark closed">RO remarked</span>
                                 @else
                                     <button type="button" class="am-btn am-btn-remark js-remark-btn">
                                         <i class="ri-chat-3-line"></i> Remark
@@ -110,7 +119,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="9" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    <tr><td colspan="{{ 10 + ($canRoRemark ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -188,6 +197,8 @@
         </div>
     </div>
 </div>
+
+@include('alert-management._ro-remark', ['kind' => 'camera'])
 
 {{-- Toast --}}
 <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090;">

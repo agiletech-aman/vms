@@ -27,6 +27,7 @@ class SensorAlert extends Model
         'last_reading'    => 'float',
         'last_reading_at' => 'datetime',
         'closed_at'       => 'datetime',
+        'ro_remark_at'    => 'datetime',
     ];
 
     public function actions(): HasMany
@@ -37,6 +38,11 @@ class SensorAlert extends Model
     public function readings(): HasMany
     {
         return $this->hasMany(SensorAlertReading::class, 'alert_id')->orderBy('read_at');
+    }
+
+    public function roRemarkAuthor(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'ro_remark_by');
     }
 
     public function isClosed(): bool
