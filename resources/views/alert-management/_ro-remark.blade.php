@@ -122,10 +122,24 @@ document.addEventListener('DOMContentLoaded', function () {
                 b.checked = false; b.disabled = true;
                 row.querySelector('.js-ro-one')?.remove();
                 const cell = row.querySelector('.js-ro-cell');
-                cell.replaceChildren();
-                const t = Object.assign(document.createElement('div'), { className: 'am-ro-remark', textContent: data.remark.text });
-                const m = Object.assign(document.createElement('div'), { className: 'am-sub', textContent: `${data.remark.by} · ${data.remark.at}` });
-                cell.append(t, m);
+                row.dataset.roRemark = JSON.stringify(data.remark);
+                if (@json($kind) === 'camera') {
+                    // "Remark By" column + View button
+                    cell.querySelector(':scope > .am-sub')?.remove();
+                    const by = document.createElement('div');
+                    by.innerHTML = '<span class="am-by-tag am-by-ro">RO</span> ';
+                    by.append(data.remark.by);
+                    cell.append(by);
+                    const actions = row.querySelector('.am-actions');
+                    if (!actions.querySelector('.js-view-btn')) {
+                        actions.insertAdjacentHTML('beforeend', '<button type="button" class="am-btn am-btn-view js-view-btn"><i class="ri-eye-line"></i> View</button>');
+                    }
+                } else {
+                    cell.replaceChildren();
+                    const t = Object.assign(document.createElement('div'), { className: 'am-ro-remark', textContent: data.remark.text });
+                    const m = Object.assign(document.createElement('div'), { className: 'am-sub', textContent: `${data.remark.by} · ${data.remark.at}` });
+                    cell.append(t, m);
+                }
             });
             refresh();
             modal.hide();

@@ -85,7 +85,7 @@ class AlertReportService
         $sheets = [];
         foreach (['fire' => 'Fire', 'smoke' => 'Smoke', 'rodent' => 'Rodent'] as $type => $title) {
             $sheets[$title] = CameraAlert::where('type', $type)
-                ->whereNull('remark')
+                ->where('status', '!=', CameraAlert::STATUS_CLOSED)
                 ->where('first_seen_at', '<=', $cutoff)
                 ->when($from, fn ($q) => $q->where('last_seen_at', '>=', $from))
                 ->orderBy('first_seen_at')

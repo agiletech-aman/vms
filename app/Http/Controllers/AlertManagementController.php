@@ -154,7 +154,7 @@ class AlertManagementController extends Controller
 
     /**
      * JSON: open / acknowledged / closed counts per alert type, scoped to the user's warehouses.
-     * Camera (fire/smoke/rodent): Pending = open, Acknowledged without remark = acknowledged, with remark = closed.
+     * Camera (fire/smoke/rodent): Pending = open, Acknowledged (remarked) = acknowledged, Closed = closed.
      * Sensor (co2/ph3): open = open, action_taken = acknowledged, closed = closed.
      * API (routes/api.php, no login): all warehouses, or ?warehouse_code=WH-CODE for one.
      */
@@ -168,9 +168,9 @@ class AlertManagementController extends Controller
             ->groupBy('type')
             ->selectRaw('type,
                 sum(status = ?) as open,
-                sum(status = ? and remark is null) as acknowledged,
-                sum(status = ? and remark is not null) as closed', [
-                CameraAlert::STATUS_PENDING, CameraAlert::STATUS_ACKNOWLEDGED, CameraAlert::STATUS_ACKNOWLEDGED,
+                sum(status = ?) as acknowledged,
+                sum(status = ?) as closed', [
+                CameraAlert::STATUS_PENDING, CameraAlert::STATUS_ACKNOWLEDGED, CameraAlert::STATUS_CLOSED,
             ])
             ->get()->keyBy('type');
 
@@ -223,7 +223,7 @@ class AlertManagementController extends Controller
 
         $total   = $scope()->count();
         $pending = $scope()->where('status', CameraAlert::STATUS_PENDING)->count();
-        $closed  = $scope()->whereNotNull('remark')->count();
+        $closed  = $scope()->where('status', CameraAlert::STATUS_CLOSED)->count();
         $stats   = ['total' => $total, 'pending' => $pending, 'closed' => $closed];
 
         $alerts = $scope()
@@ -303,7 +303,7 @@ class AlertManagementController extends Controller
     private function writeCameraRows($handle, ?array $codes, string $type, array $config): int
     {
         fputcsv($handle, ['Alert ID', 'Warehouse', 'Warehouse Code', 'Camera', 'Confidence', 'Detections',
-            'First Seen', 'Last Seen', 'Status', 'Acknowledged At', 'Remark', 'Remark By', 'Remark At', 'RO Remark', 'RO Remark By', 'RO Remark At']);
+            'First Seen', 'Last Seen', 'Status', 'Acknowledged At', 'Remark', 'Remark By', 'Remark At', 'RO Remark', 'RO Remark By', 'RO Remark At', 'Closed At']);
 
         $count = 0;
         self::scoped(CameraAlert::query(), $codes)
@@ -329,6 +329,7 @@ class AlertManagementController extends Controller
                     $alert->ro_remark ?? '-',
                     $alert->ro_remark === null ? '-' : ($alert->roRemarkAuthor?->name ?? 'Unknown'),
                     self::formatTime($alert->ro_remark_at) ?? '-',
+                    self::formatTime($alert->closed_at) ?? '-',
                 ]);
                 $count++;
             });
@@ -444,7 +445,7 @@ class AlertManagementController extends Controller
 
         // No separate Ack step: the remark acknowledges a pending alert too.
         $update = ['remark' => $text, 'remark_by' => auth()->id(), 'remark_at' => now()];
-        if ($alert->status !== CameraAlert::STATUS_ACKNOWLEDGED) {
+        if ($alert->status === CameraAlert::STATUS_PENDING) {
             $update += ['status' => CameraAlert::STATUS_ACKNOWLEDGED, 'acknowledged_by' => auth()->id(), 'acknowledged_at' => now()];
         }
         $alert->update($update);
@@ -454,6 +455,26 @@ class AlertManagementController extends Controller
             'by'   => auth()->user()->name,
             'at'   => self::formatTime($alert->remark_at),
         ]]);
+    }
+
+    /** WO closes an alert once it has a WO or RO remark. */
+    public function close(CameraAlert $alert): JsonResponse
+    {
+        $this->authorizeAlert($alert);
+
+        if ($alert->remark === null && $alert->ro_remark === null) {
+            return response()->json(['message' => 'Add a remark before closing the alert.'], 409);
+        }
+
+        if ($alert->status !== CameraAlert::STATUS_CLOSED) {
+            $alert->update([
+                'status'    => CameraAlert::STATUS_CLOSED,
+                'closed_by' => auth()->id(),
+                'closed_at' => now(),
+            ]);
+        }
+
+        return response()->json(['status' => $alert->status, 'closed_at' => self::formatTime($alert->closed_at)]);
     }
 
     /**
@@ -716,6 +737,7 @@ class AlertManagementController extends Controller
                 'at'   => self::formatTime($alert->remark_at),
             ],
             'ro_remark'   => self::presentRoRemark($alert),
+            'closed_at'   => self::formatTime($alert->closed_at),
         ];
     }
 

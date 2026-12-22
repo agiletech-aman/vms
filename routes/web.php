@@ -223,6 +223,8 @@ Route::middleware(['auth', 'role:warehouse_officer'])->group(function () {
         ->name('alert.management.acknowledge');
     Route::post('/alert-management/alerts/{alert}/remark', [\App\Http\Controllers\AlertManagementController::class, 'remark'])
         ->name('alert.management.remark');
+    Route::post('/alert-management/alerts/{alert}/close', [\App\Http\Controllers\AlertManagementController::class, 'close'])
+        ->name('alert.management.close');
 
     Route::get('/alert-management/sensor-alerts/options', [\App\Http\Controllers\SensorAlertController::class, 'options'])
         ->name('alert.management.sensor.options');
