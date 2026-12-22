@@ -25,7 +25,7 @@
     <div class="am-stats">
         <div class="am-stat"><div class="label">Total Alerts</div><div class="value">{{ $stats['total'] }}</div></div>
         <div class="am-stat"><div class="label">Pending</div><div class="value text-danger" id="amPendingCount">{{ $stats['pending'] }}</div></div>
-        <div class="am-stat"><div class="label">Acknowledged</div><div class="value text-success" id="amAckCount">{{ $stats['acknowledged'] }}</div></div>
+        <div class="am-stat"><div class="label">Closed</div><div class="value text-success" id="amAckCount">{{ $stats['closed'] }}</div></div>
     </div>
 
     {{-- Table --}}
@@ -373,7 +373,6 @@ document.addEventListener('DOMContentLoaded', function () {
         btn.className = 'am-btn am-btn-remark js-remark-btn';
         btn.innerHTML = '<i class="ri-chat-3-line"></i> Remark';
         pendingEl.textContent = parseInt(pendingEl.textContent) - 1;
-        ackEl.textContent = parseInt(ackEl.textContent) + 1;
         showToast(`${row.dataset.id} acknowledged`);
     }
 
@@ -446,8 +445,8 @@ document.addEventListener('DOMContentLoaded', function () {
             st.textContent = 'Acknowledged';
             st.className = 'am-badge am-st-Acknowledged js-status';
             pendingEl.textContent = parseInt(pendingEl.textContent) - 1;
-            ackEl.textContent = parseInt(ackEl.textContent) + 1;
         }
+        ackEl.textContent = parseInt(ackEl.textContent) + 1; // Closed = alerts with a remark
         const btn = activeRow.querySelector('.js-remark-btn');
         btn.className = 'am-btn am-btn-view js-view-btn';
         btn.innerHTML = '<i class="ri-eye-line"></i> View';

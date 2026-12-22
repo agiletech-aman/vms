@@ -223,7 +223,8 @@ class AlertManagementController extends Controller
 
         $total   = $scope()->count();
         $pending = $scope()->where('status', CameraAlert::STATUS_PENDING)->count();
-        $stats   = ['total' => $total, 'pending' => $pending, 'acknowledged' => $total - $pending];
+        $closed  = $scope()->whereNotNull('remark')->count();
+        $stats   = ['total' => $total, 'pending' => $pending, 'closed' => $closed];
 
         $alerts = $scope()
             ->with(['remarkAuthor:id,name', 'roRemarkAuthor:id,name'])
