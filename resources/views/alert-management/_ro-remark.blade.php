@@ -28,7 +28,7 @@
                     <textarea id="amRoText" class="form-control" rows="3" placeholder="Max 100 words…"></textarea>
                 </div>
                 <div class="text-danger small mt-1 d-none" id="amRoError"></div>
-                <div class="am-sub mt-2"><i class="ri-information-line"></i> RO remark can be given only once. After it, the Warehouse Officer cannot add a remark.</div>
+                <div class="am-sub mt-2"><i class="ri-information-line"></i> RO remark can be given only once and cannot be changed later.</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>

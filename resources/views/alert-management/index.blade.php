@@ -34,6 +34,42 @@
             <h5><i class="{{ $config['icon'] }}"></i> {{ $config['title'] }} List</h5>
             <input type="text" class="am-search" id="amSearch" placeholder="Search this page…">
         </div>
+        <form method="GET" class="am-filter-bar" id="amFilterForm">
+            <label class="am-filter-label">Show
+                <select name="per_page" class="am-filter" onchange="this.form.submit()">
+                    @foreach(\App\Http\Controllers\AlertManagementController::PER_PAGE_OPTIONS as $n)
+                        <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
+                    @endforeach
+                </select> entries
+            </label>
+            <select name="status" class="am-filter" onchange="this.form.submit()" aria-label="Status">
+                <option value="">All status</option>
+                <option value="Pending" @selected($filters['status'] === 'Pending')>Pending</option>
+                <option value="Closed" @selected($filters['status'] === 'Closed')>Closed</option>
+            </select>
+            @if($warehouses->count() > 1)
+            <select name="warehouse" class="am-filter" onchange="this.form.submit()" aria-label="Warehouse">
+                <option value="">All warehouses</option>
+                @foreach($warehouses as $code => $name)
+                    <option value="{{ $code }}" @selected($filters['warehouse'] === $code)>{{ $name ?: $code }}</option>
+                @endforeach
+            </select>
+            @endif
+            <select name="remark" class="am-filter" onchange="this.form.submit()" aria-label="Remark">
+                <option value="">All remarks</option>
+                <option value="wo" @selected($filters['remark'] === 'wo')>WO remarked</option>
+                <option value="ro" @selected($filters['remark'] === 'ro')>RO remarked</option>
+                <option value="none" @selected($filters['remark'] === 'none')>No remark</option>
+            </select>
+            <label class="am-filter-label">From <input type="date" name="from" class="am-filter" value="{{ $filters['from'] }}" onchange="this.form.submit()"></label>
+            <label class="am-filter-label">To <input type="date" name="to" class="am-filter" value="{{ $filters['to'] }}" onchange="this.form.submit()"></label>
+            @if(array_filter($filters))
+                <a href="{{ url()->current() }}?per_page={{ $perPage }}" class="btn btn-sm btn-light"><i class="ri-refresh-line"></i> Reset</a>
+            @endif
+            <span class="am-sub ms-auto">
+                @if($alerts->total())Showing {{ $alerts->firstItem() }}–{{ $alerts->lastItem() }} of {{ $alerts->total() }}@else No matching alerts @endif
+            </span>
+        </form>
         <div class="table-responsive">
             <table class="am-table" id="amTable">
                 <thead>
@@ -100,17 +136,11 @@
                                         <i class="ri-eye-line"></i> View
                                     </button>
                                 @endif
-                                {{-- WO: remark closes the alert; after an RO remark the WO can only Close --}}
-                                @if($canAct && $alert['status'] !== 'Closed')
-                                    @if($alert['ro_remark'])
-                                        <button type="button" class="am-btn am-btn-close-alert js-close">
-                                            <i class="ri-close-circle-line"></i> Close
-                                        </button>
-                                    @elseif(!$alert['remark'])
-                                        <button type="button" class="am-btn am-btn-remark js-remark-btn">
-                                            <i class="ri-chat-3-line"></i> Remark
-                                        </button>
-                                    @endif
+                                {{-- WO: the remark itself closes the alert (also after an RO remark) --}}
+                                @if($canAct && $alert['status'] !== 'Closed' && !$alert['remark'])
+                                    <button type="button" class="am-btn am-btn-remark js-remark-btn">
+                                        <i class="ri-chat-3-line"></i> Remark
+                                    </button>
                                 @endif
                                 @if(!$hasRemark && !$canAct && !$canRoRemark)
                                     <span class="am-sub">—</span>
@@ -494,8 +524,12 @@ document.addEventListener('DOMContentLoaded', function () {
         by.append(remark.by);
         byCell.prepend(by);
         const btn = activeRow.querySelector('.js-remark-btn');
-        btn.className = 'am-btn am-btn-view js-view-btn';
-        btn.innerHTML = '<i class="ri-eye-line"></i> View';
+        if (activeRow.querySelector('.js-view-btn')) {
+            btn.remove();
+        } else {
+            btn.className = 'am-btn am-btn-view js-view-btn';
+            btn.innerHTML = '<i class="ri-eye-line"></i> View';
+        }
 
         modal.hide();
         showToast(`Remark saved, ${activeRow.dataset.id} closed`);

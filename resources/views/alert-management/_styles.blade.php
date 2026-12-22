@@ -23,6 +23,10 @@
 .am-table-card-header h5 i { color: var(--am-accent); }
 .am-search { height: 38px; border: 1.5px solid var(--am-border); border-radius: 8px; padding: 0 12px; font-size: 13px; min-width: 220px; }
 .am-search:focus { outline: none; border-color: var(--am-accent); }
+.am-filter { height: 38px; border: 1.5px solid var(--am-border); border-radius: 8px; padding: 0 10px; font-size: 13px; background: #fff; }
+.am-filter:focus { outline: none; border-color: var(--am-accent); }
+.am-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 24px; border-bottom: 1px solid var(--am-border); }
+.am-filter-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--am-muted); margin: 0; }
 .am-table { width: 100%; margin: 0; border-collapse: collapse; }
 .am-table thead th { background: #f9fafb; color: var(--am-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; padding: 14px 16px; border-bottom: 1px solid var(--am-border); white-space: nowrap; }
 .am-table tbody td { padding: 14px 16px; color: var(--am-text); font-size: 14px; font-weight: 500; border-bottom: 1px solid #f3f4f6; vertical-align: middle; }

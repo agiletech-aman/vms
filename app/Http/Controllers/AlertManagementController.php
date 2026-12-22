@@ -213,11 +213,11 @@ class AlertManagementController extends Controller
         $canAct = self::canAct();
 
         return $config['source'] === 'Camera'
-            ? $this->showCamera($codes, $type, $config, $canAct)
+            ? $this->showCamera($request, $codes, $type, $config, $canAct)
             : $this->showSensor($request, $codes, $type, $config, $canAct);
     }
 
-    private function showCamera(?array $codes, string $type, array $config, bool $canAct)
+    private function showCamera(Request $request, ?array $codes, string $type, array $config, bool $canAct)
     {
         $scope = fn () => self::scoped(CameraAlert::query(), $codes)->where('type', $type);
 
@@ -226,14 +226,38 @@ class AlertManagementController extends Controller
         $closed  = $scope()->where('status', CameraAlert::STATUS_CLOSED)->count();
         $stats   = ['total' => $total, 'pending' => $pending, 'closed' => $closed];
 
+        // Filters (stats cards above stay unfiltered).
+        $filters = [
+            'status'    => in_array($request->query('status'), ['Pending', 'Closed'], true) ? $request->query('status') : null,
+            'warehouse' => is_string($request->query('warehouse')) && $request->query('warehouse') !== '' ? $request->query('warehouse') : null,
+            'remark'    => in_array($request->query('remark'), ['wo', 'ro', 'none'], true) ? $request->query('remark') : null,
+            'from'      => self::dateParam($request->query('from')),
+            'to'        => self::dateParam($request->query('to')),
+        ];
+        $perPage = self::perPage($request);
+
+        $warehouses = $scope()
+            ->select('warehouse_code', DB::raw('max(warehouse_name) as warehouse_name'))
+            ->groupBy('warehouse_code')
+            ->orderBy('warehouse_name')
+            ->pluck('warehouse_name', 'warehouse_code');
+
         $alerts = $scope()
             ->with(['remarkAuthor:id,name', 'roRemarkAuthor:id,name'])
+            ->when($filters['status'], fn ($q, $v) => $q->where('status', $v))
+            ->when($filters['warehouse'], fn ($q, $v) => $q->where('warehouse_code', $v))
+            ->when($filters['remark'] === 'wo', fn ($q) => $q->whereNotNull('remark'))
+            ->when($filters['remark'] === 'ro', fn ($q) => $q->whereNotNull('ro_remark'))
+            ->when($filters['remark'] === 'none', fn ($q) => $q->whereNull('remark')->whereNull('ro_remark'))
+            ->when($filters['from'], fn ($q, $v) => $q->where('last_seen_at', '>=', Carbon::parse($v, CameraAlert::DISPLAY_TZ)->startOfDay()->utc()))
+            ->when($filters['to'], fn ($q, $v) => $q->where('first_seen_at', '<=', Carbon::parse($v, CameraAlert::DISPLAY_TZ)->endOfDay()->utc()))
             ->orderByRaw('case when status = ? then 0 else 1 end', [CameraAlert::STATUS_PENDING])
             ->orderByDesc('last_seen_at')
-            ->paginate(20)
+            ->paginate($perPage)
+            ->withQueryString()
             ->through(fn (CameraAlert $alert) => $this->presentCamera($alert, $config));
 
-        return view('alert-management.index', compact('config', 'alerts', 'stats', 'canAct'));
+        return view('alert-management.index', compact('config', 'alerts', 'stats', 'canAct', 'filters', 'perPage', 'warehouses'));
     }
 
     private function showSensor(Request $request, ?array $codes, string $type, array $config, bool $canAct)
@@ -261,11 +285,11 @@ class AlertManagementController extends Controller
             ->when($status && $status !== 'active', fn ($query) => $query->where('status', $status))
             ->orderByRaw('case status when ? then 0 when ? then 1 else 2 end', [SensorAlert::STATUS_OPEN, SensorAlert::STATUS_ACTION_TAKEN])
             ->orderByDesc('last_reading_at')
-            ->paginate(20)
+            ->paginate($perPage = self::perPage($request))
             ->withQueryString()
             ->through(fn (SensorAlert $alert) => $this->presentSensor($alert, $config, $service));
 
-        return view('alert-management.sensor', compact('config', 'alerts', 'stats', 'level', 'status', 'canAct'));
+        return view('alert-management.sensor', compact('config', 'alerts', 'stats', 'level', 'status', 'canAct', 'perPage'));
     }
 
     /** CSV export of every alert of this type the user can see. */
@@ -390,6 +414,21 @@ class AlertManagementController extends Controller
         return $count;
     }
 
+    public const PER_PAGE_OPTIONS = [10, 20, 50, 100];
+
+    private static function perPage(Request $request): int
+    {
+        $n = (int) $request->query('per_page', 20);
+
+        return in_array($n, self::PER_PAGE_OPTIONS, true) ? $n : 20;
+    }
+
+    /** Y-m-d from a date input, or null. */
+    private static function dateParam($value): ?string
+    {
+        return is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) ? $value : null;
+    }
+
     private static function levelFilter(Request $request): ?string
     {
         $level = $request->query('level');
@@ -437,10 +476,6 @@ class AlertManagementController extends Controller
 
         if ($alert->remark !== null) {
             return response()->json(['message' => 'A remark has already been saved for this alert.'], 409);
-        }
-
-        if ($alert->ro_remark !== null) {
-            return response()->json(['message' => 'Region Officer has already remarked on this alert; WO remark is closed.'], 409);
         }
 
         // WO remark closes the alert straight away (no Ack step).
