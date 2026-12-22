@@ -38,8 +38,8 @@
 
 @push('scripts')
 <style>
-.am-ro-bar { position: sticky; bottom: 12px; z-index: 20; display: flex; gap: 12px; align-items: center; justify-content: center;
-    background: #1e3a8a; color: #fff; padding: 10px 16px; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.2); width: fit-content; margin: 12px auto; }
+.am-ro-bar { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 1050; display: flex; gap: 12px; align-items: center;
+    background: #1e3a8a; color: #fff; padding: 10px 16px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.3); white-space: nowrap; }
 .am-ro-remark { font-size: 12px; max-width: 220px; white-space: normal; }
 </style>
 <script>
@@ -54,8 +54,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const OTHER   = @json(\App\Http\Controllers\AlertManagementController::RO_REMARK_OTHER);
     const csrf    = document.querySelector('meta[name="csrf-token"]').content;
 
-    // Put the bar right after the table card.
-    table.closest('.am-table-card').after(bar);
+    document.body.appendChild(bar); // fixed at bottom of screen, always visible
+    let targets = []; // checkboxes the modal will save for
 
     const boxes    = () => [...table.querySelectorAll('.js-ro-check:not(:disabled)')];
     const selected = () => boxes().filter(b => b.checked);
@@ -73,11 +73,18 @@ document.addEventListener('DOMContentLoaded', function () {
     table.addEventListener('change', e => { if (e.target.classList.contains('js-ro-check')) refresh(); });
     document.getElementById('amRoClear').addEventListener('click', () => { boxes().forEach(b => b.checked = false); refresh(); });
 
-    document.getElementById('amRoOpen').addEventListener('click', () => {
-        document.getElementById('amRoModalCount').textContent = selected().length;
+    function openModal(list) {
+        targets = list;
+        document.getElementById('amRoModalCount').textContent = list.length;
         optEl.value = ''; textEl.value = ''; errEl.classList.add('d-none');
         document.getElementById('amRoHint').textContent = '(optional)';
         modal.show();
+    }
+
+    document.getElementById('amRoOpen').addEventListener('click', () => openModal(selected()));
+    table.addEventListener('click', e => {
+        const b = e.target.closest('.js-ro-one');
+        if (b) openModal([b.closest('tr').querySelector('.js-ro-check')]);
     });
 
     optEl.addEventListener('change', () => {
@@ -93,7 +100,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (option === OTHER && !words) return fail('Please enter details for "Other".');
         if (words > 100) return fail('Remark cannot exceed 100 words.');
 
-        const checked = selected();
+        const checked = targets;
         this.disabled = true;
         try {
             const res = await fetch(@json(route('alert.management.ro-remark')), {
@@ -107,6 +114,7 @@ document.addEventListener('DOMContentLoaded', function () {
             checked.forEach(b => {
                 const row = b.closest('tr');
                 b.checked = false; b.disabled = true;
+                row.querySelector('.js-ro-one')?.remove();
                 const cell = row.querySelector('.js-ro-cell');
                 cell.replaceChildren();
                 const t = Object.assign(document.createElement('div'), { className: 'am-ro-remark', textContent: data.remark.text });

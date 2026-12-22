@@ -153,6 +153,11 @@
                         <td class="js-ro-cell">@include('alert-management._ro-remark-cell', ['r' => $alert['ro_remark']])</td>
                         <td>
                             <div class="am-actions">
+                                @if($canRoRemark && !$alert['ro_remark'])
+                                    <button type="button" class="am-btn am-btn-remark js-ro-one">
+                                        <i class="ri-chat-3-line"></i> RO Remark
+                                    </button>
+                                @endif
                                 @if($alert['status'] === 'closed' || !$canAct || $alert['ro_remark'])
                                     <button type="button" class="am-btn am-btn-view js-open-form">
                                         <i class="ri-eye-line"></i> View
