@@ -443,27 +443,27 @@ class AlertManagementController extends Controller
             return response()->json(['message' => 'Region Officer has already remarked on this alert; WO remark is closed.'], 409);
         }
 
-        // No separate Ack step: the remark acknowledges a pending alert too.
-        $update = ['remark' => $text, 'remark_by' => auth()->id(), 'remark_at' => now()];
-        if ($alert->status === CameraAlert::STATUS_PENDING) {
-            $update += ['status' => CameraAlert::STATUS_ACKNOWLEDGED, 'acknowledged_by' => auth()->id(), 'acknowledged_at' => now()];
-        }
-        $alert->update($update);
+        // WO remark closes the alert straight away (no Ack step).
+        $now = now();
+        $alert->update([
+            'remark' => $text, 'remark_by' => auth()->id(), 'remark_at' => $now,
+            'status' => CameraAlert::STATUS_CLOSED, 'closed_by' => auth()->id(), 'closed_at' => $now,
+        ]);
 
-        return response()->json(['remark' => [
+        return response()->json(['closed_at' => self::formatTime($alert->closed_at), 'remark' => [
             'text' => $alert->remark,
             'by'   => auth()->user()->name,
             'at'   => self::formatTime($alert->remark_at),
         ]]);
     }
 
-    /** WO closes an alert once it has a WO or RO remark. */
+    /** WO closes an alert that the RO has remarked on (WO cannot remark after the RO). */
     public function close(CameraAlert $alert): JsonResponse
     {
         $this->authorizeAlert($alert);
 
-        if ($alert->remark === null && $alert->ro_remark === null) {
-            return response()->json(['message' => 'Add a remark before closing the alert.'], 409);
+        if ($alert->ro_remark === null) {
+            return response()->json(['message' => 'Add a remark to close this alert.'], 409);
         }
 
         if ($alert->status !== CameraAlert::STATUS_CLOSED) {
@@ -510,6 +510,7 @@ class AlertManagementController extends Controller
             ->whereIn('id', $data['ids'])
             ->whereIn('warehouse_code', self::regionWarehouseCodes())
             ->whereNull('ro_remark')
+            ->when($data['kind'] === 'camera', fn ($q) => $q->where('status', '!=', CameraAlert::STATUS_CLOSED))
             ->update(['ro_remark' => $final, 'ro_remark_by' => auth()->id(), 'ro_remark_at' => $now]);
 
         $skipped = count(array_unique($data['ids'])) - $saved;
@@ -517,44 +518,8 @@ class AlertManagementController extends Controller
         return response()->json([
             'saved'   => $saved,
             'skipped' => $skipped,
-            'message' => "RO remark saved on $saved alert(s)" . ($skipped ? ", $skipped skipped (already remarked)." : '.'),
+            'message' => "RO remark saved on $saved alert(s)" . ($skipped ? ", $skipped skipped (already remarked or closed)." : '.'),
             'remark'  => ['text' => $final, 'by' => auth()->user()->name, 'at' => self::formatTime($now)],
-        ]);
-    }
-
-    /** Region officer closes one or many camera alerts; only alerts with a WO or RO remark are closed. */
-    public function roClose(Request $request): JsonResponse
-    {
-        abort_unless(self::canRoRemark(), 403);
-
-        $data = $request->validate([
-            'ids'   => 'required|array|min:1|max:200',
-            'ids.*' => 'integer',
-        ], ['ids.required' => 'Select at least one alert.']);
-
-        $base = CameraAlert::query()
-            ->whereIn('id', $data['ids'])
-            ->whereIn('warehouse_code', self::regionWarehouseCodes())
-            ->where('status', '!=', CameraAlert::STATUS_CLOSED)
-            ->where(fn ($q) => $q->whereNotNull('remark')->orWhereNotNull('ro_remark'));
-
-        $ids = (clone $base)->pluck('id');
-        $wasPending = (clone $base)->where('status', CameraAlert::STATUS_PENDING)->count();
-        $closedAt = now();
-
-        CameraAlert::whereIn('id', $ids)->update([
-            'status'    => CameraAlert::STATUS_CLOSED,
-            'closed_by' => auth()->id(),
-            'closed_at' => $closedAt,
-        ]);
-
-        $skipped = count(array_unique($data['ids'])) - $ids->count();
-
-        return response()->json([
-            'closed_ids'  => $ids->values(),
-            'was_pending' => $wasPending,
-            'closed_at'   => self::formatTime($closedAt),
-            'message'     => $ids->count() . ' alert(s) closed' . ($skipped ? ", $skipped skipped (no remark yet or already closed)." : '.'),
         ]);
     }
 

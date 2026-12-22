@@ -40,11 +40,9 @@
                     <tr>
                         @if($canRoRemark)<th><input type="checkbox" class="form-check-input" id="amRoCheckAll" title="Select all"></th>@endif
                         <th>#</th>
-                        <th>Alert ID</th>
                         <th>Date / Time</th>
                         <th>Warehouse</th>
                         <th>{{ $config['source'] }}</th>
-                        <th>{{ $config['metric'] }}</th>
                         <th>Snapshot</th>
                         <th>Status</th>
                         <th>Remark By</th>
@@ -62,24 +60,17 @@
                         data-remark='@json($alert['remark'])'
                         data-ro-remark='@json($alert['ro_remark'])'>
                         @if($canRoRemark)
-                        <td><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['status'] === 'Closed')></td>
+                        <td><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['status'] === 'Closed' || $alert['ro_remark'])></td>
                         @endif
                         <td>{{ $alerts->firstItem() + $i }}</td>
-                        <td class="am-mono">{{ $alert['id'] }}</td>
                         <td class="am-mono">
                             {{ $alert['datetime'] }}
                             @if($alert['occurrences'] > 1)
-                                <div class="am-sub">since {{ $alert['first_seen'] }}</div>
+                                <div class="am-sub">since {{ $alert['first_seen'] }} &middot; {{ $alert['occurrences'] }} detections</div>
                             @endif
                         </td>
                         <td>{{ $alert['warehouse'] }}</td>
                         <td class="am-mono am-wrap-cell">{{ $alert['device'] }}</td>
-                        <td>
-                            <strong>{{ $alert['value'] }}</strong>
-                            @if($alert['occurrences'] > 1)
-                                <div class="am-sub">{{ $alert['occurrences'] }} detections</div>
-                            @endif
-                        </td>
                         <td>
                             @if($alert['snapshot'])
                                 <img src="{{ $alert['snapshot'] }}" class="am-snap js-snap" loading="lazy" alt="Snapshot"
@@ -109,17 +100,13 @@
                                         <i class="ri-eye-line"></i> View
                                     </button>
                                 @endif
-                                @if($canRoRemark && $hasRemark && $alert['status'] !== 'Closed')
-                                    <button type="button" class="am-btn am-btn-close-alert js-ro-close-one">
-                                        <i class="ri-close-circle-line"></i> Close
-                                    </button>
-                                @endif
+                                {{-- WO: remark closes the alert; after an RO remark the WO can only Close --}}
                                 @if($canAct && $alert['status'] !== 'Closed')
-                                    @if($hasRemark)
+                                    @if($alert['ro_remark'])
                                         <button type="button" class="am-btn am-btn-close-alert js-close">
                                             <i class="ri-close-circle-line"></i> Close
                                         </button>
-                                    @else
+                                    @elseif(!$alert['remark'])
                                         <button type="button" class="am-btn am-btn-remark js-remark-btn">
                                             <i class="ri-chat-3-line"></i> Remark
                                         </button>
@@ -133,7 +120,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="{{ 10 + ($canRoRemark ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    <tr><td colspan="{{ 8 + ($canRoRemark ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -496,11 +483,10 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         activeRow.dataset.remark = JSON.stringify(remark);
         const st = activeRow.querySelector('.js-status');
-        if (st.textContent.trim() === 'Pending') {
-            st.textContent = 'Acknowledged';
-            st.className = 'am-badge am-st-Acknowledged js-status';
-            pendingEl.textContent = parseInt(pendingEl.textContent) - 1;
-        }
+        if (st.textContent.trim() === 'Pending') pendingEl.textContent = parseInt(pendingEl.textContent) - 1;
+        st.textContent = 'Closed';
+        st.className = 'am-badge am-st-Closed js-status';
+        ackEl.textContent = parseInt(ackEl.textContent) + 1;
         const byCell = activeRow.querySelector('.js-ro-cell');
         byCell.querySelector('.am-sub')?.remove();
         const by = document.createElement('div');
@@ -510,9 +496,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const btn = activeRow.querySelector('.js-remark-btn');
         btn.className = 'am-btn am-btn-view js-view-btn';
         btn.innerHTML = '<i class="ri-eye-line"></i> View';
-        btn.insertAdjacentHTML('afterend', '<button type="button" class="am-btn am-btn-close-alert js-close"><i class="ri-close-circle-line"></i> Close</button>');
+
         modal.hide();
-        showToast(`Remark saved for ${activeRow.dataset.id}`);
+        showToast(`Remark saved, ${activeRow.dataset.id} closed`);
     });
 
     document.getElementById('amSearch').addEventListener('input', function () {

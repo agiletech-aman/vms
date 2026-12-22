@@ -5,9 +5,6 @@
 <div class="am-ro-bar d-none" id="amRoBar">
     <span><strong id="amRoSelCount">0</strong> alert(s) selected</span>
     <button type="button" class="am-btn am-btn-remark" id="amRoOpen"><i class="ri-chat-3-line"></i> Add RO Remark</button>
-    @if($kind === 'camera')
-        <button type="button" class="am-btn am-btn-close-alert bg-white" id="amRoCloseSel"><i class="ri-close-circle-line"></i> Close Selected</button>
-    @endif
     <button type="button" class="btn btn-sm btn-light" id="amRoClear">Clear</button>
 </div>
 
@@ -107,51 +104,6 @@ document.addEventListener('DOMContentLoaded', function () {
         bootstrap.Toast.getOrCreateInstance(tEl).show();
     }
 
-    // Close (camera only): marks rows Closed; alerts without any remark are skipped by the server.
-    async function closeAlerts(list) {
-        const hasRemark = b => {
-            const r = b.closest('tr').dataset;
-            return (r.remark && r.remark !== 'null') || (r.roRemark && r.roRemark !== 'null');
-        };
-        const noRemark = list.filter(b => !hasRemark(b));
-        list = list.filter(hasRemark);
-        if (!list.length) return toast('Alerts without a remark cannot be closed. Add a remark first.', true);
-        const note = noRemark.length ? ` ${noRemark.length} alert(s) without a remark will be skipped.` : '';
-        if (!(await window.amConfirm(`Are you sure you want to close ${list.length} selected alert(s)?${note}`))) return;
-        let data;
-        try {
-            const res = await fetch(@json(route('alert.management.ro-close')), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
-                body: JSON.stringify({ ids: list.map(b => +b.value) }),
-            });
-            data = await res.json().catch(() => ({}));
-            if (!res.ok) return toast(data.message || 'Could not close. Please refresh and try again.', true);
-        } catch (e) {
-            return toast('Network error. Please try again.', true);
-        }
-        const closed = new Set(data.closed_ids || []);
-        list.forEach(b => {
-            if (!closed.has(+b.value)) return;
-            const row = b.closest('tr');
-            b.checked = false; b.disabled = true;
-            const st = row.querySelector('.js-status');
-            st.textContent = 'Closed'; st.className = 'am-badge am-st-Closed js-status';
-            row.querySelectorAll('.js-ro-close-one, .js-ro-one').forEach(x => x.remove());
-        });
-        const pend = document.getElementById('amPendingCount'), cl = document.getElementById('amAckCount');
-        if (pend) pend.textContent = parseInt(pend.textContent) - (data.was_pending || 0);
-        if (cl) cl.textContent = parseInt(cl.textContent) + closed.size;
-        refresh();
-        toast(data.message, closed.size === 0);
-    }
-
-    document.getElementById('amRoCloseSel')?.addEventListener('click', () => closeAlerts(selected()));
-    table.addEventListener('click', e => {
-        const b = e.target.closest('.js-ro-close-one');
-        if (b) closeAlerts([b.closest('tr').querySelector('.js-ro-check')]);
-    });
-
     const fail = msg => { errEl.textContent = msg; errEl.classList.remove('d-none'); };
 
     document.getElementById('amRoSave').addEventListener('click', async function () {
@@ -174,8 +126,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             checked.forEach(b => {
                 const row = b.closest('tr');
-                b.checked = false;
-                if (@json($kind) !== 'camera') b.disabled = true; // camera rows stay selectable for Close
+                b.checked = false; b.disabled = true;
                 row.querySelector('.js-ro-one')?.remove();
                 const cell = row.querySelector('.js-ro-cell');
                 row.dataset.roRemark = JSON.stringify(data.remark);
@@ -189,9 +140,6 @@ document.addEventListener('DOMContentLoaded', function () {
                     const actions = row.querySelector('.am-actions');
                     if (!actions.querySelector('.js-view-btn')) {
                         actions.insertAdjacentHTML('beforeend', '<button type="button" class="am-btn am-btn-view js-view-btn"><i class="ri-eye-line"></i> View</button>');
-                    }
-                    if (!actions.querySelector('.js-ro-close-one')) {
-                        actions.insertAdjacentHTML('beforeend', '<button type="button" class="am-btn am-btn-close-alert js-ro-close-one"><i class="ri-close-circle-line"></i> Close</button>');
                     }
                 } else {
                     cell.replaceChildren();

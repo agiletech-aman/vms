@@ -85,7 +85,6 @@ class WarehouseOfficerMiddleware
         'alert.management.detections',
         'alert.management.sensor.show',
         'alert.management.ro-remark',
-        'alert.management.ro-close',
         'frs.logs',
         'sack.count',
         'sso.redirect',
