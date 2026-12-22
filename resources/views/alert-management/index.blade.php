@@ -100,10 +100,6 @@
                                     @else
                                         <span class="am-sub">—</span>
                                     @endif
-                                @elseif($alert['status'] === 'Pending')
-                                    <button type="button" class="am-btn am-btn-ack js-ack">
-                                        <i class="ri-check-double-line"></i> Ack
-                                    </button>
                                 @elseif($alert['remark'])
                                     <button type="button" class="am-btn am-btn-view js-view-btn">
                                         <i class="ri-eye-line"></i> View
@@ -440,6 +436,13 @@ document.addEventListener('DOMContentLoaded', function () {
             this.disabled = false;
         }
         activeRow.dataset.remark = JSON.stringify(remark);
+        const st = activeRow.querySelector('.js-status');
+        if (st.textContent.trim() === 'Pending') {
+            st.textContent = 'Acknowledged';
+            st.className = 'am-badge am-st-Acknowledged js-status';
+            pendingEl.textContent = parseInt(pendingEl.textContent) - 1;
+            ackEl.textContent = parseInt(ackEl.textContent) + 1;
+        }
         const btn = activeRow.querySelector('.js-remark-btn');
         btn.className = 'am-btn am-btn-view js-view-btn';
         btn.innerHTML = '<i class="ri-eye-line"></i> View';

@@ -263,6 +263,9 @@
                     </a>
                 </li><hr style="width:80%;margin:0 auto;border-color:var(--muted)">
 
+                <li class="menu-title">Alert Management</li>
+                @include('layout.sidebar-alert-management')
+
                 <li class="menu-title">CCTV</li>
                 <li>
                     <a href="{{ $cctvUrl }}" class="waves-effect" target="_blank">

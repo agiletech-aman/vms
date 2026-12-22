@@ -433,10 +433,6 @@ class AlertManagementController extends Controller
         $label = $option === self::REMARK_OTHER ? 'Other' : $option;
         $text  = $text === '' ? $label : $label . ': ' . $text;
 
-        if ($alert->status !== CameraAlert::STATUS_ACKNOWLEDGED) {
-            return response()->json(['message' => 'Acknowledge the alert before adding a remark.'], 409);
-        }
-
         if ($alert->remark !== null) {
             return response()->json(['message' => 'A remark has already been saved for this alert.'], 409);
         }
@@ -445,7 +441,12 @@ class AlertManagementController extends Controller
             return response()->json(['message' => 'Region Officer has already remarked on this alert; WO remark is closed.'], 409);
         }
 
-        $alert->update(['remark' => $text, 'remark_by' => auth()->id(), 'remark_at' => now()]);
+        // No separate Ack step: the remark acknowledges a pending alert too.
+        $update = ['remark' => $text, 'remark_by' => auth()->id(), 'remark_at' => now()];
+        if ($alert->status !== CameraAlert::STATUS_ACKNOWLEDGED) {
+            $update += ['status' => CameraAlert::STATUS_ACKNOWLEDGED, 'acknowledged_by' => auth()->id(), 'acknowledged_at' => now()];
+        }
+        $alert->update($update);
 
         return response()->json(['remark' => [
             'text' => $alert->remark,
