@@ -522,6 +522,42 @@ class AlertManagementController extends Controller
         ]);
     }
 
+    /** Region officer closes one or many camera alerts; only alerts with a WO or RO remark are closed. */
+    public function roClose(Request $request): JsonResponse
+    {
+        abort_unless(self::canRoRemark(), 403);
+
+        $data = $request->validate([
+            'ids'   => 'required|array|min:1|max:200',
+            'ids.*' => 'integer',
+        ], ['ids.required' => 'Select at least one alert.']);
+
+        $base = CameraAlert::query()
+            ->whereIn('id', $data['ids'])
+            ->whereIn('warehouse_code', self::regionWarehouseCodes())
+            ->where('status', '!=', CameraAlert::STATUS_CLOSED)
+            ->where(fn ($q) => $q->whereNotNull('remark')->orWhereNotNull('ro_remark'));
+
+        $ids = (clone $base)->pluck('id');
+        $wasPending = (clone $base)->where('status', CameraAlert::STATUS_PENDING)->count();
+        $closedAt = now();
+
+        CameraAlert::whereIn('id', $ids)->update([
+            'status'    => CameraAlert::STATUS_CLOSED,
+            'closed_by' => auth()->id(),
+            'closed_at' => $closedAt,
+        ]);
+
+        $skipped = count(array_unique($data['ids'])) - $ids->count();
+
+        return response()->json([
+            'closed_ids'  => $ids->values(),
+            'was_pending' => $wasPending,
+            'closed_at'   => self::formatTime($closedAt),
+            'message'     => $ids->count() . ' alert(s) closed' . ($skipped ? ", $skipped skipped (no remark yet or already closed)." : '.'),
+        ]);
+    }
+
     public static function canRoRemark(): bool
     {
         return (bool) auth()->user()?->hasRole('region_officer');

@@ -215,6 +215,8 @@ Route::middleware(['auth', 'role:' . \App\Http\Controllers\AlertManagementContro
 Route::middleware(['auth', 'role:region_officer'])->group(function () {
     Route::post('/alert-management/ro-remark', [\App\Http\Controllers\AlertManagementController::class, 'roRemark'])
         ->name('alert.management.ro-remark');
+    Route::post('/alert-management/ro-close', [\App\Http\Controllers\AlertManagementController::class, 'roClose'])
+        ->name('alert.management.ro-close');
 });
 
     /* ALERT MANAGEMENT — actions: warehouse officers only */
