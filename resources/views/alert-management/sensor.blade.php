@@ -91,7 +91,6 @@
                     <tr>
                         @if($canRoRemark)<th><input type="checkbox" class="form-check-input" id="amRoCheckAll" title="Select all"></th>@endif
                         <th>#</th>
-                        <th>Alert ID</th>
                         <th>Sensor</th>
                         <th>Severity</th>
                         <th>Start Time</th>
@@ -115,7 +114,6 @@
                         <td><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['ro_remark'])></td>
                         @endif
                         <td>{{ $alerts->firstItem() + $i }}</td>
-                        <td class="am-mono">{{ $alert['id'] }}</td>
                         <td>
                             <span class="am-mono">{{ $alert['device'] }}</span>
                             <div class="am-sub">{{ $alert['warehouse'] }}</div>
@@ -181,7 +179,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="{{ 11 + ($canRoRemark ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    <tr><td colspan="{{ 10 + ($canRoRemark ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
                     @endforelse
                 </tbody>
             </table>
