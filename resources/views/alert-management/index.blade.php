@@ -147,10 +147,12 @@
                     <option value="{{ $opt }}">{{ $opt }}</option>
                     @endforeach
                 </select>
-                <label for="amRemarkText" class="form-label fw-semibold">Remark <span class="am-sub" id="amRemarkHint">(optional)</span></label>
-                <textarea id="amRemarkText" class="form-control" rows="4" placeholder="Enter your remark message (max 100 words)…"></textarea>
-                <div class="invalid-feedback" id="amRemarkError">Please enter a remark.</div>
-                <div class="am-sub text-end mt-1"><span id="amWordCount">0</span> / 100 words</div>
+                <div class="d-none" id="amRemarkDetails">
+                    <label for="amRemarkText" class="form-label fw-semibold">Details <span class="am-sub" id="amRemarkHint">(mandatory)</span></label>
+                    <textarea id="amRemarkText" class="form-control" rows="4" placeholder="Enter your remark message (max 100 words)…"></textarea>
+                    <div class="invalid-feedback" id="amRemarkError">Please enter a remark.</div>
+                    <div class="am-sub text-end mt-1"><span id="amWordCount">0</span> / 100 words</div>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
@@ -390,7 +392,7 @@ document.addEventListener('DOMContentLoaded', function () {
             textarea.value = '';
             optionEl.value = '';
             optionEl.classList.remove('is-invalid');
-            hintEl.textContent = '(optional)';
+            document.getElementById('amRemarkDetails').classList.add('d-none');
             wordCount.textContent = 0;
             wordCount.parentElement.classList.remove('text-danger');
             textarea.classList.remove('is-invalid');
@@ -402,8 +404,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
     optionEl.addEventListener('change', function () {
         optionEl.classList.remove('is-invalid');
-        hintEl.textContent = optionEl.value === OTHER ? '(mandatory)' : '(optional)';
-        if (optionEl.value === OTHER) textarea.focus();
+        const isOther = optionEl.value === OTHER;
+        document.getElementById('amRemarkDetails').classList.toggle('d-none', !isOther);
+        textarea.classList.remove('is-invalid');
+        if (isOther) {
+            textarea.focus();
+        } else {
+            textarea.value = '';
+            wordCount.textContent = 0;
+        }
     });
 
     textarea.addEventListener('input', function () {
@@ -433,6 +442,7 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             remark = (await post(activeRow.dataset.remarkUrl, { option, remark: msg })).remark;
         } catch (e) {
+            if (option !== OTHER) { showToast(e.message, true); return; } // details box is hidden
             errorEl.textContent = e.message;
             textarea.classList.add('is-invalid');
             return;
