@@ -89,6 +89,7 @@ class AlertReportService
                 ->where('first_seen_at', '<=', $cutoff)
                 ->when($from, fn ($q) => $q->where('last_seen_at', '>=', $from))
                 ->orderBy('first_seen_at')
+                ->with('roRemarkAuthor:id,name')
                 ->get()
                 ->map(fn (CameraAlert $a) => [
                     'Detected At'    => $this->time($a->first_seen_at),
@@ -97,6 +98,9 @@ class AlertReportService
                     'Warehouse Name' => (string) ($a->warehouse_name ?? ''),
                     'Camera'         => (string) ($a->device_label ?? $a->device_key),
                     'Status'         => (string) $a->status,
+                    'RO Remark'      => (string) ($a->ro_remark ?? ''),
+                    'RO Remark By'   => (string) ($a->roRemarkAuthor?->name ?? ''),
+                    'RO Remark At'   => $this->time($a->ro_remark_at),
                     'Image'          => $a->imageUrl(),
                 ])->values()->all();
         }
@@ -106,6 +110,7 @@ class AlertReportService
                 ->where('start_time', '<=', $cutoff)
                 ->when($from, fn ($q) => $q->where('last_reading_at', '>=', $from))
                 ->orderBy('start_time')
+                ->with('roRemarkAuthor:id,name')
                 ->get()
                 ->map(fn (SensorAlert $a) => [
                     'Started At'     => $this->time($a->start_time),
@@ -117,6 +122,9 @@ class AlertReportService
                     'Max Reading'    => (string) $a->max_reading,
                     'Last Reading'   => (string) $a->last_reading,
                     'Status'         => ucfirst(str_replace('_', ' ', $a->status)),
+                    'RO Remark'      => (string) ($a->ro_remark ?? ''),
+                    'RO Remark By'   => (string) ($a->roRemarkAuthor?->name ?? ''),
+                    'RO Remark At'   => $this->time($a->ro_remark_at),
                 ])->values()->all();
         }
 
@@ -172,6 +180,7 @@ class AlertReportService
         return CameraAlert::where('type', $type)
             ->whereBetween('first_seen_at', [$this->db($from), $this->db($to)])
             ->orderBy('first_seen_at')
+            ->with('roRemarkAuthor:id,name')
             ->get()
             ->map(fn (CameraAlert $a) => [
                 'Detected At'  => $this->time($a->first_seen_at),
@@ -183,6 +192,9 @@ class AlertReportService
                 'Occurrences'  => (string) $a->occurrences,
                 'Status'       => (string) $a->status,
                 'Remark'       => (string) ($a->remark ?? ''),
+                'RO Remark'      => (string) ($a->ro_remark ?? ''),
+                'RO Remark By'   => (string) ($a->roRemarkAuthor?->name ?? ''),
+                'RO Remark At'   => $this->time($a->ro_remark_at),
                 'Image'        => $a->imageUrl(),
             ])->values()->all();
     }
@@ -196,6 +208,7 @@ class AlertReportService
             ->where(fn ($q) => $q->whereNull('closed_at')->orWhere('closed_at', '>=', $this->db($from)))
             ->orderByRaw("CASE WHEN level = 'critical' THEN 0 ELSE 1 END")
             ->orderBy('start_time')
+            ->with('roRemarkAuthor:id,name')
             ->get()
             ->map(fn (SensorAlert $a) => [
                 'Level'          => ucfirst($a->level),
@@ -209,6 +222,9 @@ class AlertReportService
                 'Last Reading At'=> $this->time($a->last_reading_at),
                 'Status'         => ucfirst(str_replace('_', ' ', $a->status)),
                 'Closed At'      => $this->time($a->closed_at),
+                'RO Remark'      => (string) ($a->ro_remark ?? ''),
+                'RO Remark By'   => (string) ($a->roRemarkAuthor?->name ?? ''),
+                'RO Remark At'   => $this->time($a->ro_remark_at),
             ])->values()->all();
     }
 
