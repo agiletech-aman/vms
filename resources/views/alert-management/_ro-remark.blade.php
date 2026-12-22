@@ -23,8 +23,10 @@
                         <option value="{{ $opt }}">{{ $opt }}</option>
                     @endforeach
                 </select>
-                <label for="amRoText" class="form-label fw-semibold">Details <span class="am-sub" id="amRoHint">(optional)</span></label>
-                <textarea id="amRoText" class="form-control" rows="3" placeholder="Max 100 words…"></textarea>
+                <div class="d-none" id="amRoDetails">
+                    <label for="amRoText" class="form-label fw-semibold">Details <span class="am-sub">(mandatory)</span></label>
+                    <textarea id="amRoText" class="form-control" rows="3" placeholder="Max 100 words…"></textarea>
+                </div>
                 <div class="text-danger small mt-1 d-none" id="amRoError"></div>
                 <div class="am-sub mt-2"><i class="ri-information-line"></i> RO remark can be given only once. After it, the Warehouse Officer cannot add a remark.</div>
             </div>
@@ -77,7 +79,7 @@ document.addEventListener('DOMContentLoaded', function () {
         targets = list;
         document.getElementById('amRoModalCount').textContent = list.length;
         optEl.value = ''; textEl.value = ''; errEl.classList.add('d-none');
-        document.getElementById('amRoHint').textContent = '(optional)';
+        document.getElementById('amRoDetails').classList.add('d-none');
         modal.show();
     }
 
@@ -88,7 +90,11 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     optEl.addEventListener('change', () => {
-        document.getElementById('amRoHint').textContent = optEl.value === OTHER ? '(mandatory)' : '(optional)';
+        const isOther = optEl.value === OTHER;
+        document.getElementById('amRoDetails').classList.toggle('d-none', !isOther);
+        if (!isOther) textEl.value = '';
+        else textEl.focus();
+        errEl.classList.add('d-none');
     });
 
     const fail = msg => { errEl.textContent = msg; errEl.classList.remove('d-none'); };
