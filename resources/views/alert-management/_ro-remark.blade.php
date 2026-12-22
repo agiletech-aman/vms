@@ -123,7 +123,10 @@ document.addEventListener('DOMContentLoaded', function () {
             });
             refresh();
             modal.hide();
-            alert(data.message);
+            const tEl = document.getElementById('amToast');
+            tEl.classList.remove('bg-danger'); tEl.classList.add('bg-success');
+            document.getElementById('amToastMsg').textContent = data.message;
+            bootstrap.Toast.getOrCreateInstance(tEl).show();
         } catch (e) {
             fail('Network error. Please try again.');
         } finally {

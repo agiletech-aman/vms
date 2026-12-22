@@ -261,6 +261,7 @@ document.addEventListener('DOMContentLoaded', function () {
     let activeRow    = null;
 
     function showToast(msg) {
+        document.getElementById('amToast').classList.replace('bg-success', 'bg-danger');
         toastMsg.textContent = msg;
         toast.show();
     }
