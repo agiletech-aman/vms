@@ -38,6 +38,7 @@
 .am-pagination { padding: 14px 24px 0; }
 .am-st-Pending      { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
 .am-st-Acknowledged { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+.am-st-Closed       { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
 .am-btn-view { color: #2563eb; border-color: #bfdbfe; }
 .am-btn-view:hover { background: #2563eb; color: #fff; border-color: #2563eb; }
 .am-remark-item { border: 1px solid var(--am-border); border-left: 3px solid var(--am-accent); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }

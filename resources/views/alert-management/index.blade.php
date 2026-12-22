@@ -47,7 +47,7 @@
                         <th>{{ $config['metric'] }}</th>
                         <th>Snapshot</th>
                         <th>Status</th>
-                        <th>RO Remark</th>
+                        <th>Remark By</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -57,8 +57,10 @@
                         @if($canAct)
                         data-ack-url="{{ route('alert.management.acknowledge', $alert['db_id']) }}"
                         data-remark-url="{{ route('alert.management.remark', $alert['db_id']) }}"
+                        data-close-url="{{ route('alert.management.close', $alert['db_id']) }}"
                         @endif
-                        data-remark='@json($alert['remark'])'>
+                        data-remark='@json($alert['remark'])'
+                        data-ro-remark='@json($alert['ro_remark'])'>
                         @if($canRoRemark)
                         <td><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['ro_remark'])></td>
                         @endif
@@ -89,34 +91,40 @@
                             @endif
                         </td>
                         <td><span class="am-badge am-st-{{ $alert['status'] }} js-status">{{ $alert['status'] }}</span></td>
-                        <td class="js-ro-cell">@include('alert-management._ro-remark-cell', ['r' => $alert['ro_remark']])</td>
+                        <td class="js-ro-cell">
+                            @if($alert['remark'])<div><span class="am-by-tag">WO</span> {{ $alert['remark']['by'] }}</div>@endif
+                            @if($alert['ro_remark'])<div><span class="am-by-tag am-by-ro">RO</span> {{ $alert['ro_remark']['by'] }}</div>@endif
+                            @if(!$alert['remark'] && !$alert['ro_remark'])<span class="am-sub">—</span>@endif
+                        </td>
                         <td>
+                            @php $hasRemark = $alert['remark'] || $alert['ro_remark']; @endphp
                             <div class="am-actions">
-                                @if($canRoRemark && !$alert['ro_remark'])
+                                @if($canRoRemark && !$alert['ro_remark'] && $alert['status'] !== 'Closed')
                                     <button type="button" class="am-btn am-btn-remark js-ro-one">
                                         <i class="ri-chat-3-line"></i> RO Remark
                                     </button>
                                 @endif
-                                @if(!$canAct)
-                                    @if($alert['remark'])
-                                        <button type="button" class="am-btn am-btn-view js-view-btn">
-                                            <i class="ri-eye-line"></i> View
-                                        </button>
-                                    @elseif(!$canRoRemark || $alert['ro_remark'])
-                                        <span class="am-sub">—</span>
-                                    @endif
-                                @elseif($alert['remark'])
+                                @if($hasRemark)
                                     <button type="button" class="am-btn am-btn-view js-view-btn">
                                         <i class="ri-eye-line"></i> View
                                     </button>
-                                @elseif($alert['ro_remark'])
-                                    <span class="am-sub" title="Region Officer has remarked; WO remark closed">RO remarked</span>
-                                @else
-                                    <button type="button" class="am-btn am-btn-remark js-remark-btn">
-                                        <i class="ri-chat-3-line"></i> Remark
-                                    </button>
+                                @endif
+                                @if($canAct && $alert['status'] !== 'Closed')
+                                    @if($hasRemark)
+                                        <button type="button" class="am-btn am-btn-close-alert js-close">
+                                            <i class="ri-close-circle-line"></i> Close
+                                        </button>
+                                    @else
+                                        <button type="button" class="am-btn am-btn-remark js-remark-btn">
+                                            <i class="ri-chat-3-line"></i> Remark
+                                        </button>
+                                    @endif
+                                @endif
+                                @if(!$hasRemark && !$canAct && !$canRoRemark)
+                                    <span class="am-sub">—</span>
                                 @endif
                             </div>
+                            @if($alert['closed_at'])<div class="am-sub">Closed {{ $alert['closed_at'] }}</div>@endif
                         </td>
                     </tr>
                     @empty
@@ -217,6 +225,10 @@
 
 @push('scripts')
 <style>
+.am-by-tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: #dbeafe; color: #1e40af; }
+.am-by-ro { background: #fef3c7; color: #b45309; }
+.am-btn-close-alert { color: #475569; }
+.am-btn-close-alert:hover { background: #475569; color: #fff; border-color: #475569; }
 .am-snap { width: 64px; height: 48px; object-fit: cover; border-radius: 6px; cursor: pointer; border: 1px solid #e5e7eb; }
 .am-snap:hover { box-shadow: 0 2px 8px rgba(0,0,0,.2); }
 .am-snap-missing { display: inline-flex; align-items: center; justify-content: center; font-size: 11px; color: #2563eb; background: #eff6ff; }
@@ -325,19 +337,43 @@ document.addEventListener('DOMContentLoaded', function () {
     const countWords = text => text.trim() ? text.trim().split(/\s+/).length : 0;
 
     function showRemark(row) {
-        const r = JSON.parse(row.dataset.remark || 'null');
-        if (!r) return;
+        const items = [
+            ['Warehouse Officer Remark', JSON.parse(row.dataset.remark || 'null')],
+            ['Region Officer Remark', JSON.parse(row.dataset.roRemark || 'null')],
+        ].filter(([, r]) => r).map(([title, r]) => {
+            const item = document.createElement('div');
+            item.className = 'am-remark-item mb-3';
+            const h = Object.assign(document.createElement('div'), { className: 'fw-semibold mb-1', textContent: title });
+            const p = Object.assign(document.createElement('p'), { className: 'mb-1', textContent: r.text });
+            const meta = Object.assign(document.createElement('div'), { className: 'am-sub', textContent: `${r.by} · ${r.at}` });
+            item.append(h, p, meta);
+            return item;
+        });
+        if (!items.length) return;
         viewIdEl.textContent = row.dataset.id;
-        const item = document.createElement('div');
-        item.className = 'am-remark-item';
-        const p = document.createElement('p');
-        p.textContent = r.text;
-        const meta = document.createElement('div');
-        meta.className = 'am-sub';
-        meta.textContent = `${r.by} · ${r.at}`;
-        item.append(p, meta);
-        viewList.replaceChildren(item);
+        viewList.replaceChildren(...items);
         viewModal.show();
+    }
+
+    async function closeAlert(row) {
+        const btn = row.querySelector('.js-close');
+        if (!confirm(`Close ${row.dataset.id}?`)) return;
+        btn.disabled = true;
+        let data;
+        try {
+            data = await post(row.dataset.closeUrl);
+        } catch (e) {
+            btn.disabled = false;
+            showToast(e.message, true);
+            return;
+        }
+        const st = row.querySelector('.js-status');
+        if (st.textContent.trim() === 'Pending') pendingEl.textContent = parseInt(pendingEl.textContent) - 1;
+        st.textContent = 'Closed';
+        st.className = 'am-badge am-st-Closed js-status';
+        btn.remove();
+        ackEl.textContent = parseInt(ackEl.textContent) + 1;
+        showToast(`${row.dataset.id} closed`);
     }
 
     // Resolves with the JSON body; rejects with a message that is safe to show.
@@ -384,6 +420,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (e.target.closest('.js-ack')) {
             acknowledge(row);
+        } else if (e.target.closest('.js-close')) {
+            closeAlert(row);
         } else if (e.target.closest('.js-view-btn')) {
             showRemark(row);
         } else if (e.target.closest('.js-remark-btn')) {
@@ -456,10 +494,16 @@ document.addEventListener('DOMContentLoaded', function () {
             st.className = 'am-badge am-st-Acknowledged js-status';
             pendingEl.textContent = parseInt(pendingEl.textContent) - 1;
         }
-        ackEl.textContent = parseInt(ackEl.textContent) + 1; // Closed = alerts with a remark
+        const byCell = activeRow.querySelector('.js-ro-cell');
+        byCell.querySelector('.am-sub')?.remove();
+        const by = document.createElement('div');
+        by.innerHTML = '<span class="am-by-tag">WO</span> ';
+        by.append(remark.by);
+        byCell.prepend(by);
         const btn = activeRow.querySelector('.js-remark-btn');
         btn.className = 'am-btn am-btn-view js-view-btn';
         btn.innerHTML = '<i class="ri-eye-line"></i> View';
+        btn.insertAdjacentHTML('afterend', '<button type="button" class="am-btn am-btn-close-alert js-close"><i class="ri-close-circle-line"></i> Close</button>');
         modal.hide();
         showToast(`Remark saved for ${activeRow.dataset.id}`);
     });

@@ -37,6 +37,7 @@ class WarehouseOfficerMiddleware
         'alert.management.detections',
         'alert.management.acknowledge',
         'alert.management.remark',
+        'alert.management.close',
         'alert.management.sensor.options',
         'alert.management.sensor.show',
         'alert.management.sensor.actions',
