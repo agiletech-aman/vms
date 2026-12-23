@@ -4,74 +4,114 @@
 
 @section('content')
 @php
-    $roleLabels = [
-        'admin' => 'Admin', 'region_officer' => 'Region Officer',
-        'warehouse_officer' => 'Warehouse Officer', 'user' => 'User',
+    $roleMeta = [
+        'admin'             => ['Admin',             'ri-admin-line',         '#2563eb'],
+        'region_officer'    => ['Region Officer',    'ri-map-pin-user-line',  '#d97706'],
+        'warehouse_officer' => ['Warehouse Officer', 'ri-building-4-line',    '#059669'],
+        'user'              => ['User',              'ri-user-line',          '#64748b'],
     ];
+    $moduleIcons = [
+        'dashboard' => 'ri-dashboard-3-line', 'users' => 'ri-user-settings-line', 'regions' => 'ri-map-2-line',
+        'warehouses' => 'ri-building-2-line', 'alert_management' => 'ri-alarm-warning-line', 'alert_mail' => 'ri-mail-settings-line',
+        'legacy_alerts' => 'ri-fire-line', 'iot' => 'ri-sensor-line', 'ai' => 'ri-robot-line', 'cctv' => 'ri-live-line',
+        'sms' => 'ri-message-2-line', 'profile' => 'ri-account-circle-line',
+    ];
+    $total = collect($modules)->sum(fn ($m) => count($m['permissions']));
 @endphp
-<div class="container-fluid py-3">
-    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <div>
-            <h4 class="mb-0"><i class="ri-shield-keyhole-line"></i> Roles &amp; Permissions</h4>
-            <small class="text-muted">Tick what each role can do. Super Admin always has every permission.</small>
+
+<div class="rp">
+    {{-- Header --}}
+    <div class="rp-head">
+        <div class="rp-title">
+            <div class="rp-title-icon"><i class="ri-shield-keyhole-line"></i></div>
+            <div>
+                <h4>Roles &amp; Permissions</h4>
+                <p>Choose a role, then switch on what it can do. Super Admin always has every permission.</p>
+            </div>
         </div>
-        <input type="text" class="form-control" id="rpSearch" placeholder="Search action…" style="max-width:260px">
+        <div class="rp-search">
+            <i class="ri-search-line"></i>
+            <input type="text" id="rpSearch" placeholder="Search actions…">
+        </div>
     </div>
 
     @if(session('success'))
-        <div class="alert alert-success">{{ session('success') }}</div>
+        <div class="alert alert-success py-2"><i class="ri-checkbox-circle-line me-1"></i> {{ session('success') }}</div>
     @endif
     @if($errors->any())
-        <div class="alert alert-danger">{{ $errors->first() }}</div>
+        <div class="alert alert-danger py-2">{{ $errors->first() }}</div>
     @endif
 
-    <form method="POST" action="{{ route('roles-permissions.update') }}">
+    <form method="POST" action="{{ route('roles-permissions.update') }}" id="rpForm">
         @csrf
-        <div class="card">
-            <div class="table-responsive rp-wrap">
-                <table class="table table-sm align-middle mb-0 rp-table">
-                    <thead>
-                        <tr>
-                            <th style="min-width:320px">Action</th>
-                            @foreach($roles as $role)
-                                <th class="text-center" style="min-width:140px">
-                                    {{ $roleLabels[$role->name] ?? ucfirst(str_replace('_', ' ', $role->name)) }}
-                                    <div><input type="checkbox" class="form-check-input rp-col-all" data-role="{{ $role->name }}" title="Select all for this role"></div>
-                                </th>
+        <div class="rp-layout">
+
+            {{-- Role list --}}
+            <aside class="rp-roles">
+                <div class="rp-roles-label">Roles</div>
+                @foreach($roles as $i => $role)
+                    @php [$rLabel, $rIcon, $rColor] = $roleMeta[$role->name] ?? [ucfirst(str_replace('_', ' ', $role->name)), 'ri-user-line', '#64748b']; @endphp
+                    <button type="button" class="rp-role {{ $i === 0 ? 'is-active' : '' }}" data-role="{{ $role->name }}" style="--rc: {{ $rColor }}">
+                        <span class="rp-role-icon"><i class="{{ $rIcon }}"></i></span>
+                        <span class="rp-role-text">
+                            <strong>{{ $rLabel }}</strong>
+                            <small><span class="js-role-count" data-role="{{ $role->name }}">{{ count($granted[$role->name] ?? []) }}</span> / {{ $total }} permissions</small>
+                        </span>
+                    </button>
+                @endforeach
+                <div class="rp-role rp-role-fixed">
+                    <span class="rp-role-icon" style="--rc:#7c3aed"><i class="ri-shield-star-line"></i></span>
+                    <span class="rp-role-text"><strong>Super Admin</strong><small>All {{ $total }} · fixed</small></span>
+                </div>
+            </aside>
+
+            {{-- Permissions for the selected role (one pane per role; all are submitted) --}}
+            <section class="rp-main">
+                @foreach($roles as $i => $role)
+                    <div class="rp-pane {{ $i === 0 ? '' : 'd-none' }}" data-role="{{ $role->name }}">
+                        <div class="rp-modules">
+                            @foreach($modules as $key => $module)
+                                @php $on = count(array_intersect(array_keys($module['permissions']), $granted[$role->name] ?? [])); @endphp
+                                <div class="rp-card" data-module="{{ $key }}">
+                                    <div class="rp-card-head">
+                                        <div class="rp-card-title">
+                                            <i class="{{ $moduleIcons[$key] ?? 'ri-apps-line' }}"></i>
+                                            <span>{{ $module['label'] }}</span>
+                                            <span class="rp-pill js-mod-count">{{ $on }}/{{ count($module['permissions']) }}</span>
+                                        </div>
+                                        <label class="rp-all" title="Turn all on / off">
+                                            <input type="checkbox" class="js-mod-all"> All
+                                        </label>
+                                    </div>
+                                    <div class="rp-card-body">
+                                        @foreach($module['permissions'] as $name => [$label])
+                                            <label class="rp-item" data-search="{{ strtolower($module['label'] . ' ' . $label . ' ' . $name) }}">
+                                                <span class="rp-item-text">
+                                                    {{ $label }}
+                                                    <code>{{ $name }}</code>
+                                                </span>
+                                                <span class="form-check form-switch m-0">
+                                                    <input class="form-check-input js-perm" type="checkbox" role="switch"
+                                                           name="perms[{{ $role->name }}][]" value="{{ $name }}"
+                                                           @checked(in_array($name, $granted[$role->name] ?? []))>
+                                                </span>
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                </div>
                             @endforeach
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($modules as $key => $module)
-                            <tr class="rp-module" data-module="{{ $key }}">
-                                <td colspan="{{ 1 + $roles->count() }}">
-                                    <strong>{{ $module['label'] }}</strong>
-                                    <span class="text-muted small">({{ count($module['permissions']) }} actions)</span>
-                                </td>
-                            </tr>
-                            @foreach($module['permissions'] as $name => [$label])
-                                <tr class="rp-row" data-module="{{ $key }}" data-search="{{ strtolower($module['label'] . ' ' . $label . ' ' . $name) }}">
-                                    <td>
-                                        {{ $label }}
-                                        <div class="text-muted small font-monospace">{{ $name }}</div>
-                                    </td>
-                                    @foreach($roles as $role)
-                                        <td class="text-center">
-                                            <input type="checkbox" class="form-check-input rp-box" data-role="{{ $role->name }}"
-                                                   name="perms[{{ $role->name }}][]" value="{{ $name }}"
-                                                   @checked(in_array($name, $granted[$role->name] ?? []))>
-                                        </td>
-                                    @endforeach
-                                </tr>
-                            @endforeach
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-            <div class="card-footer d-flex justify-content-between align-items-center rp-footer">
-                <small class="text-muted">Warehouse / Region Officers stay limited to their own warehouse / region even with extra permissions.</small>
-                <button class="btn btn-primary"><i class="ri-save-line"></i> Save Permissions</button>
-            </div>
+                        </div>
+                    </div>
+                @endforeach
+                <div class="rp-empty d-none" id="rpEmpty"><i class="ri-search-eye-line"></i> No action matches your search.</div>
+            </section>
+        </div>
+
+        {{-- Save bar --}}
+        <div class="rp-save">
+            <span class="rp-save-note" id="rpDirty"><i class="ri-information-line"></i> Officers stay limited to their own warehouse / region.</span>
+            <button type="button" class="btn btn-light" onclick="location.reload()">Discard</button>
+            <button class="btn btn-primary"><i class="ri-save-3-line me-1"></i> Save Permissions</button>
         </div>
     </form>
 </div>
@@ -79,33 +119,122 @@
 
 @push('scripts')
 <style>
-.rp-wrap { max-height: calc(100vh - 260px); overflow: auto; }
-.rp-table thead th { position: sticky; top: 0; background: #f8fafc; z-index: 2; font-size: 12px; }
-.rp-module td { background: #eef2ff; position: sticky; left: 0; }
-.rp-row:hover { background: #f9fafb; }
-.rp-footer { position: sticky; bottom: 0; background: #fff; }
+.rp { padding: 20px 24px 90px; }
+.rp-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.rp-title { display: flex; align-items: center; gap: 14px; }
+.rp-title-icon { width: 46px; height: 46px; border-radius: 12px; background: linear-gradient(135deg, #1e40af, #3b82f6); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; box-shadow: 0 6px 16px rgba(37,99,235,.3); }
+.rp-title h4 { margin: 0; font-weight: 700; }
+.rp-title p { margin: 2px 0 0; color: #64748b; font-size: 13px; }
+.rp-search { position: relative; }
+.rp-search i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
+.rp-search input { height: 40px; width: 280px; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 0 12px 0 34px; font-size: 14px; }
+.rp-search input:focus { outline: none; border-color: #3b82f6; }
+
+.rp-layout { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
+.rp-roles { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 12px; position: sticky; top: 90px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+.rp-roles-label { font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: .6px; padding: 4px 8px 8px; }
+.rp-role { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px; border: 1.5px solid transparent; border-radius: 10px; background: none; text-align: left; margin-bottom: 4px; cursor: pointer; transition: .15s; }
+.rp-role:hover { background: #f8fafc; }
+.rp-role.is-active { border-color: var(--rc); background: color-mix(in srgb, var(--rc) 8%, #fff); }
+.rp-role-icon { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--rc); background: color-mix(in srgb, var(--rc) 14%, #fff); flex-shrink: 0; }
+.rp-role-text strong { display: block; font-size: 14px; color: #0f172a; }
+.rp-role-text small { color: #64748b; font-size: 12px; }
+.rp-role-fixed { cursor: default; opacity: .75; border-top: 1px dashed #e5e7eb; border-radius: 0; margin-top: 6px; padding-top: 14px; }
+.rp-role-fixed:hover { background: none; }
+
+.rp-modules { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+.rp-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+.rp-card-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #f8fafc; border-bottom: 1px solid #eef2f7; }
+.rp-card-title { display: flex; align-items: center; gap: 8px; font-weight: 700; color: #0f172a; font-size: 14px; }
+.rp-card-title i { color: #2563eb; font-size: 17px; }
+.rp-pill { font-size: 11px; font-weight: 700; background: #e0e7ff; color: #3730a3; border-radius: 20px; padding: 2px 8px; }
+.rp-all { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #64748b; margin: 0; cursor: pointer; }
+.rp-card-body { padding: 4px 0; }
+.rp-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 16px; margin: 0; cursor: pointer; border-bottom: 1px solid #f5f7fa; }
+.rp-item:last-child { border-bottom: 0; }
+.rp-item:hover { background: #fafbff; }
+.rp-item-text { font-size: 13.5px; color: #1e293b; }
+.rp-item-text code { display: block; font-size: 11px; color: #94a3b8; background: none; padding: 0; }
+.rp-item .form-check-input { width: 2.4em; height: 1.25em; cursor: pointer; }
+.rp-empty { text-align: center; color: #94a3b8; padding: 40px; }
+
+.rp-save { position: fixed; bottom: 0; right: 0; left: 250px; z-index: 1000; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 24px; background: rgba(255,255,255,.96); border-top: 1px solid #e5e7eb; box-shadow: 0 -4px 16px rgba(0,0,0,.05); }
+.rp-save-note { margin-right: auto; color: #64748b; font-size: 13px; }
+.rp-save-note.is-dirty { color: #b45309; font-weight: 600; }
+body.vertical-collpsed .rp-save { left: 70px; }
+@media (max-width: 991px) {
+    .rp-layout { grid-template-columns: 1fr; }
+    .rp-roles { position: static; display: flex; overflow-x: auto; gap: 6px; }
+    .rp-roles-label, .rp-role-fixed { display: none; }
+    .rp-role { min-width: 200px; margin: 0; }
+    .rp-save { left: 0; }
+    .rp-search input { width: 100%; }
+}
 </style>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('.rp-col-all').forEach(all => {
-        const boxes = () => [...document.querySelectorAll(`.rp-box[data-role="${all.dataset.role}"]`)]
-            .filter(b => b.closest('tr').style.display !== 'none');
-        const sync = () => { const b = boxes(); all.checked = b.length && b.every(x => x.checked); };
-        all.addEventListener('change', () => boxes().forEach(b => b.checked = all.checked));
-        document.addEventListener('change', e => { if (e.target.dataset.role === all.dataset.role && e.target.classList.contains('rp-box')) sync(); });
-        sync();
+    const panes = [...document.querySelectorAll('.rp-pane')];
+    const activePane = () => panes.find(p => !p.classList.contains('d-none'));
+    const dirtyEl = document.getElementById('rpDirty');
+
+    function refreshCard(card) {
+        const boxes = [...card.querySelectorAll('.js-perm')];
+        const on = boxes.filter(b => b.checked).length;
+        card.querySelector('.js-mod-count').textContent = `${on}/${boxes.length}`;
+        const all = card.querySelector('.js-mod-all');
+        all.checked = on === boxes.length;
+        all.indeterminate = on > 0 && on < boxes.length;
+    }
+    function refreshRole(pane) {
+        document.querySelector(`.js-role-count[data-role="${pane.dataset.role}"]`).textContent =
+            pane.querySelectorAll('.js-perm:checked').length;
+    }
+    function markDirty() {
+        dirtyEl.classList.add('is-dirty');
+        dirtyEl.innerHTML = '<i class="ri-error-warning-line"></i> You have unsaved changes';
+    }
+
+    document.querySelectorAll('.rp-card').forEach(refreshCard);
+
+    document.querySelectorAll('.rp-role[data-role]').forEach(btn => btn.addEventListener('click', () => {
+        document.querySelectorAll('.rp-role').forEach(b => b.classList.toggle('is-active', b === btn));
+        panes.forEach(p => p.classList.toggle('d-none', p.dataset.role !== btn.dataset.role));
+        applySearch();
+    }));
+
+    document.addEventListener('change', e => {
+        const card = e.target.closest('.rp-card');
+        if (!card) return;
+        if (e.target.classList.contains('js-mod-all')) {
+            card.querySelectorAll('.rp-item:not(.d-none) .js-perm').forEach(b => b.checked = e.target.checked);
+        }
+        refreshCard(card);
+        refreshRole(card.closest('.rp-pane'));
+        markDirty();
     });
 
-    document.getElementById('rpSearch').addEventListener('input', function () {
-        const q = this.value.toLowerCase().trim();
-        const visible = new Set();
-        document.querySelectorAll('.rp-row').forEach(tr => {
-            const show = !q || tr.dataset.search.includes(q);
-            tr.style.display = show ? '' : 'none';
-            if (show) visible.add(tr.dataset.module);
+    const search = document.getElementById('rpSearch');
+    function applySearch() {
+        const q = search.value.toLowerCase().trim();
+        let any = false;
+        activePane().querySelectorAll('.rp-card').forEach(card => {
+            let shown = 0;
+            card.querySelectorAll('.rp-item').forEach(item => {
+                const hit = !q || item.dataset.search.includes(q);
+                item.classList.toggle('d-none', !hit);
+                shown += hit;
+            });
+            card.classList.toggle('d-none', shown === 0);
+            any = any || shown > 0;
         });
-        document.querySelectorAll('.rp-module').forEach(tr => tr.style.display = visible.has(tr.dataset.module) ? '' : 'none');
+        document.getElementById('rpEmpty').classList.toggle('d-none', any);
+    }
+    search.addEventListener('input', applySearch);
+
+    window.addEventListener('beforeunload', e => {
+        if (dirtyEl.classList.contains('is-dirty') && !window.rpSubmitting) { e.preventDefault(); e.returnValue = ''; }
     });
+    document.getElementById('rpForm').addEventListener('submit', () => window.rpSubmitting = true);
 });
 </script>
 @endpush

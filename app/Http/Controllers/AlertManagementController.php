@@ -213,7 +213,7 @@ class AlertManagementController extends Controller
 
         $codes  = self::visibleWarehouseCodesOrAbort();
         $config = self::TYPES[$type] + ['type' => $type];
-        $canAct = self::canAct() && self::can($config['source'] === 'Camera' ? 'remark_camera_alerts' : 'act_sensor_alerts');
+        $canAct = self::can($config['source'] === 'Camera' ? 'remark_camera_alerts' : 'act_sensor_alerts');
 
         return $config['source'] === 'Camera'
             ? $this->showCamera($request, $codes, $type, $config, $canAct)
@@ -444,6 +444,7 @@ class AlertManagementController extends Controller
     public function acknowledge(CameraAlert $alert): JsonResponse
     {
         $this->authorizeAlert($alert);
+        self::authorizePerm('remark_camera_alerts');
 
         if ($alert->status !== CameraAlert::STATUS_ACKNOWLEDGED) {
             $alert->update([
@@ -554,7 +555,8 @@ class AlertManagementController extends Controller
 
         $saved = $model::query()
             ->whereIn('id', $data['ids'])
-            ->whereIn('warehouse_code', self::regionWarehouseCodes())
+            // Only alerts this user can see (region for RO, own warehouse for WO, all for corporate).
+            ->when(self::visibleWarehouseCodes() !== null, fn ($q) => $q->whereIn('warehouse_code', self::visibleWarehouseCodes()))
             ->whereNull('ro_remark')
             ->when($data['kind'] === 'camera', fn ($q) => $q->where('status', '!=', CameraAlert::STATUS_CLOSED))
             ->update(['ro_remark' => $final, 'ro_remark_by' => auth()->id(), 'ro_remark_at' => $now]);
@@ -571,7 +573,8 @@ class AlertManagementController extends Controller
 
     public static function canRoRemark(): bool
     {
-        return (bool) auth()->user()?->hasRole('region_officer') && self::can('ro_remark_alerts');
+        // Permission only, no role check: whoever is given ro_remark_alerts may add it.
+        return self::can('ro_remark_alerts');
     }
 
     /** RO may select several alerts and remark on them together. */
@@ -652,13 +655,14 @@ class AlertManagementController extends Controller
 
     private function authorizeAlert(CameraAlert $alert): void
     {
-        abort_unless($alert->warehouse_code === self::officerWarehouseCode(), 403);
+        // Any alert the user can see (own warehouse for WO, region for RO, all for corporate).
+        abort_unless(self::canViewAlert($alert->warehouse_code), 403);
     }
 
-    /** Only warehouse officers acknowledge, remark, take action or close; everyone else is read-only. */
+    /** Remark / action / close are permission based (config/permissions.php), not role based. */
     public static function canAct(): bool
     {
-        return (bool) auth()->user()?->hasRole('warehouse_officer');
+        return self::can('remark_camera_alerts') || self::can('act_sensor_alerts');
     }
 
     /**
