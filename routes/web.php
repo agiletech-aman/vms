@@ -80,6 +80,8 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
         /* ROLES & PERMISSIONS — role-wise, module-wise matrix (config/permissions.php) */
         Route::get('/roles-permissions',  [\App\Http\Controllers\RolePermissionController::class, 'index'])->name('roles-permissions.index');
         Route::post('/roles-permissions', [\App\Http\Controllers\RolePermissionController::class, 'update'])->name('roles-permissions.update');
+        Route::post('/roles-permissions/roles', [\App\Http\Controllers\RolePermissionController::class, 'storeRole'])->name('roles-permissions.roles.store');
+        Route::delete('/roles-permissions/roles/{role}', [\App\Http\Controllers\RolePermissionController::class, 'destroyRole'])->name('roles-permissions.roles.destroy');
 
         /* ALERT MAIL — sender SMTP + recipients */
         Route::get('/alert-mail',                          [\App\Http\Controllers\AlertMailController::class, 'index'])->name('alert-mail.index');
