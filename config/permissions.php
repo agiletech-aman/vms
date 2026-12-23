@@ -88,6 +88,15 @@ return [
         ],
     ],
 
+    'sms' => [
+        'label' => 'Communication (SMS)',
+        'permissions' => [
+            'view_sms'  => ['Open SMS page', []],
+            'send_sms'  => ['Send / test SMS, manage SMS recipients', []],
+            'clear_sms_history' => ['Clear SMS history', []],
+        ],
+    ],
+
     'alert_mail' => [
         'label' => 'Alert Mail',
         'permissions' => [
@@ -142,15 +151,6 @@ return [
             'view_live_stream' => ['CCTV live streaming', $all],
             'view_cameras'     => ['View cameras by region / warehouse', $all],
             'manage_recording' => ['Manage recording', ['admin']],
-        ],
-    ],
-
-    'sms' => [
-        'label' => 'SMS',
-        'permissions' => [
-            'view_sms'  => ['Open SMS page', []],
-            'send_sms'  => ['Send / test SMS, manage SMS recipients', []],
-            'clear_sms_history' => ['Clear SMS history', []],
         ],
     ],
 ];

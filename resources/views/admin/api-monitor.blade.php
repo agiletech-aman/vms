@@ -1,6 +1,6 @@
 @extends('layout.master')
 
-@section('title', 'API Monitor')
+@section('title', 'Monitor')
 
 @section('content')
 <style>
@@ -41,7 +41,7 @@
 
 <div class="mon-head">
     <div>
-        <h4><i class="ri-pulse-line text-success"></i> API Monitor</h4>
+        <h4><i class="ri-pulse-line text-success"></i> Monitor</h4>
         <div class="text-muted small">Real traffic only: server requests, third-party calls and browser errors. Updates every 3 seconds.</div>
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -95,6 +95,7 @@
                 <option value="failed">Failed</option><option value="timeout">Timeout</option><option value="none">No calls yet</option>
             </select>
             <input type="search" class="form-control form-control-sm" id="monSearch" placeholder="Search API…" style="width:200px">
+            <button type="button" class="btn btn-sm btn-primary text-nowrap" id="monCallAll" title="Calls every API in this list that has no calls yet, one by one"><i class="ri-play-list-2-line"></i> Call all not called <span class="badge bg-light text-dark" id="monCallAllN">0</span></button>
         </div>
     </div>
     <div class="table-responsive">
@@ -102,9 +103,9 @@
             <thead><tr>
                 <th data-sort="api">API</th><th data-sort="method">Method</th><th class="mon-num" data-sort="calls">Calls</th>
                 <th class="mon-num" data-sort="avg_ms">Avg</th><th class="mon-num" data-sort="max_ms">Max</th><th class="mon-num" data-sort="errors">Errors</th>
-                <th data-sort="last_status">Last status</th><th data-sort="last_called">Last called</th><th data-sort="state">Status</th>
+                <th data-sort="last_status">Last status</th><th data-sort="last_called">Last called</th><th data-sort="state">Status</th><th></th>
             </tr></thead>
-            <tbody id="monRows"><tr><td colspan="9" class="mon-empty">Loading…</td></tr></tbody>
+            <tbody id="monRows"><tr><td colspan="10" class="mon-empty">Loading…</td></tr></tbody>
         </table>
     </div>
 </div>
@@ -133,6 +134,10 @@
 <script>
 (function () {
     const DATA_URL = @json(route('monitor.data'));
+    const CALL_URL = @json(route('monitor.call'));
+    const CSRF = @json(csrf_token());
+    const calling = new Set(), results = {};
+    let callAllRunning = false;
     const LABEL = { ok: 'OK', slow: 'Slow', bad: 'Bad response', failed: 'Failed', timeout: 'Timeout', none: 'No calls yet' };
     let range = '15m', tab = 'all', paused = false, busy = false, rows = [], sort = { key: null, dir: -1 }, chart = null, slowMs = {{ $slowMs }};
     const $ = id => document.getElementById(id);
@@ -152,8 +157,38 @@
         return true;
     }
 
+    const keyOf = r => r.method + ' ' + r.api;
+    function callCell(r) {
+        if (!r.callable) return '';
+        const k = keyOf(r), res = results[k];
+        const btn = calling.has(k)
+            ? '<button class="btn btn-xs btn-light py-0 px-2" disabled><span class="spinner-border spinner-border-sm"></span></button>'
+            : `<button class="btn btn-xs btn-outline-primary py-0 px-2 js-call" data-k="${esc(k)}" title="Call this API now"><i class="ri-play-line"></i> Call</button>`;
+        const out = res ? ` <span class="small ${res.ok ? 'text-success' : 'text-danger'}" title="${esc(res.message || '')}">${res.status ?? 'error'} · ${ms(res.ms)}</span>` : '';
+        return btn + out;
+    }
+    function pendingList() {
+        return rows.filter(r => r.callable && r.state === 'none' && inTab(r, tab));
+    }
+    async function callApi(r) {
+        const k = keyOf(r);
+        if (calling.has(k)) return;
+        calling.add(k); renderRows();
+        try {
+            const res = await fetch(CALL_URL, { method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': CSRF },
+                body: JSON.stringify({ method: r.method, api: r.api }) });
+            const d = await res.json().catch(() => ({}));
+            results[k] = res.ok ? d : { ok: false, status: res.status, message: d.message || 'HTTP ' + res.status };
+        } catch (e) {
+            results[k] = { ok: false, status: null, message: e.message };
+        } finally { calling.delete(k); renderRows(); }
+    }
+
     function renderRows() {
         ['all', 'dashboard', 'other', 'third'].forEach(t => $('tc-' + t).textContent = rows.filter(r => inTab(r, t)).length);
+        $('monCallAllN').textContent = pendingList().length;
+        $('monCallAll').disabled = callAllRunning || !pendingList().length;
         const q = $('monSearch').value.toLowerCase(), st = $('monState').value;
         let list = rows.filter(r => inTab(r, tab)
             && (!q || (r.api + ' ' + (r.service || '')).toLowerCase().includes(q))
@@ -166,7 +201,7 @@
         }
         $('monRows').innerHTML = list.length ? list.map((r, i) => `
             <tr class="${r.last_error || r.excerpt ? 'mon-row-err' : ''}" data-i="${rows.indexOf(r)}">
-                <td><div class="mon-api">${esc(r.api)}${r.dashboard ? '<span class="mon-tag">dashboard</span>' : ''}${r.source === 'browser' ? '<span class="mon-tag">browser</span>' : r.source === 'console' ? '<span class="mon-tag">scheduler</span>' : ''}</div>
+                <td><div class="mon-api">${esc(r.api)}${r.dashboard ? '<span class="mon-tag">dashboard</span>' : ''}${r.source === 'browser' ? '<span class="mon-tag">browser</span>' : r.source === 'console' ? '<span class="mon-tag">scheduler</span>' : r.source === 'monitor' ? '<span class="mon-tag">manual</span>' : ''}</div>
                     ${r.service ? `<div class="text-muted" style="font-size:11px">${esc(r.service)}</div>` : ''}
                     ${r.last_error ? `<div class="mon-err">${esc(r.last_error)}</div>` : ''}</td>
                 <td><span class="mon-m">${esc(r.method)}</span></td>
@@ -177,7 +212,8 @@
                 <td>${r.last_status ?? (r.calls ? '<span class="text-danger">no response</span>' : '—')}</td>
                 <td title="${r.last_called ? esc(time(r.last_called)) : ''}">${ago(r.last_called)}</td>
                 <td><span class="mon-st mon-st-${r.state}">${LABEL[r.state]}</span></td>
-            </tr>`).join('') : '<tr><td colspan="9" class="mon-empty">Nothing here for this filter.</td></tr>';
+                <td class="text-nowrap">${callCell(r)}</td>
+            </tr>`).join('') : '<tr><td colspan="10" class="mon-empty">Nothing here for this filter.</td></tr>';
     }
 
     function renderBreaks(list) {
@@ -267,7 +303,23 @@
         $('monLive').lastElementChild.textContent = paused ? 'Paused' : 'Live';
         if (!paused) load();
     });
+    $('monCallAll').addEventListener('click', async function () {
+        const list = pendingList();
+        if (!list.length || !confirm('Call ' + list.length + ' API(s) now? They run one by one (max 3 at a time).')) return;
+        callAllRunning = true; renderRows();
+        const queue = list.slice();
+        const worker = async () => { while (queue.length) await callApi(queue.shift()); };
+        await Promise.all([worker(), worker(), worker()]);
+        callAllRunning = false; renderRows(); load();
+    });
     $('monRows').addEventListener('click', e => {
+        const b = e.target.closest('.js-call');
+        if (b) {
+            e.stopPropagation();
+            const r = rows.find(x => keyOf(x) === b.dataset.k);
+            if (r) callApi(r).then(load);
+            return;
+        }
         const tr = e.target.closest('tr.mon-row-err'); if (!tr) return;
         const r = rows[+tr.dataset.i];
         $('monDetailTitle').textContent = r.method + ' ' + r.api;

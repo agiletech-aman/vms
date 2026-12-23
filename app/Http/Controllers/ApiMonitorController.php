@@ -65,6 +65,7 @@ class ApiMonitorController extends Controller
                 'state'       => self::state($l?->outcome, (int) $g->avg_ms, $slow),
                 'dashboard'   => isset($dashboard[$key]),
                 'third'       => $third,
+                'callable'    => false,
             ];
         }
 
@@ -78,11 +79,16 @@ class ApiMonitorController extends Controller
                     'service' => $third ? ($services[Recorder::serviceFor('https://' . $api)]['label'] ?? 'Other') : null,
                     'calls' => 0, 'avg_ms' => null, 'max_ms' => null, 'errors' => 0, 'last_status' => null,
                     'last_called' => null, 'last_error' => null, 'excerpt' => null, 'state' => 'none',
-                    'dashboard' => isset($dashboard[$key]), 'third' => $third,
+                    'dashboard' => isset($dashboard[$key]), 'third' => $third, 'callable' => false,
                 ];
                 $called[$key] = true;
             }
         }
+        $allowed = $this->callableList();
+        foreach ($rows as &$r) {
+            $r['callable'] = isset($allowed[$r['method'] . ' ' . $r['api']]);
+        }
+        unset($r);
         $rows = array_values($rows);
         usort($rows, fn ($a, $b) => [$b['errors'], $b['calls']] <=> [$a['errors'], $a['calls']]);
 
@@ -176,6 +182,80 @@ class ApiMonitorController extends Controller
         }
 
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Manual call from the monitor page (superadmin). Only GET APIs from the known
+     * catalog that read data; anything that sends, syncs, exports or deletes is refused.
+     * The call is logged like real traffic (source "monitor").
+     */
+    public function call(Request $request): JsonResponse
+    {
+        $data = $request->validate(['method' => 'required|string|max:10', 'api' => 'required|string|max:255']);
+        $key = strtoupper($data['method']) . ' ' . $data['api'];
+        $third = $this->callableList()[$key] ?? null;
+        if ($third === null) {
+            return response()->json(['ok' => false, 'message' => 'This API cannot be called from here.'], 422);
+        }
+        @set_time_limit(120);
+        $start = microtime(true);
+
+        try {
+            if ($third) {
+                \App\Providers\ApiMonitorServiceProvider::$manual = true;
+                try {
+                    $res = \Illuminate\Support\Facades\Http::timeout(30)->acceptJson()->get('https://' . $data['api']);
+                    $status = $res->status();
+                } finally {
+                    \App\Providers\ApiMonitorServiceProvider::$manual = false;
+                }
+            } else {
+                $status = $this->callInternal($request, $data['api']);
+            }
+        } catch (\Throwable $e) {
+            return response()->json(['ok' => false, 'status' => null, 'ms' => (int) round((microtime(true) - $start) * 1000),
+                'message' => Recorder::mask(class_basename($e) . ': ' . $e->getMessage(), 300)]);
+        }
+
+        return response()->json(['ok' => $status < 400, 'status' => $status, 'ms' => (int) round((microtime(true) - $start) * 1000)]);
+    }
+
+    /** Runs an internal GET route as the logged-in superadmin and logs it through the ApiMonitor middleware. */
+    private function callInternal(Request $original, string $uri): int
+    {
+        $kernel = app(\Illuminate\Contracts\Http\Kernel::class);
+        $sub = Request::create('/' . ltrim($uri, '/'), 'GET', [], $original->cookies->all(), [], $original->server->all());
+        $sub->headers->set('Accept', 'application/json');
+        $sub->headers->set('X-Requested-With', 'XMLHttpRequest');
+        if ($original->hasSession()) {
+            $sub->setLaravelSession($original->session());
+        }
+        try {
+            $response = $kernel->handle($sub);
+            app(\App\Http\Middleware\ApiMonitor::class)->terminate($sub, $response);
+
+            return $response->getStatusCode();
+        } finally {
+            app()->instance('request', $original);
+            \Illuminate\Support\Facades\Facade::clearResolvedInstance('request');
+        }
+    }
+
+    /**
+     * "METHOD api" => third party?  GET only, no route parameters, nothing that changes data.
+     * @return array<string, bool>
+     */
+    private function callableList(): array
+    {
+        $deny = '#logout|login|export|download|snapshot|sync|test|send|clear|delete|destroy|store|update|report-now|token|leewayapi|monitor#i';
+        $out = [];
+        foreach ($this->catalog() as [$method, $api, $third]) {
+            if ($method === 'GET' && !str_contains($api, '{') && !preg_match($deny, $api)) {
+                $out[$method . ' ' . $api] = $third;
+            }
+        }
+
+        return $out;
     }
 
     private static function state(?string $outcome, int $avg, int $slow): string
