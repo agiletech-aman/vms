@@ -9,6 +9,8 @@
         'ph3'    => ['PH3',    'ri-flask-line'],
         'nvr'         => ['NVR',         'ri-hard-drive-2-line'],
         'bts'         => ['BTS',         'ri-base-station-line'],
+        'co2_sensor'  => ['CO2 Sensor Device', 'ri-sensor-line'],
+        'ph3_sensor'  => ['PH3 Sensor Device', 'ri-sensor-line'],
         'workstation' => ['Workstation', 'ri-computer-line'],
     ];
     $amItems = array_filter($amItems, fn ($i, $type) => auth()->user()->can('view_am_' . $type), ARRAY_FILTER_USE_BOTH);

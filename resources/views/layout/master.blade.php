@@ -7,6 +7,10 @@
     <meta content="CWC Admin Dashboard" name="description" />
     <meta content="Ayush Vahane" name="author" />
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @auth
+    {{-- API Monitor: JS errors, failed / third-party calls, page load (must load before page scripts) --}}
+    <script src="{{ asset('js/api-monitor.js') }}?v={{ @filemtime(public_path('js/api-monitor.js')) }}"></script>
+    @endauth
 
     <link rel="shortcut icon" href="{{ asset('backends/assets/images/cwc-log.jpg') }}">
 

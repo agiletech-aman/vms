@@ -76,6 +76,8 @@ class CameraAlertSyncService
 
         // Instant mail for every new fire/smoke/rodent alert, i.e. for every detection.
         $this->mail->sendCameraAlert($alert);
+        // Instant SMS to the managers who chose this type (SMS page), within its send hours.
+        app(\App\Services\Sms\AlertSmsService::class)->sendCameraAlert($alert);
     }
 
     private function normalize(array $row, string $type): ?array

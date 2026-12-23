@@ -198,10 +198,10 @@ Route::middleware(['auth'])->prefix('fns-alerts')->name('fns.alerts.')->group(fu
     /* ALERT MANAGEMENT — view + export: WO, RO and corporate office (superadmin/admin) */
 Route::middleware(['auth', 'role:' . \App\Http\Controllers\AlertManagementController::VIEW_ROLES])->group(function () {
     Route::get('/alert-management/{type}', [\App\Http\Controllers\AlertManagementController::class, 'show'])
-        ->where('type', 'fire|rodent|smoke|co2|ph3|nvr|bts|workstation')
+        ->where('type', 'fire|rodent|smoke|co2|ph3|nvr|bts|workstation|co2_sensor|ph3_sensor')
         ->name('alert.management');
     Route::get('/alert-management/{type}/export', [\App\Http\Controllers\AlertManagementController::class, 'export'])
-        ->where('type', 'fire|rodent|smoke|co2|ph3|nvr|bts|workstation')
+        ->where('type', 'fire|rodent|smoke|co2|ph3|nvr|bts|workstation|co2_sensor|ph3_sensor')
         ->name('alert.management.export');
     Route::get('/alert-management/sensor-alerts/{sensorAlert}', [\App\Http\Controllers\SensorAlertController::class, 'show'])
         ->whereNumber('sensorAlert')
@@ -287,4 +287,19 @@ Route::middleware(['auth'])->prefix('sms')->name('sms.')->group(function () {
     Route::get('/', [\App\Http\Controllers\SmsController::class, 'index'])->middleware('permission:view_sms')->name('index');
     Route::post('/send', [\App\Http\Controllers\SmsController::class, 'send'])->middleware('permission:send_sms')->name('send');
     Route::post('/clear', [\App\Http\Controllers\SmsController::class, 'clear'])->middleware('permission:clear_sms_history')->name('clear');
+    Route::post('/settings', [\App\Http\Controllers\SmsController::class, 'saveSettings'])->middleware('permission:send_sms')->name('settings');
+    Route::post('/test', [\App\Http\Controllers\SmsController::class, 'test'])->middleware('permission:send_sms')->name('test');
+    Route::post('/recipients', [\App\Http\Controllers\SmsController::class, 'storeRecipient'])->middleware('permission:send_sms')->name('recipients.store');
+    Route::post('/recipients/{recipient}', [\App\Http\Controllers\SmsController::class, 'updateRecipient'])->middleware('permission:send_sms')->name('recipients.update');
+    Route::delete('/recipients/{recipient}', [\App\Http\Controllers\SmsController::class, 'destroyRecipient'])->middleware('permission:send_sms')->name('recipients.destroy');
+    Route::post('/recipients/{recipient}/report-now', [\App\Http\Controllers\SmsController::class, 'sendReportNow'])->middleware('permission:send_sms')->name('recipients.report-now');
 });
+
+/* API MONITOR — page + live data for superadmin only; browser events from any logged-in user.
+   These paths are never logged themselves (config api-monitor.ignore_paths). */
+Route::middleware(['auth', 'role:superadmin'])->group(function () {
+    Route::get('/monitor',      [\App\Http\Controllers\ApiMonitorController::class, 'index'])->name('monitor.index');
+    Route::get('/monitor/data', [\App\Http\Controllers\ApiMonitorController::class, 'data'])->name('monitor.data');
+});
+Route::post('/monitor/client', [\App\Http\Controllers\ApiMonitorController::class, 'client'])
+    ->middleware(['auth', 'throttle:60,1'])->name('monitor.client');
