@@ -163,7 +163,6 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
 
     /* MASTER ALERT REPORTS */
     Route::get('/alerts',               [MasterAlertController::class, 'index'])->middleware('permission:view_reports')->name('alerts.index');
-    Route::get('/alerts/fetch',         [MasterAlertController::class, 'fetch'])->middleware('permission:view_reports')->name('alerts.fetch');
     Route::get('/alerts/locations/{state}', [MasterAlertController::class, 'locationsByState'])->middleware('permission:view_reports')->name('alerts.locations');
     Route::get('/alerts/export',        [MasterAlertController::class, 'exportExcel'])->middleware('permission:view_reports')->name('alerts.export');
 
