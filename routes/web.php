@@ -218,13 +218,13 @@ Route::middleware(['auth', 'role:' . \App\Http\Controllers\AlertManagementContro
 });
 
     /* ALERT MANAGEMENT — RO remark (single or bulk): permission based, not role based */
-Route::middleware(['auth', 'permission:remark_camera_alerts|act_sensor_alerts'])->group(function () {
+Route::middleware(['auth', 'permission:remark_camera_alerts|remark_device_alerts|act_sensor_alerts'])->group(function () {
     Route::post('/alert-management/ro-remark', [\App\Http\Controllers\AlertManagementController::class, 'roRemark'])
         ->name('alert.management.ro-remark');
 });
 
     /* ALERT MANAGEMENT — actions: permission based (each action is checked again in the controller) */
-Route::middleware(['auth', 'permission:remark_camera_alerts|auto_close_camera_alerts|act_sensor_alerts|auto_close_sensor_alerts'])->group(function () {
+Route::middleware(['auth', 'permission:remark_camera_alerts|auto_close_camera_alerts|remark_device_alerts|auto_close_device_alerts|act_sensor_alerts|auto_close_sensor_alerts'])->group(function () {
     Route::post('/alert-management/alerts/{alert}/acknowledge', [\App\Http\Controllers\AlertManagementController::class, 'acknowledge'])
         ->name('alert.management.acknowledge');
     Route::post('/alert-management/alerts/{alert}/remark', [\App\Http\Controllers\AlertManagementController::class, 'remark'])

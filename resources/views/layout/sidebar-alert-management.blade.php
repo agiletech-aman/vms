@@ -7,6 +7,9 @@
         'smoke'  => ['Smoke',  'ri-mist-fill'],
         'co2'    => ['CO2',    'ri-cloud-line'],
         'ph3'    => ['PH3',    'ri-flask-line'],
+        'nvr'         => ['NVR Offline',         'ri-hard-drive-2-line'],
+        'bts'         => ['BTS Offline',         'ri-base-station-line'],
+        'workstation' => ['Workstation Offline', 'ri-computer-line'],
     ];
     $amItems = array_filter($amItems, fn ($i, $type) => auth()->user()->can('view_am_' . $type), ARRAY_FILTER_USE_BOTH);
 @endphp

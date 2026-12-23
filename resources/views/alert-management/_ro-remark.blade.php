@@ -37,7 +37,7 @@
                 </div>
                 <div class="text-danger small mt-1 d-none" id="amRoError"></div>
                 <div class="am-sub mt-2"><i class="ri-information-line"></i> A remark can be given only once and cannot be changed later.
-                    @can($kind === 'camera' ? 'auto_close_camera_alerts' : 'auto_close_sensor_alerts') The alert will be closed after the remark. @endcan</div>
+                    @can($kind === 'camera' ? \App\Http\Controllers\AlertManagementController::permFor($config['type'], 'auto_close') : 'auto_close_sensor_alerts') The alert will be closed after the remark. @endcan</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
