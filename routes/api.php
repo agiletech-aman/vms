@@ -49,3 +49,15 @@ Route::get('/alert-management/counts', [\App\Http\Controllers\AlertManagementCon
  */
 Route::post('/dashboard-link', [\App\Http\Controllers\Auth\DashboardLinkController::class, 'create'])
     ->middleware('throttle:5,1');
+
+/**
+ * Warehouse-wise APIs (Sanctum bearer token: php artisan api:token <email>).
+ * Each user gets only the warehouses Alert Management shows them.
+ */
+Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
+    Route::get('/open-alerts',    [\App\Http\Controllers\Api\WarehouseApiController::class, 'openAlerts']);
+    Route::get('/sensor-alerts',  [\App\Http\Controllers\Api\WarehouseApiController::class, 'sensorAlerts']);
+    Route::get('/sensor-devices', [\App\Http\Controllers\Api\WarehouseApiController::class, 'sensorDevices']);
+    Route::get('/camera-alerts',  [\App\Http\Controllers\Api\WarehouseApiController::class, 'cameraAlerts']);
+    Route::get('/devices',        [\App\Http\Controllers\Api\WarehouseApiController::class, 'devices']);
+});

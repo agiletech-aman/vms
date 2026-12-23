@@ -2,109 +2,221 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AlertMailRecipient;
+use App\Models\AlertMailSetting;
+use App\Models\SmsRecipient;
+use App\Models\SmsSetting;
+use App\Services\Sms\FrsSmsService;
+use App\Services\Sms\SmsSender;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 /**
- * SMS module — sends via Leeway API; history kept in session only.
+ * SMS module (Leeway API, credentials in .env):
+ *  - Test: send any text (max 160) to a number and see the API request / response
+ *  - Recipients: warehouse / regional managers with phone, instant + scheduled FRS SMS
+ *  - Schedule: who gets which SMS when, and the data window of each send
+ *  - Log: every SMS sent or failed (sms_logs)
  */
 class SmsController extends Controller
 {
-    private function contacts(): array
-    {
-        return [
-            ['name' => 'Ramesh Kumar',  'phone' => '9876543210', 'role' => 'Warehouse Officer'],
-            ['name' => 'Suresh Yadav',  'phone' => '9812345678', 'role' => 'Regional Manager'],
-            ['name' => 'Anita Sharma',  'phone' => '9898989898', 'role' => 'Security Supervisor'],
-            ['name' => 'Vikram Singh',  'phone' => '9765432109', 'role' => 'Corporate Office'],
-        ];
-    }
-
-    private function templates(): array
-    {
-        return [
-            'gas'    => 'ALERT: Gas leakage detected at your warehouse. Please take immediate action.',
-            'camera' => 'ALERT: Camera offline at your warehouse. Kindly check the CCTV system.',
-            'sensor' => 'ALERT: Sensor threshold breached. Please verify on the dashboard.',
-            'custom' => '',
-        ];
-    }
-
     public function index(Request $request)
     {
+        $recipients = SmsRecipient::orderBy('name')->get();
+        $now = CarbonImmutable::now(FrsSmsService::TZ);
+
+        // Next 7 days of scheduled FRS SMS, with each send's data window.
+        $upcoming = [];
+        foreach ($recipients->filter(fn ($r) => $r->wants('frs_report')) as $r) {
+            for ($d = 0; $d < 7; $d++) {
+                $day = $now->startOfDay()->addDays($d);
+                if (!$r->sendsOn($day)) {
+                    continue;
+                }
+                foreach ($r->reportTimes() as $t) {
+                    $at = $day->setTimeFromTimeString($t);
+                    if ($at->lte($now)) {
+                        continue;
+                    }
+                    [$from, $to] = FrsSmsService::window($r->reportTimes(), $t, $at);
+                    $upcoming[] = ['at' => $at, 'r' => $r, 'from' => $from, 'to' => $to];
+                }
+            }
+        }
+        usort($upcoming, fn ($a, $b) => $a['at'] <=> $b['at']);
+
+        $logs = DB::table('sms_logs')
+            ->leftJoin('sms_recipients', 'sms_recipients.id', '=', 'sms_logs.recipient_id')
+            ->when($request->query('kind'), fn ($q, $k) => $q->where('sms_logs.kind', $k))
+            ->orderByDesc('sms_logs.id')
+            ->select('sms_logs.*', 'sms_recipients.name as recipient_name')
+            ->paginate(25, ['*'], 'log_page')->withQueryString();
+
+        $today = DB::table('sms_logs')->where('created_at', '>=', now()->startOfDay())
+            ->selectRaw('sum(status = "sent") as sent, sum(status = "failed") as failed')->first();
+
+        $cfg = config('services.leeway_sms');
+
         return view('sms.index', [
-            'contacts'  => $this->contacts(),
-            'templates' => $this->templates(),
-            'history'   => array_reverse($request->session()->get('sms_history', [])),
+            'recipients' => $recipients,
+            'upcoming'   => array_slice($upcoming, 0, 40),
+            'logs'       => $logs,
+            'today'      => $today,
+            'alertsOn'   => (bool) $cfg['alerts_enabled'],
+            'configured' => !empty($cfg['username']) && !empty($cfg['password']) && !empty($cfg['senderid']),
+            'cfg'        => array_intersect_key($cfg, array_flip(['url', 'username', 'senderid', 'peid', 'contentid', 'tm_id', 'templates'])),
+            'warehouses' => DB::table('warehouses')->orderBy('warehouse')->get(['id', 'warehouse']),
+            'regions'    => app(\App\Services\RegionResolverService::class)->regions(),
+            'samples'    => [
+                'unknown_face' => FrsSmsService::unknownFaceText([['warehouse' => 'SHAMLI', 'camera_label' => 'G1 Gate Cam', 'timestamp' => $now->format('Y-m-d H:i:s')]]),
+                'frs_report'   => FrsSmsService::reportText('SHAMLI', $now->setTime(10, 0), $now->setTime(18, 0), 12, 3),
+                'camera_alert' => \App\Services\Sms\AlertSmsService::cameraText(new \App\Models\CameraAlert(['type' => 'fire', 'warehouse_name' => 'SHAMLI', 'device_label' => 'G1 Cam 3', 'first_seen_at' => $now])),
+                'device_offline' => \App\Services\Sms\AlertSmsService::deviceText([new \App\Models\CameraAlert(['type' => 'nvr', 'warehouse_name' => 'SHAMLI', 'device_label' => 'NVR - CP PLUS'])]),
+            ],
+            'testResult' => session('sms_test'),
+            'settings'   => SmsSetting::current(),
         ]);
     }
 
-    public function send(Request $request)
+    /** Test section: one SMS, shows the request (password hidden) and the raw API answer. */
+    public function test(Request $request, SmsSender $sms)
+    {
+        $data = $request->validate([
+            'phone'   => ['required', 'regex:/^[6-9]\d{9}$/'],
+            'message' => 'required|string|max:' . SmsSender::MAX,
+            'kind'    => ['nullable', Rule::in(['test', 'unknown_face', 'frs_report', 'camera_alert', 'device_offline'])],
+        ], ['phone.regex' => 'Enter a valid 10-digit mobile number.', 'message.max' => 'SMS can be at most 160 characters.']);
+
+        $result = $sms->send($data['phone'], $data['message'], $data['kind'] ?? 'test');
+
+        return redirect()->route('sms.index', ['tab' => 'test'])
+            ->with('sms_test', $result + ['phone' => $data['phone'], 'message' => $data['message']])
+            ->with($result['ok'] ? 'success' : 'error', $result['ok'] ? 'Test SMS sent.' : 'Test SMS failed — see the API response below.');
+    }
+
+    /** Manual send to several numbers (existing feature, kept). */
+    public function send(Request $request, SmsSender $sms)
     {
         $data = $request->validate([
             'phones'   => 'required|array|min:1',
             'phones.*' => ['required', 'regex:/^[6-9]\d{9}$/'],
-            'message'  => 'required|string|max:160',
-        ], [
-            'phones.required' => 'Select at least one recipient.',
-            'phones.*.regex'  => 'Each number must be a valid 10-digit mobile number.',
-        ]);
+            'message'  => 'required|string|max:' . SmsSender::MAX,
+        ], ['phones.required' => 'Select at least one recipient.', 'phones.*.regex' => 'Each number must be a valid 10-digit mobile number.']);
 
-        $history = $request->session()->get('sms_history', []);
+        $phones = array_values(array_unique($data['phones']));
         $ok = 0;
-        foreach (array_unique($data['phones']) as $phone) {
-            [$sent, $response] = $this->sendViaLeeway($phone, $data['message']);
-            $ok += $sent ? 1 : 0;
-            $history[] = [
-                'phone'    => $phone,
-                'message'  => $data['message'],
-                'status'   => $sent ? 'Sent' : 'Failed',
-                'response' => $response,
-                'sent_at'  => now()->format('d M Y, h:i A'),
-            ];
+        foreach ($phones as $phone) {
+            $ok += $sms->send($phone, $data['message'], 'manual')['ok'] ? 1 : 0;
         }
-        $request->session()->put('sms_history', $history);
 
-        $total = count(array_unique($data['phones']));
-        return redirect()->route('sms.index')
-            ->with($ok === $total ? 'success' : 'error', "$ok of $total SMS sent.");
+        return redirect()->route('sms.index', ['tab' => 'test'])
+            ->with($ok === count($phones) ? 'success' : 'error', "{$ok} of " . count($phones) . ' SMS sent.');
     }
 
-    /**
-     * Calls the Leeway transactional SMS API. Returns [bool success, string response].
-     */
-    private function sendViaLeeway(string $phone, string $message): array
+    public function storeRecipient(Request $request)
     {
-        $cfg = config('services.leeway_sms');
+        SmsRecipient::create($this->recipientData($request));
 
-        try {
-            $res = Http::timeout(15)->get($cfg['url'], [
-                'username'  => $cfg['username'],
-                'password'  => $cfg['password'],
-                'mobile'    => $phone,
-                'message'   => $message,
-                'senderid'  => $cfg['senderid'],
-                'peid'      => $cfg['peid'],
-                'contentid' => $cfg['contentid'],
-                'tm_id'     => $cfg['tm_id'],
-            ]);
-
-            $body = trim($res->body());
-            Log::info('Leeway SMS', ['mobile' => $phone, 'status' => $res->status(), 'body' => $body]);
-
-            // Treat HTTP 2xx without an obvious error keyword as success.
-            $failed = $res->failed() || preg_match('/error|invalid|fail/i', $body);
-            return [!$failed, mb_strimwidth($body, 0, 200, '...')];
-        } catch (\Throwable $e) {
-            Log::error('Leeway SMS exception', ['mobile' => $phone, 'error' => $e->getMessage()]);
-            return [false, $e->getMessage()];
-        }
+        return redirect()->route('sms.index', ['tab' => 'recipients'])->with('success', 'Recipient added.');
     }
 
-    public function clear(Request $request)
+    public function updateRecipient(Request $request, SmsRecipient $recipient)
     {
-        $request->session()->forget('sms_history');
-        return redirect()->route('sms.index')->with('success', 'SMS history cleared.');
+        if ($request->has('toggle')) {
+            $field = $request->validate(['toggle' => ['required', Rule::in(array_merge(['active'], array_keys(SmsSetting::TYPES)))]])['toggle'];
+            if ($field === 'active') {
+                $recipient->update(['active' => !$recipient->active]);
+            } else {
+                $types = $recipient->types();
+                $types = in_array($field, $types, true) ? array_values(array_diff($types, [$field])) : array_merge($types, [$field]);
+                $recipient->update(['sms_types' => $types]);
+            }
+
+            return back()->with('success', 'Updated.');
+        }
+        $recipient->update($this->recipientData($request));
+
+        return redirect()->route('sms.index', ['tab' => 'recipients'])->with('success', 'Recipient updated.');
+    }
+
+    /** Settings tab: send hours per instant SMS type. */
+    public function saveSettings(Request $request)
+    {
+        $instant = array_keys(array_filter(SmsSetting::TYPES, fn ($t) => $t[1]));
+        $rules = [];
+        foreach ($instant as $t) {
+            $rules["windows.$t.0"] = 'required|date_format:H:i';
+            $rules["windows.$t.1"] = 'required|date_format:H:i';
+        }
+        $data = $request->validate($rules, ['*.date_format' => 'Enter times as HH:MM.']);
+        $setting = SmsSetting::first() ?? new SmsSetting();
+        $setting->windows = array_map(fn ($w) => [$w[0], $w[1]], array_intersect_key($data['windows'], array_flip($instant)));
+        $setting->save();
+
+        return redirect()->route('sms.index', ['tab' => 'settings'])->with('success', 'SMS timings saved.');
+    }
+
+    public function destroyRecipient(SmsRecipient $recipient)
+    {
+        $recipient->delete();
+
+        return back()->with('success', 'Recipient removed.');
+    }
+
+    /** Sends the FRS summary to one recipient now (its normal window up to now). */
+    public function sendReportNow(SmsRecipient $recipient, FrsSmsService $frs)
+    {
+        $sent = $frs->sendReports(now(FrsSmsService::TZ)->format('H:i'), [$recipient->id]);
+
+        return back()->with($sent ? 'success' : 'error', $sent ? 'FRS summary SMS sent.' : 'SMS failed — see the SMS log.');
+    }
+
+    public function clear()
+    {
+        DB::table('sms_logs')->where('kind', 'manual')->orWhere('kind', 'test')->delete();
+
+        return redirect()->route('sms.index', ['tab' => 'log'])->with('success', 'Test / manual SMS history cleared.');
+    }
+
+    private function recipientData(Request $request): array
+    {
+        $data = $request->validate([
+            'name'            => 'required|string|max:255',
+            'phone'           => ['required', 'regex:/^[6-9]\d{9}$/'],
+            'scope'           => ['required', Rule::in(array_keys(SmsRecipient::SCOPES))],
+            'warehouse_ids'   => 'required_if:scope,warehouse|array',
+            'warehouse_ids.*' => 'integer|exists:warehouses,id',
+            'region_names'    => 'required_if:scope,region|array',
+            'region_names.*'  => 'string|max:100',
+            'days'            => 'nullable|array',
+            'days.*'          => 'integer|between:1,7',
+            'sms_types'       => 'nullable|array',
+            'sms_types.*'     => [Rule::in(array_keys(SmsSetting::TYPES))],
+            'times'           => 'nullable|array|max:6',
+            'times.*'         => 'nullable|date_format:H:i',
+        ], [
+            'phone.regex' => 'Enter a valid 10-digit mobile number.',
+            'warehouse_ids.required_if' => 'Select at least one warehouse.',
+            'region_names.required_if'  => 'Select at least one region.',
+        ]);
+        $times = AlertMailSetting::normalizeTimes(array_filter($data['times'] ?? []));
+        $days = array_values(array_unique(array_map('intval', $data['days'] ?? [])));
+
+        return [
+            'name'          => $data['name'],
+            'phone'         => $data['phone'],
+            'scope'         => $data['scope'],
+            'warehouse_ids' => $data['scope'] === AlertMailRecipient::SCOPE_WAREHOUSE ? array_map('intval', $data['warehouse_ids'] ?? []) : null,
+            'region_names'  => $data['scope'] === AlertMailRecipient::SCOPE_REGION ? array_values($data['region_names'] ?? []) : null,
+            'sms_types'     => array_values(array_unique($data['sms_types'] ?? [])),
+            // kept in sync for older code paths: any instant type / the FRS summary
+            'sms_instant'   => (bool) array_intersect($data['sms_types'] ?? [], ['fire', 'smoke', 'rodent', 'device_offline', 'unknown_face']),
+            'sms_report'    => in_array('frs_report', $data['sms_types'] ?? [], true),
+            'days'          => count($days) === 7 || $days === [] ? null : $days,
+            'report_times'  => $times ?: SmsRecipient::DEFAULT_TIMES,
+            'active'        => true,
+        ];
     }
 }

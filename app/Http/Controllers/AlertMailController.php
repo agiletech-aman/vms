@@ -26,24 +26,144 @@ class AlertMailController extends Controller
         ]);
     }
 
-    /** "Who gets what, when": active recipients grouped by send time (IST). */
-    public function whoGetsWhat()
+    /**
+     * "Who gets what, when": every mail the system sends, worked out live from the
+     * recipients, their days / times / data period and the instant toggles:
+     * scheduled reports (with the exact data window of each upcoming send),
+     * instant mails, and a recipient-wise matrix.
+     */
+    public function whoGetsWhat(Request $request)
     {
-        $timeline = [];
-        foreach (AlertMailRecipient::where('active', true)->orderBy('email')->get() as $rcp) {
-            if (!$rcp->reportSheets() && !$rcp->offline && !$rcp->escalation) {
-                continue;
-            }
-            foreach ($rcp->reportTimes() as $t) {
-                $timeline[$t][] = $rcp;
+        $tz = 'Asia/Kolkata';
+        $now = \Carbon\CarbonImmutable::now($tz);
+        $settings = AlertMailSetting::current();
+        $sendingOn = $settings->enabled && $settings->isConfigured();
+        $recipients = AlertMailRecipient::where('active', true)->orderBy('name')->orderBy('email')->get();
+        $report = app(\App\Services\AlertMail\AlertReportService::class);
+        $scheduled = $this->scheduledCommands();
+
+        // ── Scheduled reports ──────────────────────────────────────────────
+        $catalog = [
+            'report' => [
+                'title' => 'Alert Report', 'icon' => 'ri-file-excel-2-line', 'color' => 'success',
+                'what'  => 'Excel, one sheet per type: ' . implode(', ', array_merge(...array_values(AlertMailRecipient::REPORT_SHEETS))) . '. Remarks, status and who closed each alert.',
+                'data'  => 'Per recipient: its own data period (see below)',
+                'has'   => fn (AlertMailRecipient $r) => $r->reportSheets() !== [],
+            ],
+            'offline' => [
+                'title' => 'Device Offline Report', 'icon' => 'ri-wifi-off-line', 'color' => 'warning',
+                'what'  => 'Excel of devices offline at send time: ' . implode(', ', AlertMailSetting::OFFLINE_TYPES) . ' (NVR sheet also lists the offline cameras behind each NVR).',
+                'data'  => 'Live status at the moment of sending',
+                'has'   => fn (AlertMailRecipient $r) => (bool) $r->offline,
+            ],
+            'escalation' => [
+                'title' => 'Escalation Report', 'icon' => 'ri-alarm-warning-line', 'color' => 'danger',
+                'what'  => 'Alerts still open for more than 24 hours, all types.',
+                'data'  => 'Everything open 24+ hours at send time',
+                'has'   => fn (AlertMailRecipient $r) => (bool) $r->escalation,
+            ],
+        ];
+        foreach ($catalog as $key => &$c) {
+            $list = $recipients->filter($c['has']);
+            $c['recipients'] = $list;
+            $c['times'] = $list->flatMap(fn ($r) => $r->reportTimes())->unique()->sort()->values()->all();
+        }
+        unset($c);
+
+        // ── Upcoming sends (next 7 days) with the exact data window ────────
+        $slots = [];
+        for ($d = 0; $d < 7; $d++) {
+            $day = $now->startOfDay()->addDays($d);
+            foreach ($recipients as $r) {
+                if (!$r->sendsOn($day)) {
+                    continue;
+                }
+                foreach ($r->reportTimes() as $t) {
+                    $at = $day->setTimeFromTimeString($t);
+                    if ($at->lt($now)) {
+                        continue;
+                    }
+                    $kinds = array_keys(array_filter($catalog, fn ($c) => ($c['has'])($r)));
+                    if ($kinds === []) {
+                        continue;
+                    }
+                    $window = null;
+                    if (in_array('report', $kinds, true)) {
+                        [$from, $to] = $report->window($r->reportTimes(), $t, $at);
+                        [$from, $to] = $r->reportWindow($from, $to);
+                        $window = [$from, $to];
+                    }
+                    $slots[$at->format('Y-m-d H:i')]['at'] = $at;
+                    $slots[$at->format('Y-m-d H:i')]['items'][] = ['r' => $r, 'kinds' => $kinds, 'window' => $window];
+                }
             }
         }
-        ksort($timeline);
+        ksort($slots);
+        $slots = array_slice($slots, 0, 30, true);
 
-        return view('admin.alert-mail.who', compact('timeline') + $this->navData());
+        // ── Instant mails ──────────────────────────────────────────────────
+        $instantGroup = ['fire' => 'camera', 'smoke' => 'camera', 'rodent' => 'camera', 'gas' => 'gas', 'face' => 'face',
+                         'nvr' => 'device', 'bts' => 'device', 'workstation' => 'device'];
+        $instantMeta = [
+            'fire'   => ['When a fire detection creates a new alert', 'alerts:sync-camera', 'Within 1 minute of detection'],
+            'smoke'  => ['When a smoke detection creates a new alert', 'alerts:sync-camera', 'Within 1 minute of detection'],
+            'rodent' => ['When a rodent detection creates a new alert', 'alerts:sync-camera', 'Within 1 minute of detection'],
+            'gas'    => ['Digest of all open severe / critical CO2 & PH3 alerts', 'alerts:mail-gas', 'Every 5 minutes until closed'],
+            'face'   => ['When FRS reports a new unknown person', 'alerts:mail-unknown-face', 'Within 1 minute'],
+            'nvr'    => ['When an NVR goes offline', 'alerts:mail-device-offline', 'Within 1 minute (again if it drops after coming back)'],
+            'bts'    => ['When a BTS goes offline', 'alerts:mail-device-offline', 'Within 1 minute (again if it drops after coming back)'],
+            'workstation' => ['When a Workstation goes offline', 'alerts:mail-device-offline', 'Within 1 minute (again if it drops after coming back)'],
+        ];
+        $instant = [];
+        foreach (AlertMailSetting::INSTANT_MAILS as $key => $label) {
+            [$trigger, $command, $timing] = $instantMeta[$key] ?? ['-', null, '-'];
+            $group = $instantGroup[$key] ?? $key;
+            $instant[$key] = [
+                'label'      => $label,
+                'on'         => $settings->instantEnabled($key),
+                'trigger'    => $trigger,
+                'timing'     => $timing,
+                'command'    => $command,
+                'scheduled'  => $command === null || in_array($command, $scheduled, true),
+                'group'      => AlertMailRecipient::GROUPS[$group] ?? $group,
+                'recipients' => $recipients->filter(fn ($r) => (bool) $r->{$group}),
+            ];
+        }
+
+        // ── Stats ──────────────────────────────────────────────────────────
+        $todayEnd = $now->endOfDay();
+        $stats = [
+            'recipients' => $recipients->count(),
+            'today'      => collect($slots)->filter(fn ($s) => $s['at']->lte($todayEnd))->sum(fn ($s) => count($s['items'])),
+            'next'       => ($first = collect($slots)->first()) ? $first['at'] : null,
+            'instantOn'  => collect($instant)->where('on', true)->count() . ' / ' . count($instant),
+        ];
+        $nextFor = [];
+        foreach ($slots as $s) {
+            foreach ($s['items'] as $i) {
+                $nextFor[$i['r']->id] ??= $s['at'];
+            }
+        }
+
+        return view('admin.alert-mail.who', compact('catalog', 'slots', 'instant', 'stats', 'recipients', 'nextFor', 'sendingOn', 'now', 'scheduled') + $this->navData());
     }
 
-    /** Values the Alert Mail mini sidebar shows. */
+    /** artisan commands registered in the Laravel scheduler (app/Console/Kernel.php). */
+    private function scheduledCommands(): array
+    {
+        try {
+            $schedule = new \Illuminate\Console\Scheduling\Schedule();
+            $kernel = app(\Illuminate\Contracts\Console\Kernel::class);
+            (new \ReflectionMethod($kernel, 'schedule'))->invoke($kernel, $schedule);
+
+            return collect($schedule->events())
+                ->map(fn ($e) => preg_match('/artisan[\'"]?\s+[\'"]?([\w:-]+)/', (string) $e->command, $m) ? $m[1] : null)
+                ->filter()->values()->all();
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
     private function navData(): array
     {
         $settings = AlertMailSetting::current();

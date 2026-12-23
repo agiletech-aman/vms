@@ -109,12 +109,13 @@ class MailDeviceOffline extends Command
             ->whereIn('nms_id', array_filter(array_map(fn ($d) => (int) ($d['warehouse_id'] ?? 0), $new)))
             ->pluck('location_id', 'nms_id');
 
+        $created = [];
         foreach ($new as $deviceKey => $d) {
             $nmsId    = (int) ($d['warehouse_id'] ?? 0);
             $location = $locations[$nmsId] ?? null;
             $label    = trim(($d['name'] ?? strtoupper($type)) . (empty($d['ip_address']) ? '' : ' · ' . $d['ip_address']));
 
-            CameraAlert::create([
+            $created[] = CameraAlert::create([
                 'type'           => $type,
                 'warehouse_code' => $location ? 'WH' . str_pad((string) $location, 3, '0', STR_PAD_LEFT) : 'NMS-' . $nmsId,
                 'warehouse_name' => $d['warehouse_name'] ?? null,
@@ -126,5 +127,8 @@ class MailDeviceOffline extends Command
                 'status'         => CameraAlert::STATUS_PENDING,
             ]);
         }
+
+        // Instant SMS: one per manager listing the devices that just went offline.
+        app(\App\Services\Sms\AlertSmsService::class)->sendDeviceOffline($created);
     }
 }

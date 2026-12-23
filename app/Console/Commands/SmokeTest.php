@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\Artisan;
  *  3. Every GET page without parameters (plus known {type} pages) opens as the given user
  *     without a 500 error.
  *
- *   php artisan app:smoke-test                  (as the first superadmin)
+ *   php artisan app:smoke-test                  (once per role, as the first user of each role)
+ *   php artisan app:smoke-test --role=region_officer   (only that role)
  *   php artisan app:smoke-test --user=5         (as user id 5, e.g. a WO or RO)
  *   php artisan app:smoke-test --only=alert     (only URLs containing "alert")
  *
@@ -26,12 +27,12 @@ use Illuminate\Support\Facades\Artisan;
  */
 class SmokeTest extends Command
 {
-    protected $signature = 'app:smoke-test {--user= : user id to log in as} {--only= : only URLs containing this text} {--skip-syntax}';
+    protected $signature = 'app:smoke-test {--user= : user id to log in as} {--role= : only this role} {--only= : only URLs containing this text} {--skip-syntax}';
     protected $description = 'Check PHP syntax, Blade views and that every GET page opens without a 500 error';
 
     /** Values tried for route parameters, so pages like /alert-management/{type} are covered too. */
     private const PARAMS = [
-        'type' => ['fire', 'rodent', 'smoke', 'co2', 'ph3', 'nvr', 'bts', 'workstation'],
+        'type' => ['fire', 'rodent', 'smoke', 'co2', 'ph3', 'nvr', 'bts', 'workstation', 'co2_sensor', 'ph3_sensor'],
     ];
 
     /** URLs never opened: logout etc. change state even on GET, slow external exports. */
@@ -45,7 +46,21 @@ class SmokeTest extends Command
             $failed += $this->syntax();
             $failed += $this->views();
         }
-        $failed += $this->pages();
+        if ($this->option('user')) {
+            $user = User::find($this->option('user'));
+            $user ? $failed += $this->pages($user) : $this->error('User not found');
+        } else {
+            $roles = \Spatie\Permission\Models\Role::orderBy('id')
+                ->when($this->option('role'), fn ($q, $r) => $q->where('name', $r))->get();
+            foreach ($roles as $role) {
+                $user = User::role($role->name)->first();
+                if (!$user) {
+                    $this->line("<fg=yellow>- {$role->name}: no user with this role, skipped</>");
+                    continue;
+                }
+                $failed += $this->pages($user);
+            }
+        }
 
         $this->newLine();
         $failed
@@ -100,15 +115,9 @@ class SmokeTest extends Command
         return $bad;
     }
 
-    private function pages(): int
+    private function pages(User $user): int
     {
-        $user = $this->option('user')
-            ? User::find($this->option('user'))
-            : User::role('superadmin')->first();
-        if (!$user) {
-            $this->error('User not found');
-            return 1;
-        }
+        $this->newLine();
         $this->info("3) Pages (as #{$user->id} {$user->name}, roles: " . $user->getRoleNames()->implode(', ') . ')');
 
         $urls = [];

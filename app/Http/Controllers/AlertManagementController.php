@@ -49,6 +49,8 @@ class AlertManagementController extends Controller
         'nvr' => self::DEVICE_REMARKS,
         'bts' => self::DEVICE_REMARKS,
         'workstation' => self::DEVICE_REMARKS,
+        'co2_sensor' => self::DEVICE_REMARKS,
+        'ph3_sensor' => self::DEVICE_REMARKS,
     ];
 
     /** Remark choices for device offline alerts (NVR / BTS / Workstation). */
@@ -72,7 +74,7 @@ class AlertManagementController extends Controller
     }
 
     /** Device offline alert types, stored in camera_alerts by `alerts:mail-device-offline`. */
-    public const DEVICE_TYPES = ['nvr', 'bts', 'workstation'];
+    public const DEVICE_TYPES = ['nvr', 'bts', 'workstation', 'co2_sensor', 'ph3_sensor'];
 
     public const RO_REMARK_OTHER = 'Other';
 
@@ -147,6 +149,22 @@ class AlertManagementController extends Controller
             'title'  => 'Workstation Alerts',
             'icon'   => 'ri-computer-fill',
             'color'  => '#9333ea',
+            'source' => 'Device',
+            'metric' => '',
+            'unit'   => '',
+        ],
+        'co2_sensor' => [
+            'title'  => 'CO2 Sensor Device Alerts',
+            'icon'   => 'ri-sensor-fill',
+            'color'  => '#0e7490',
+            'source' => 'Device',
+            'metric' => '',
+            'unit'   => '',
+        ],
+        'ph3_sensor' => [
+            'title'  => 'PH3 Sensor Device Alerts',
+            'icon'   => 'ri-sensor-fill',
+            'color'  => '#6d28d9',
             'source' => 'Device',
             'metric' => '',
             'unit'   => '',
@@ -577,7 +595,7 @@ class AlertManagementController extends Controller
     {
         $data = $request->validate([
             'kind'   => 'required|in:camera,sensor',
-            'type'   => 'nullable|in:fire,smoke,rodent,nvr,bts,workstation',
+            'type'   => 'nullable|in:fire,smoke,rodent,nvr,bts,workstation,co2_sensor,ph3_sensor',
             'ids'    => 'required|array|min:1|max:200',
             'ids.*'  => 'integer',
             'option' => 'required|string',
