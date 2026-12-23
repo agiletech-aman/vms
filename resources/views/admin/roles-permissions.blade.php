@@ -17,6 +17,8 @@
         'sms' => 'ri-message-2-line', 'profile' => 'ri-account-circle-line',
     ];
     $total = collect($modules)->sum(fn ($m) => count($m['permissions']));
+    $activeName = $roles->firstWhere('name', $activeRole)?->name ?? $roles->first()?->name;
+    $palette = ['#0891b2', '#db2777', '#7c3aed', '#ea580c', '#16a34a', '#4f46e5'];
 @endphp
 
 <div class="rp">
@@ -44,20 +46,36 @@
 
     <form method="POST" action="{{ route('roles-permissions.update') }}" id="rpForm">
         @csrf
+        <input type="hidden" name="active_role" id="rpActiveRole" value="{{ $activeName }}">
         <div class="rp-layout">
 
             {{-- Role list --}}
             <aside class="rp-roles">
-                <div class="rp-roles-label">Roles</div>
+                <div class="rp-roles-label d-flex justify-content-between align-items-center">
+                    <span>Roles</span>
+                    <button type="button" class="rp-add-btn" data-bs-toggle="modal" data-bs-target="#rpAddRole"><i class="ri-add-line"></i> Add Role</button>
+                </div>
                 @foreach($roles as $i => $role)
-                    @php [$rLabel, $rIcon, $rColor] = $roleMeta[$role->name] ?? [ucfirst(str_replace('_', ' ', $role->name)), 'ri-user-line', '#64748b']; @endphp
-                    <button type="button" class="rp-role {{ $i === 0 ? 'is-active' : '' }}" data-role="{{ $role->name }}" style="--rc: {{ $rColor }}">
-                        <span class="rp-role-icon"><i class="{{ $rIcon }}"></i></span>
-                        <span class="rp-role-text">
-                            <strong>{{ $rLabel }}</strong>
-                            <small><span class="js-role-count" data-role="{{ $role->name }}">{{ count($granted[$role->name] ?? []) }}</span> / {{ $total }} permissions</small>
-                        </span>
-                    </button>
+                    @php
+                        [$rLabel, $rIcon, $rColor] = $roleMeta[$role->name]
+                            ?? [\Illuminate\Support\Str::headline($role->name), 'ri-user-star-line', $palette[$role->id % count($palette)]];
+                        $custom = !in_array($role->name, $systemRoles, true);
+                    @endphp
+                    <div class="rp-role-wrap">
+                        <button type="button" class="rp-role {{ $role->name === $activeName ? 'is-active' : '' }}" data-role="{{ $role->name }}" style="--rc: {{ $rColor }}">
+                            <span class="rp-role-icon"><i class="{{ $rIcon }}"></i></span>
+                            <span class="rp-role-text">
+                                <strong>{{ $rLabel }}</strong>
+                                <small><span class="js-role-count" data-role="{{ $role->name }}">{{ count($granted[$role->name] ?? []) }}</span> / {{ $total }} permissions
+                                    &middot; {{ $role->users_count }} user{{ $role->users_count === 1 ? '' : 's' }}</small>
+                                <span class="rp-scope-tag">{{ ['warehouse' => 'Warehouse level', 'region' => 'Region level'][$role->scope] ?? 'All warehouses' }}</span>
+                            </span>
+                        </button>
+                        @if($custom)
+                            <button type="button" class="rp-role-del" title="Delete role" form="rpDel{{ $role->id }}"
+                                    data-name="{{ $rLabel }}" data-users="{{ $role->users_count }}"><i class="ri-delete-bin-6-line"></i></button>
+                        @endif
+                    </div>
                 @endforeach
                 <div class="rp-role rp-role-fixed">
                     <span class="rp-role-icon" style="--rc:#7c3aed"><i class="ri-shield-star-line"></i></span>
@@ -68,7 +86,7 @@
             {{-- Permissions for the selected role (one pane per role; all are submitted) --}}
             <section class="rp-main">
                 @foreach($roles as $i => $role)
-                    <div class="rp-pane {{ $i === 0 ? '' : 'd-none' }}" data-role="{{ $role->name }}">
+                    <div class="rp-pane {{ $role->name === $activeName ? '' : 'd-none' }}" data-role="{{ $role->name }}">
                         <div class="rp-modules">
                             @foreach($modules as $key => $module)
                                 @php $on = count(array_intersect(array_keys($module['permissions']), $granted[$role->name] ?? [])); @endphp
@@ -114,6 +132,60 @@
             <button class="btn btn-primary"><i class="ri-save-3-line me-1"></i> Save Permissions</button>
         </div>
     </form>
+
+    {{-- Delete forms live outside the main form (forms cannot be nested) --}}
+    @foreach($roles as $role)
+        @unless(in_array($role->name, $systemRoles, true))
+            <form method="POST" action="{{ route('roles-permissions.roles.destroy', $role) }}" id="rpDel{{ $role->id }}" class="d-none rp-del-form">
+                @csrf @method('DELETE')
+            </form>
+        @endunless
+    @endforeach
+
+    {{-- Add Role --}}
+    <div class="modal fade" id="rpAddRole" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="POST" action="{{ route('roles-permissions.roles.store') }}" class="modal-content">
+                @csrf
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="ri-user-add-line me-1"></i> Add Role</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label fw-semibold" for="rpRoleName">Role name</label>
+                    <input type="text" class="form-control @error('name') is-invalid @enderror" id="rpRoleName" name="name"
+                           value="{{ old('name') }}" maxlength="50" placeholder="e.g. Warehouse Manager" required>
+                    @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    <div class="form-text">Saved as <code id="rpSlug">—</code></div>
+
+                    <label class="form-label fw-semibold mt-3">Works at</label>
+                    <div class="rp-scope-pick">
+                        @foreach(['warehouse' => ['ri-building-4-line', 'One warehouse', 'User is assigned a warehouse'],
+                                  'region'    => ['ri-map-pin-user-line', 'One region', 'User is assigned a region'],
+                                  ''          => ['ri-global-line', 'All', 'No warehouse / region to assign']] as $val => [$ic, $t, $d])
+                            <label class="rp-scope-opt">
+                                <input type="radio" name="scope" value="{{ $val }}" @checked((string) old('scope', 'warehouse') === $val)>
+                                <span><i class="{{ $ic }}"></i><strong>{{ $t }}</strong><small>{{ $d }}</small></span>
+                            </label>
+                        @endforeach
+                    </div>
+
+                    <label class="form-label fw-semibold mt-3" for="rpCopy">Start with permissions of</label>
+                    <select class="form-select" id="rpCopy" name="copy_from">
+                        <option value="">None (no permissions)</option>
+                        @foreach($roles as $role)
+                            <option value="{{ $role->name }}" @selected(old('copy_from') === $role->name)>{{ $roleMeta[$role->name][0] ?? \Illuminate\Support\Str::headline($role->name) }}</option>
+                        @endforeach
+                    </select>
+                    <div class="form-text">You can change its permissions after adding it.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-primary"><i class="ri-add-line me-1"></i> Add Role</button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 @endsection
 
@@ -144,6 +216,22 @@
 .rp-role-icon { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--rc); background: color-mix(in srgb, var(--rc) 14%, #fff); flex-shrink: 0; }
 .rp-role-text strong { display: block; font-size: 14px; color: #0f172a; }
 .rp-role-text small { color: #64748b; font-size: 12px; }
+.rp-add-btn { border: 1.5px dashed #93c5fd; background: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 700; border-radius: 8px; padding: 3px 8px; text-transform: none; letter-spacing: 0; }
+.rp-add-btn:hover { background: #dbeafe; }
+.rp-role-wrap { position: relative; }
+.rp-scope-tag { display: inline-block; margin-top: 3px; font-size: 10.5px; font-weight: 600; color: #475569; background: #f1f5f9; border-radius: 4px; padding: 1px 6px; }
+.rp-scope-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rp-scope-opt { margin: 0; cursor: pointer; }
+.rp-scope-opt input { display: none; }
+.rp-scope-opt span { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 10px 6px; border: 1.5px solid #e5e7eb; border-radius: 10px; height: 100%; }
+.rp-scope-opt i { font-size: 20px; color: #64748b; }
+.rp-scope-opt strong { font-size: 13px; }
+.rp-scope-opt small { font-size: 11px; color: #94a3b8; line-height: 1.2; }
+.rp-scope-opt input:checked + span { border-color: #2563eb; background: #eff6ff; }
+.rp-scope-opt input:checked + span i { color: #2563eb; }
+.rp-role-del { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: #cbd5e1; font-size: 16px; padding: 4px; border-radius: 6px; opacity: 0; transition: .15s; }
+.rp-role-wrap:hover .rp-role-del { opacity: 1; }
+.rp-role-del:hover { color: #dc2626; background: #fef2f2; }
 .rp-role-fixed { cursor: default; opacity: .75; border-top: 1px dashed #e5e7eb; border-radius: 0; margin-top: 6px; padding-top: 14px; }
 .rp-role-fixed:hover { background: none; }
 
@@ -204,6 +292,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.querySelectorAll('.rp-role[data-role]').forEach(btn => btn.addEventListener('click', () => {
         document.querySelectorAll('.rp-role').forEach(b => b.classList.toggle('is-active', b === btn));
+        document.getElementById('rpActiveRole').value = btn.dataset.role;
         panes.forEach(p => p.classList.toggle('d-none', p.dataset.role !== btn.dataset.role));
         applySearch();
     }));
@@ -241,6 +330,28 @@ document.addEventListener('DOMContentLoaded', function () {
         if (dirtyEl.classList.contains('is-dirty') && !window.rpSubmitting) { e.preventDefault(); e.returnValue = ''; }
     });
     document.getElementById('rpForm').addEventListener('submit', () => window.rpSubmitting = true);
+
+    // Delete a custom role (confirm modal from Alert Management is not on this page: use a small confirm modal here)
+    document.querySelectorAll('.rp-role-del').forEach(btn => btn.addEventListener('click', e => {
+        e.preventDefault();
+        if (+btn.dataset.users > 0) {
+            alert(`"${btn.dataset.name}" still has ${btn.dataset.users} user(s). Move them to another role first.`);
+            return;
+        }
+        if (confirm(`Delete role "${btn.dataset.name}"? This cannot be undone.`)) {
+            window.rpSubmitting = true;
+            document.getElementById(btn.getAttribute('form')).submit();
+        }
+    }));
+
+    // Show how the name will be saved
+    const nameEl = document.getElementById('rpRoleName'), slugEl = document.getElementById('rpSlug');
+    const slug = v => v.trim().replace(/[\s-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().replace(/\s+/g, '_') || '—';
+    nameEl.addEventListener('input', () => slugEl.textContent = slug(nameEl.value));
+    slugEl.textContent = slug(nameEl.value);
+    @if($errors->has('name'))
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('rpAddRole')).show();
+    @endif
 });
 </script>
 @endpush
