@@ -135,7 +135,7 @@ class SensorAlertService
             return 'This alert is already closed.';
         }
         if ($alert->status === SensorAlert::STATUS_OPEN) {
-            return 'Take an action on this alert before closing it.';
+            return 'Add a remark on this alert before closing it.';
         }
         if ($this->isFumigationPending($alert)) {
             return 'Fumigation is in process. Submit "Aeration Done" before closing this alert.';

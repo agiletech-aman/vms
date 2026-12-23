@@ -107,6 +107,12 @@ class SensorAlertController extends Controller
             $request->user()->id,
         );
 
+        // Auto close after remark when the user has that permission and nothing blocks closing.
+        $sensorAlert->refresh();
+        if ($request->user()->can('auto_close_sensor_alerts') && $this->alerts->closeBlockReason($sensorAlert) === null) {
+            $this->alerts->close($sensorAlert, $request->user()->id);
+        }
+
         return response()->json([
             'status' => $sensorAlert->status,
             'action' => [
@@ -123,7 +129,7 @@ class SensorAlertController extends Controller
 
     public function close(CloseSensorAlertRequest $request, SensorAlert $sensorAlert): JsonResponse
     {
-        abort_unless($request->user()->can('close_sensor_alerts'), 403, 'You do not have permission for this action.');
+        abort_unless($request->user()->can('auto_close_sensor_alerts'), 403, 'You do not have permission for this action.');
         $this->alerts->close($sensorAlert, $request->user()->id);
 
         return response()->json(['status' => $sensorAlert->status]);

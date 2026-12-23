@@ -56,30 +56,12 @@ class CameraAlertSyncService
         return $results;
     }
 
+    /**
+     * Every detection is its own alert (no grouping of repeat detections from the same camera).
+     * AlertFeedReader passes each feed row once (it remembers row ids), so no duplicates.
+     */
     private function apply(array $detection): void
     {
-        $open = CameraAlert::query()
-            ->where('warehouse_code', $detection['warehouse_code'])
-            ->where('type', $detection['type'])
-            ->where('device_key', $detection['device_key'])
-            // Several cameras can share one IP (NVR channels): the label tells them apart.
-            ->where('device_label', $detection['device_label'])
-            ->where('status', CameraAlert::STATUS_PENDING)
-            ->first();
-
-        if ($open) {
-            $open->occurrences++;
-            if ($detection['at']->gte($open->last_seen_at)) {
-                $open->confidence   = $detection['confidence'];
-                $open->last_seen_at = $detection['at'];
-                $open->save();
-                $this->storeSnapshot($open, $detection);
-            } else {
-                $open->save();
-            }
-            return;
-        }
-
         $alert = CameraAlert::create([
             'type'           => $detection['type'],
             'warehouse_code' => $detection['warehouse_code'],
@@ -92,7 +74,7 @@ class CameraAlertSyncService
         ]);
         $this->storeSnapshot($alert, $detection);
 
-        // Instant mail for every new fire/smoke/rodent alert (repeats on the same open alert are not re-mailed).
+        // Instant mail for every new fire/smoke/rodent alert, i.e. for every detection.
         $this->mail->sendCameraAlert($alert);
     }
 

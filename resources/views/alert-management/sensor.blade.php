@@ -3,10 +3,7 @@
 @section('title', $config['title'])
 
 @section('content')
-@php
-    $canRoRemark = \App\Http\Controllers\AlertManagementController::canRoRemark();
-    $canRoBulk   = \App\Http\Controllers\AlertManagementController::canRoBulkRemark();
-@endphp
+{{-- $canAct, $canRoRemark, $canBulk, $remarkStyle come from AlertManagementController::remarkFlags() --}}
 
 @include('alert-management._styles')
 
@@ -19,6 +16,8 @@
 .am-compartment { display: inline-flex; margin-top: 6px; background: #f3e8ff; color: #7e22ce; }
 .am-filter { height: 38px; border: 1.5px solid var(--am-border); border-radius: 8px; padding: 0 12px; font-size: 13px; background: #fff; }
 .am-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.am-by-tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: #dbeafe; color: #1e40af; }
+.am-by-ro { background: #fef3c7; color: #b45309; }
 .am-btn-close-alert { color: #475569; }
 .am-btn-close-alert:hover { background: #475569; color: #fff; border-color: #475569; }
 .am-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
@@ -99,7 +98,7 @@
             <table class="am-table" id="amTable">
                 <thead>
                     <tr>
-                        @if($canRoBulk)<th><input type="checkbox" class="form-check-input" id="amRoCheckAll" title="Select all"></th>@endif
+                        @if($canBulk)<th><input type="checkbox" class="form-check-input" id="amRoCheckAll" title="Select all"></th>@endif
                         <th>#</th>
                         <th>Sensor</th>
                         <th>Severity</th>
@@ -108,7 +107,7 @@
                         <th>Last Reading</th>
                         <th>Status</th>
                         <th>Latest Action</th>
-                        <th>RO Remark</th>
+                        <th>Remark By</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -119,9 +118,10 @@
                         @if($canAct)
                         data-action-url="{{ route('alert.management.sensor.actions', $alert['db_id']) }}"
                         data-close-url="{{ route('alert.management.sensor.close', $alert['db_id']) }}"
-                        @endif>
+                        @endif
+                        data-ro-remark='@json($alert['ro_remark'])'>
                         @if($canRoRemark)
-                        <td @class(['d-none' => !$canRoBulk])><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['ro_remark'])></td>
+                        <td @class(['d-none' => !$canBulk])><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['ro_remark'])></td>
                         @endif
                         <td>{{ $alerts->firstItem() + $i }}</td>
                         <td>
@@ -158,7 +158,11 @@
                                 <span class="am-sub">—</span>
                             @endif
                         </td>
-                        <td class="js-ro-cell">@include('alert-management._ro-remark-cell', ['r' => $alert['ro_remark']])</td>
+                        <td class="js-ro-cell am-by-cell">
+                            @if($alert['latest_action'])<div><span class="am-by-tag">WO</span> {{ $alert['latest_action']['by'] }}</div>@endif
+                            @if($alert['ro_remark'])<div><span class="am-by-tag am-by-ro">RO</span> {{ $alert['ro_remark']['by'] }}</div>@endif
+                            @if(!$alert['latest_action'] && !$alert['ro_remark'])<span class="am-sub">—</span>@endif
+                        </td>
                         <td>
                             <div class="am-actions">
                                 @if($canRoRemark && !$alert['ro_remark'])
@@ -177,7 +181,7 @@
                                     @endif
                                 @else
                                     <button type="button" class="am-btn am-btn-remark js-open-form">
-                                        <i class="ri-tools-line"></i> Take Action
+                                        <i class="ri-chat-3-line"></i> Remark
                                     </button>
                                     @if($alert['can_close'])
                                         <button type="button" class="am-btn am-btn-close-alert js-close">
@@ -189,7 +193,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="{{ 10 + ($canRoBulk ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    <tr><td colspan="{{ 10 + ($canBulk ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -200,12 +204,12 @@
     </div>
 </div>
 
-{{-- Take Action Modal --}}
+{{-- Remark Modal --}}
 <div class="modal fade am-modal" id="amActionModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title"><span id="amActionTitle">Take Action</span> &middot; <span class="am-mono" id="amActionAlertId"></span></h5>
+                <h5 class="modal-title"><span id="amActionTitle">Remark</span> &middot; <span class="am-mono" id="amActionAlertId"></span></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
@@ -223,6 +227,11 @@
                 </div>
                 <div class="am-form-error d-none" id="amFormError" role="alert"></div>
                 <div id="amHistory"></div>
+                <div class="am-remark-item mt-3 d-none" id="amRoRemarkBox">
+                    <div class="fw-semibold mb-1">Region Officer Remark</div>
+                    <p class="mb-1" id="amRoRemarkText"></p>
+                    <div class="am-sub" id="amRoRemarkMeta"></div>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
@@ -416,13 +425,19 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         // Read-only viewers (RO / corporate office) get the details and history, never the form.
         const closed = form.status === 'closed' || !canAct;
-        titleEl.textContent = closed ? 'Alert Details' : 'Take Action';
+        titleEl.textContent = closed ? 'Alert Details' : 'Remark';
         alertIdEl.textContent = row.dataset.id;
         renderFacts(form);
         renderOptions(closed ? [] : form.options);
         remarksEl.value = '';
         showFormError('');
         renderHistory(form.history);
+        const ro = JSON.parse(row.dataset.roRemark || 'null');
+        document.getElementById('amRoRemarkBox').classList.toggle('d-none', !ro);
+        if (ro) {
+            document.getElementById('amRoRemarkText').textContent = ro.text;
+            document.getElementById('amRoRemarkMeta').textContent = `${ro.by} · ${ro.at}`;
+        }
         formEl.classList.toggle('d-none', closed);
         saveBtn.classList.toggle('d-none', closed);
         modal.show();

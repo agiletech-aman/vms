@@ -1,10 +1,18 @@
-{{-- Region Officer remark: select one or many alerts, one remark each (cannot be changed later). --}}
-@if(\App\Http\Controllers\AlertManagementController::canRoRemark())
-@php($roOptions = \App\Http\Controllers\AlertManagementController::RO_REMARK_OPTIONS)
+{{--
+    Remark modal for one alert (RO) or many selected alerts (bulk, needs bulk_remark_camera_alerts).
+    Region Officer → RO remark options; others → the alert type's WO remark options (fire / smoke / rodent).
+--}}
+@if($canRoRemark || $canBulk)
+@php
+    $AM = \App\Http\Controllers\AlertManagementController::class;
+    $isRo = $remarkStyle === 'ro';
+    $roOptions = $isRo ? $AM::RO_REMARK_OPTIONS : ($AM::REMARK_OPTIONS[$config['type']] ?? []);
+    $roOther   = $isRo ? $AM::RO_REMARK_OTHER : $AM::REMARK_OTHER;
+@endphp
 
 <div class="am-ro-bar d-none" id="amRoBar">
     <span><strong id="amRoSelCount">0</strong> alert(s) selected</span>
-    <button type="button" class="am-btn am-btn-remark" id="amRoOpen"><i class="ri-chat-3-line"></i> Add RO Remark</button>
+    <button type="button" class="am-btn am-btn-remark" id="amRoOpen"><i class="ri-chat-3-line"></i> {{ $isRo ? 'Add RO Remark' : 'Add Remark' }}</button>
     <button type="button" class="btn btn-sm btn-light" id="amRoClear">Clear</button>
 </div>
 
@@ -12,7 +20,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">RO Remark &middot; <span id="amRoModalCount"></span> alert(s)</h5>
+                <h5 class="modal-title">{{ $isRo ? 'RO Remark' : 'Remark' }} &middot; <span id="amRoModalCount"></span> alert(s)</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
@@ -28,7 +36,8 @@
                     <textarea id="amRoText" class="form-control" rows="3" placeholder="Max 100 words…"></textarea>
                 </div>
                 <div class="text-danger small mt-1 d-none" id="amRoError"></div>
-                <div class="am-sub mt-2"><i class="ri-information-line"></i> RO remark can be given only once and cannot be changed later.</div>
+                <div class="am-sub mt-2"><i class="ri-information-line"></i> A remark can be given only once and cannot be changed later.
+                    @can($kind === 'camera' ? 'auto_close_camera_alerts' : 'auto_close_sensor_alerts') The alert will be closed after the remark. @endcan</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
@@ -53,7 +62,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const optEl   = document.getElementById('amRoOption');
     const textEl  = document.getElementById('amRoText');
     const errEl   = document.getElementById('amRoError');
-    const OTHER   = @json(\App\Http\Controllers\AlertManagementController::RO_REMARK_OTHER);
+    const OTHER   = @json($roOther);
+    const IS_RO   = @json($isRo);
+    const pendEl  = document.getElementById('amPendingCount'), closedEl = document.getElementById('amAckCount');
     const csrf    = document.querySelector('meta[name="csrf-token"]').content;
 
     document.body.appendChild(bar); // fixed at bottom of screen, always visible
@@ -121,33 +132,46 @@ document.addEventListener('DOMContentLoaded', function () {
             const res = await fetch(@json(route('alert.management.ro-remark')), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
-                body: JSON.stringify({ kind: @json($kind), ids: checked.map(b => +b.value), option, remark }),
+                body: JSON.stringify({ kind: @json($kind), type: @json($config['type']), ids: checked.map(b => +b.value), option, remark }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) return fail(data.message || 'Could not save. Please refresh and try again.');
 
+            const statuses = data.statuses || {};
             checked.forEach(b => {
+                const status = statuses[b.value];
+                if (status === undefined) return; // skipped by the server
                 const row = b.closest('tr');
                 b.checked = false; b.disabled = true;
                 row.querySelector('.js-ro-one')?.remove();
+                row.querySelector('.js-remark-btn')?.remove();
                 const cell = row.querySelector('.js-ro-cell');
-                row.dataset.roRemark = JSON.stringify(data.remark);
+                row.dataset[IS_RO ? 'roRemark' : 'remark'] = JSON.stringify(data.remark);
                 if (@json($kind) === 'camera') {
-                    // "Remark By" column + View button
+                    // "Remark By" column + status + View button
                     cell.querySelector(':scope > .am-sub')?.remove();
                     const by = document.createElement('div');
-                    by.innerHTML = '<span class="am-by-tag am-by-ro">RO</span> ';
+                    by.innerHTML = IS_RO ? '<span class="am-by-tag am-by-ro">RO</span> ' : '<span class="am-by-tag">WO</span> ';
                     by.append(data.remark.by);
                     cell.append(by);
+                    const st = row.querySelector('.js-status');
+                    if (st && st.textContent.trim() !== status) {
+                        if (st.textContent.trim() === 'Pending' && pendEl) pendEl.textContent = parseInt(pendEl.textContent) - 1;
+                        if (status === 'Closed' && closedEl) closedEl.textContent = parseInt(closedEl.textContent) + 1;
+                        st.textContent = status;
+                        st.className = `am-badge am-st-${status} js-status`;
+                    }
                     const actions = row.querySelector('.am-actions');
                     if (!actions.querySelector('.js-view-btn')) {
                         actions.insertAdjacentHTML('beforeend', '<button type="button" class="am-btn am-btn-view js-view-btn"><i class="ri-eye-line"></i> View</button>');
                     }
                 } else {
-                    cell.replaceChildren();
-                    const t = Object.assign(document.createElement('div'), { className: 'am-ro-remark', textContent: data.remark.text });
-                    const m = Object.assign(document.createElement('div'), { className: 'am-sub', textContent: `${data.remark.by} · ${data.remark.at}` });
-                    cell.append(t, m);
+                    // CO2 / PH3: "Remark By" column; the remark text shows in View
+                    cell.querySelector(':scope > .am-sub')?.remove();
+                    const by = document.createElement('div');
+                    by.innerHTML = '<span class="am-by-tag am-by-ro">RO</span> ';
+                    by.append(data.remark.by);
+                    cell.append(by);
                 }
             });
             refresh();

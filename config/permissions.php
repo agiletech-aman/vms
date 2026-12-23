@@ -70,14 +70,13 @@ return [
             'export_alert_management' => ['Export alerts (CSV)', $all],
             'view_alert_snapshots'    => ['View snapshots / detection images', $all],
             'view_alert_bell'         => ['Header bell (new alert count)', $all],
-            // WO actions: not tied to any role, give them on the Roles & Permissions page.
-            'remark_camera_alerts'    => ['WO remark on fire / smoke / rodent (closes alert)', []],
-            'close_camera_alerts'     => ['Close fire / smoke / rodent alert', []],
-            'act_sensor_alerts'       => ['Take action on CO2 / PH3 alert', []],
-            'close_sensor_alerts'     => ['Close CO2 / PH3 alert', []],
-            // Not tied to any role: give these on the Roles & Permissions page.
-            'ro_remark_alerts'        => ['RO remark (single)', []],
-            'ro_bulk_remark_alerts'   => ['RO remark on multiple alerts at once', []],
+            // Remark actions: not tied to any role, give them on the Roles & Permissions page.
+            // The role only decides the style: Region Officer adds an RO remark, others the WO remark / action.
+            'remark_camera_alerts'      => ['Remark on camera alert', []],
+            'auto_close_camera_alerts'  => ['With remark auto close (camera alert)', []],
+            'bulk_remark_camera_alerts' => ['Remark multiple alerts at once (camera alert)', []],
+            'act_sensor_alerts'         => ['Remark on CO2 / PH3', []],
+            'auto_close_sensor_alerts'  => ['Auto close after remark on CO2 / PH3', []],
         ],
     ],
 
