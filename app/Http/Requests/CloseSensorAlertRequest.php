@@ -12,7 +12,7 @@ class CloseSensorAlertRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->alert()->warehouse_code === AlertManagementController::officerWarehouseCode();
+        return AlertManagementController::canViewAlert($this->alert()->warehouse_code);
     }
 
     public function rules(): array

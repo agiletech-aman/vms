@@ -215,14 +215,14 @@ Route::middleware(['auth', 'role:' . \App\Http\Controllers\AlertManagementContro
         ->name('alert.management.bell');
 });
 
-    /* ALERT MANAGEMENT — RO remark (single or bulk) */
-Route::middleware(['auth', 'role:region_officer'])->group(function () {
+    /* ALERT MANAGEMENT — RO remark (single or bulk): permission based, not role based */
+Route::middleware(['auth', 'permission:ro_remark_alerts'])->group(function () {
     Route::post('/alert-management/ro-remark', [\App\Http\Controllers\AlertManagementController::class, 'roRemark'])
         ->name('alert.management.ro-remark');
 });
 
-    /* ALERT MANAGEMENT — actions: warehouse officers only */
-Route::middleware(['auth', 'role:warehouse_officer'])->group(function () {
+    /* ALERT MANAGEMENT — actions: permission based (each action is checked again in the controller) */
+Route::middleware(['auth', 'permission:remark_camera_alerts|close_camera_alerts|act_sensor_alerts|close_sensor_alerts'])->group(function () {
     Route::post('/alert-management/alerts/{alert}/acknowledge', [\App\Http\Controllers\AlertManagementController::class, 'acknowledge'])
         ->name('alert.management.acknowledge');
     Route::post('/alert-management/alerts/{alert}/remark', [\App\Http\Controllers\AlertManagementController::class, 'remark'])
