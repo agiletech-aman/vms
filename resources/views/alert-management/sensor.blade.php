@@ -57,7 +57,6 @@
         @php
             $cards = [
                 ['Open', $stats['open'], 'text-danger', ['status' => 'open']],
-                ['Action Taken', $stats['action_taken'], 'text-warning', ['status' => 'action_taken']],
                 ['Closed', $stats['closed'], 'text-success', ['status' => 'closed']],
                 ['Active Severe', $stats['severe'], '', ['status' => 'active', 'level' => 'severe']],
                 ['Active Critical', $stats['critical'], '', ['status' => 'active', 'level' => 'critical']],
