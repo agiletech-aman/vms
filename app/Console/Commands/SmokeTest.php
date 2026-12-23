@@ -32,7 +32,7 @@ class SmokeTest extends Command
 
     /** Values tried for route parameters, so pages like /alert-management/{type} are covered too. */
     private const PARAMS = [
-        'type' => ['fire', 'rodent', 'smoke', 'co2', 'ph3', 'nvr', 'bts', 'workstation', 'co2_sensor', 'ph3_sensor'],
+        'type' => ['fire', 'rodent', 'smoke', 'co2', 'ph3', 'devices', 'nvr', 'bts', 'workstation', 'co2_sensor', 'ph3_sensor'],
     ];
 
     /** URLs never opened: logout etc. change state even on GET, slow external exports. */

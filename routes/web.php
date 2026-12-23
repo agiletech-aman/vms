@@ -198,10 +198,10 @@ Route::middleware(['auth'])->prefix('fns-alerts')->name('fns.alerts.')->group(fu
     /* ALERT MANAGEMENT — view + export: WO, RO and corporate office (superadmin/admin) */
 Route::middleware(['auth', 'role:' . \App\Http\Controllers\AlertManagementController::VIEW_ROLES])->group(function () {
     Route::get('/alert-management/{type}', [\App\Http\Controllers\AlertManagementController::class, 'show'])
-        ->where('type', 'fire|rodent|smoke|co2|ph3|nvr|bts|workstation|co2_sensor|ph3_sensor')
+        ->where('type', 'fire|rodent|smoke|co2|ph3|devices|nvr|bts|workstation|co2_sensor|ph3_sensor')
         ->name('alert.management');
     Route::get('/alert-management/{type}/export', [\App\Http\Controllers\AlertManagementController::class, 'export'])
-        ->where('type', 'fire|rodent|smoke|co2|ph3|nvr|bts|workstation|co2_sensor|ph3_sensor')
+        ->where('type', 'fire|rodent|smoke|co2|ph3|devices|nvr|bts|workstation|co2_sensor|ph3_sensor')
         ->name('alert.management.export');
     Route::get('/alert-management/sensor-alerts/{sensorAlert}', [\App\Http\Controllers\SensorAlertController::class, 'show'])
         ->whereNumber('sensorAlert')

@@ -51,6 +51,7 @@ class AlertManagementController extends Controller
         'workstation' => self::DEVICE_REMARKS,
         'co2_sensor' => self::DEVICE_REMARKS,
         'ph3_sensor' => self::DEVICE_REMARKS,
+        'devices' => self::DEVICE_REMARKS,
     ];
 
     /** Remark choices for device offline alerts (NVR / BTS / Workstation). */
@@ -70,7 +71,26 @@ class AlertManagementController extends Controller
      */
     public static function permFor(?string $type, string $action): string
     {
-        return $action . '_' . (in_array($type, self::DEVICE_TYPES, true) ? 'device' : 'camera') . '_alerts';
+        return $action . '_' . (self::isDevice($type) ? 'device' : 'camera') . '_alerts';
+    }
+
+    /** All device offline alerts share one page: /alert-management/devices, filtered by device type. */
+    public const DEVICE_PAGE = 'devices';
+
+    public const DEVICE_LABELS = [
+        'nvr' => 'NVR', 'bts' => 'BTS', 'workstation' => 'Workstation',
+        'co2_sensor' => 'CO2 Sensor Device', 'ph3_sensor' => 'PH3 Sensor Device',
+    ];
+
+    public static function isDevice(?string $type): bool
+    {
+        return $type === self::DEVICE_PAGE || in_array($type, self::DEVICE_TYPES, true);
+    }
+
+    /** Device types this user may view (view_am_nvr, view_am_bts, ...). */
+    public static function allowedDeviceTypes(): array
+    {
+        return array_values(array_filter(self::DEVICE_TYPES, fn ($t) => self::can('view_am_' . $t)));
     }
 
     /** Device offline alert types, stored in camera_alerts by `alerts:mail-device-offline`. */
@@ -169,6 +189,14 @@ class AlertManagementController extends Controller
             'metric' => '',
             'unit'   => '',
         ],
+        'devices' => [
+            'title'  => 'Device Alerts',
+            'icon'   => 'ri-router-fill',
+            'color'  => '#2563eb',
+            'source' => 'Device',
+            'metric' => '',
+            'unit'   => '',
+        ],
     ];
 
     /**
@@ -197,7 +225,13 @@ class AlertManagementController extends Controller
 
         $summary = [];
         foreach (self::TYPES as $type => $config) {
-            $summary[$type] = $config + ['pending' => (int) ($cameraPending[$type] ?? $sensorPending[$type] ?? 0)];
+            if (in_array($type, self::DEVICE_TYPES, true)) {
+                continue; // counted under "devices"
+            }
+            $pending = $type === self::DEVICE_PAGE
+                ? array_sum(array_map(fn ($t) => (int) ($cameraPending[$t] ?? 0), self::DEVICE_TYPES))
+                : (int) ($cameraPending[$type] ?? $sensorPending[$type] ?? 0);
+            $summary[$type] = $config + ['pending' => $pending];
         }
 
         return $summary;
@@ -256,7 +290,7 @@ class AlertManagementController extends Controller
 
         $data = [];
         $totals = ['open' => 0, 'acknowledged' => 0, 'closed' => 0, 'total' => 0];
-        foreach (array_keys(self::TYPES) as $type) {
+        foreach (array_diff(array_keys(self::TYPES), [self::DEVICE_PAGE]) as $type) {
             $row = $camera[$type] ?? $sensor[$type] ?? null;
             $c = [
                 'open'        => (int) ($row->open ?? 0),
@@ -276,8 +310,12 @@ class AlertManagementController extends Controller
     public function show(Request $request, string $type)
     {
         abort_unless(isset(self::TYPES[$type]), 404);
+        // Old per-device URLs open the combined page with that device type selected.
+        if (in_array($type, self::DEVICE_TYPES, true)) {
+            return redirect()->route('alert.management', [self::DEVICE_PAGE, 'device' => $type] + $request->query());
+        }
         self::authorizePerm('view_alert_management');
-        self::authorizePerm('view_am_' . $type);
+        $type === self::DEVICE_PAGE ? abort_unless(self::allowedDeviceTypes(), 403) : self::authorizePerm('view_am_' . $type);
 
         $codes  = self::visibleWarehouseCodesOrAbort();
         $config = self::TYPES[$type] + ['type' => $type];
@@ -293,7 +331,10 @@ class AlertManagementController extends Controller
 
     private function showCamera(Request $request, ?array $codes, string $type, array $config, bool $canAct)
     {
-        $scope = fn () => self::scoped(CameraAlert::query(), $codes)->where('type', $type);
+        $deviceTypes = $type === self::DEVICE_PAGE ? self::allowedDeviceTypes() : [];
+        $device = in_array($request->query('device'), $deviceTypes, true) ? $request->query('device') : null;
+        $scope = fn () => self::scoped(CameraAlert::query(), $codes)
+            ->when($type === self::DEVICE_PAGE, fn ($q) => $q->whereIn('type', $device ? [$device] : $deviceTypes), fn ($q) => $q->where('type', $type));
 
         $total   = $scope()->count();
         $pending = $scope()->where('status', CameraAlert::STATUS_PENDING)->count();
@@ -302,6 +343,7 @@ class AlertManagementController extends Controller
 
         // Filters (stats cards above stay unfiltered).
         $filters = [
+            'device'    => $device,
             'status'    => in_array($request->query('status'), ['Pending', 'Closed'], true) ? $request->query('status') : null,
             'warehouse' => is_string($request->query('warehouse')) && $request->query('warehouse') !== '' ? $request->query('warehouse') : null,
             'remark'    => in_array($request->query('remark'), ['wo', 'ro', 'none'], true) ? $request->query('remark') : null,
@@ -331,7 +373,9 @@ class AlertManagementController extends Controller
             ->withQueryString()
             ->through(fn (CameraAlert $alert) => $this->presentCamera($alert, $config));
 
-        return view('alert-management.index', compact('config', 'alerts', 'stats', 'canAct', 'filters', 'perPage', 'warehouses'));
+        $deviceOptions = array_intersect_key(self::DEVICE_LABELS, array_flip($deviceTypes));
+
+        return view('alert-management.index', compact('config', 'alerts', 'stats', 'canAct', 'filters', 'perPage', 'warehouses', 'deviceOptions'));
     }
 
     private function showSensor(Request $request, ?array $codes, string $type, array $config, bool $canAct)
@@ -372,7 +416,10 @@ class AlertManagementController extends Controller
     {
         abort_unless(isset(self::TYPES[$type]), 404);
         self::authorizePerm('export_alert_management');
-        self::authorizePerm('view_am_' . $type);
+        $type === self::DEVICE_PAGE ? abort_unless(self::allowedDeviceTypes(), 403) : self::authorizePerm('view_am_' . $type);
+        $deviceTypes = $type === self::DEVICE_PAGE
+            ? (in_array($request->query('device'), self::allowedDeviceTypes(), true) ? [$request->query('device')] : self::allowedDeviceTypes())
+            : [$type];
 
         $codes  = self::visibleWarehouseCodesOrAbort();
         $config = self::TYPES[$type];
@@ -381,7 +428,7 @@ class AlertManagementController extends Controller
 
         $filename = str_replace(' ', '_', $config['title']) . '_' . now()->format('Y-m-d_His') . '.csv';
 
-        return response()->streamDownload(function () use ($codes, $type, $config, $camera, $level) {
+        return response()->streamDownload(function () use ($codes, $type, $config, $camera, $level, $deviceTypes) {
             $handle = fopen('php://output', 'w');
 
             fputcsv($handle, [$config['title'] . ' Export']);
@@ -392,7 +439,7 @@ class AlertManagementController extends Controller
             fputcsv($handle, []);
 
             $count = $camera
-                ? $this->writeCameraRows($handle, $codes, $type, $config)
+                ? $this->writeCameraRows($handle, $codes, $deviceTypes, $config)
                 : $this->writeSensorRows($handle, $codes, $type, $config, $level);
 
             fputcsv($handle, []);
@@ -401,14 +448,14 @@ class AlertManagementController extends Controller
         }, $filename, ['Content-Type' => 'text/csv']);
     }
 
-    private function writeCameraRows($handle, ?array $codes, string $type, array $config): int
+    private function writeCameraRows($handle, ?array $codes, array $types, array $config): int
     {
         fputcsv($handle, ['Alert ID', 'Warehouse', 'Warehouse Code', 'Camera', 'Confidence', 'Detections',
             'First Seen', 'Last Seen', 'Status', 'Acknowledged At', 'Remark', 'Remark By', 'Remark At', 'RO Remark', 'RO Remark By', 'RO Remark At', 'Closed At']);
 
         $count = 0;
         self::scoped(CameraAlert::query(), $codes)
-            ->where('type', $type)
+            ->whereIn('type', $types)
             ->with(['remarkAuthor:id,name', 'roRemarkAuthor:id,name'])
             ->orderByDesc('id')
             ->lazy(500)
@@ -596,7 +643,7 @@ class AlertManagementController extends Controller
     {
         $data = $request->validate([
             'kind'   => 'required|in:camera,sensor',
-            'type'   => 'nullable|in:fire,smoke,rodent,nvr,bts,workstation,co2_sensor,ph3_sensor',
+            'type'   => 'nullable|in:fire,smoke,rodent,nvr,bts,workstation,co2_sensor,ph3_sensor,devices',
             'ids'    => 'required|array|min:1|max:200',
             'ids.*'  => 'integer',
             'option' => 'required|string',
@@ -643,7 +690,9 @@ class AlertManagementController extends Controller
             ->when($codes !== null, fn ($q) => $q->whereIn('warehouse_code', $codes))
             ->whereNull($column)
             ->when($camera, fn ($q) => $q->where('status', '!=', CameraAlert::STATUS_CLOSED))
-            ->when($camera, fn ($q) => $q->where('type', $data['type'] ?? ''))
+            ->when($camera, fn ($q) => ($data['type'] ?? '') === self::DEVICE_PAGE
+                ? $q->whereIn('type', self::allowedDeviceTypes())
+                : $q->where('type', $data['type'] ?? ''))
             ->when(!$camera, fn ($q) => $q->where('status', '!=', SensorAlert::STATUS_CLOSED))
             ->get();
 
@@ -924,6 +973,7 @@ class AlertManagementController extends Controller
     {
         return [
             'db_id'       => $alert->id,
+            'type'        => $alert->type,
             'id'          => strtoupper($alert->type) . '-' . str_pad((string) $alert->id, 5, '0', STR_PAD_LEFT),
             'datetime'    => self::formatTime($alert->last_seen_at),
             'first_seen'  => self::formatTime($alert->first_seen_at),
