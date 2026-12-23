@@ -57,6 +57,11 @@ return [
         ['GET', 'api.leewayapi.in/xml-transconnect-api'],
     ],
 
+    // Need query parameters (e.g. a warehouse), so a plain call from the monitor page only gives 422.
+    'not_callable' => [
+        'new.cwcnewcctv.in/api/v1/cameras/search/warehouse',
+    ],
+
     /*
     | Third-party services. `hosts` identifies the service; `rules` decide "Bad response"
     | for an HTTP 2xx answer:

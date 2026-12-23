@@ -16,8 +16,9 @@ class WarehouseActivityController extends Controller
     public function __construct()
     {
         $this->nmsBase      = config('external-apis.nms_base',     'https://nms.cwcnewcctv.in/api/nms/v1');
-        $this->frsBase      = config('external-apis.frs_base',     'https://frsbag.cwcnewiot.in');
-        $this->sackBase     = config('external-apis.sack_base',    'https://frsbag.cwcnewiot.in');
+        // Config bases end in /frs and /sack, but the paths below add /frs/... and /sack/... again (was a 404: /frs/frs/detection_logs).
+        $this->frsBase      = preg_replace('#/frs/?$#', '', rtrim((string) config('external-apis.frs_base', 'https://frsbag.cwcnewiot.in'), '/'));
+        $this->sackBase     = preg_replace('#/sack/?$#', '', rtrim((string) config('external-apis.sack_base', 'https://frsbag.cwcnewiot.in'), '/'));
         $this->iotBase      = config('external-apis.iot_base',     'https://co2ph3master.ajeevi.in');
         $this->co2SummaryUrl= config('external-apis.co2_summary',  '');
     }

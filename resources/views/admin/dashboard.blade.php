@@ -993,7 +993,7 @@ async function renderNmsStripDirect() {
         sb('sc-ws-total-bar', p(ws.online, ws.total));
 
         /* CO₂ / PH₃ — fetch from Ajeevi IoT API directly */
-        fetch('https://co2ph3master.ajeevi.in/api/master-alerts?pageNumber=1&pageSize=1000')
+        fetch(@json(config('external-apis.master_alerts')) + '?pageNumber=1&pageSize=1000')
             .then(r=>r.ok?r.json():null).catch(()=>null)
             .then(function(iotR){
                 if(!iotR){
