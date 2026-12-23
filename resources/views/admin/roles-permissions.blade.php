@@ -119,7 +119,7 @@
 
 @push('scripts')
 <style>
-.rp { padding: 20px 24px 90px; }
+.rp { padding: 20px 24px 80px; }
 .rp-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .rp-title { display: flex; align-items: center; gap: 14px; }
 .rp-title-icon { width: 46px; height: 46px; border-radius: 12px; background: linear-gradient(135deg, #1e40af, #3b82f6); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; box-shadow: 0 6px 16px rgba(37,99,235,.3); }
@@ -131,7 +131,12 @@
 .rp-search input:focus { outline: none; border-color: #3b82f6; }
 
 .rp-layout { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
-.rp-roles { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 12px; position: sticky; top: 90px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+/* Roles stay put; only the permission cards scroll (sticky fails inside the theme's overflow wrappers). */
+.rp-roles { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.04);
+    max-height: calc(100vh - 260px); overflow-y: auto; }
+.rp-main { height: calc(100vh - 260px); overflow-y: auto; padding-right: 6px; scrollbar-width: thin; }
+.rp-main::-webkit-scrollbar { width: 8px; }
+.rp-main::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 6px; }
 .rp-roles-label { font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: .6px; padding: 4px 8px 8px; }
 .rp-role { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px; border: 1.5px solid transparent; border-radius: 10px; background: none; text-align: left; margin-bottom: 4px; cursor: pointer; transition: .15s; }
 .rp-role:hover { background: #f8fafc; }
@@ -164,7 +169,8 @@
 body.vertical-collpsed .rp-save { left: 70px; }
 @media (max-width: 991px) {
     .rp-layout { grid-template-columns: 1fr; }
-    .rp-roles { position: static; display: flex; overflow-x: auto; gap: 6px; }
+    .rp-roles { display: flex; overflow-x: auto; gap: 6px; max-height: none; }
+    .rp-main { height: auto; overflow: visible; padding-right: 0; }
     .rp-roles-label, .rp-role-fixed { display: none; }
     .rp-role { min-width: 200px; margin: 0; }
     .rp-save { left: 0; }

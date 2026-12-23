@@ -213,9 +213,12 @@ class AlertManagementController extends Controller
 
         $codes  = self::visibleWarehouseCodesOrAbort();
         $config = self::TYPES[$type] + ['type' => $type];
-        $canAct = self::can($config['source'] === 'Camera' ? 'remark_camera_alerts' : 'act_sensor_alerts');
+        $camera = $config['source'] === 'Camera';
+        $flags  = self::remarkFlags($camera);
+        $canAct = $flags['canAct'];
+        view()->share($flags);
 
-        return $config['source'] === 'Camera'
+        return $camera
             ? $this->showCamera($request, $codes, $type, $config, $canAct)
             : $this->showSensor($request, $codes, $type, $config, $canAct);
     }
@@ -485,14 +488,9 @@ class AlertManagementController extends Controller
             return response()->json(['message' => 'A remark has already been saved for this alert.'], 409);
         }
 
-        // WO remark closes the alert straight away (no Ack step).
-        $now = now();
-        $alert->update([
-            'remark' => $text, 'remark_by' => auth()->id(), 'remark_at' => $now,
-            'status' => CameraAlert::STATUS_CLOSED, 'closed_by' => auth()->id(), 'closed_at' => $now,
-        ]);
+        $this->saveCameraRemark($alert, 'wo', $text, now());
 
-        return response()->json(['closed_at' => self::formatTime($alert->closed_at), 'remark' => [
+        return response()->json(['status' => $alert->status, 'closed_at' => self::formatTime($alert->closed_at), 'remark' => [
             'text' => $alert->remark,
             'by'   => auth()->user()->name,
             'at'   => self::formatTime($alert->remark_at),
@@ -503,7 +501,7 @@ class AlertManagementController extends Controller
     public function close(CameraAlert $alert): JsonResponse
     {
         $this->authorizeAlert($alert);
-        self::authorizePerm('close_camera_alerts');
+        self::authorizePerm('auto_close_camera_alerts');
 
         if ($alert->ro_remark === null) {
             return response()->json(['message' => 'Add a remark to close this alert.'], 409);
@@ -521,66 +519,134 @@ class AlertManagementController extends Controller
     }
 
     /**
-     * Region officer remark on one or many alerts at once (camera or sensor).
-     * One RO remark per alert; alerts that already have one are skipped.
+     * Remark on one or many alerts at once (Region Officer: RO remark on camera or sensor alerts;
+     * anyone else: WO remark on fire / smoke / rodent). Alerts already remarked in that style,
+     * or closed, are skipped. Auto close follows the auto_close_* permission.
      */
     public function roRemark(Request $request): JsonResponse
     {
-        abort_unless(self::canRoRemark(), 403);
-
         $data = $request->validate([
             'kind'   => 'required|in:camera,sensor',
+            'type'   => 'nullable|in:fire,smoke,rodent',
             'ids'    => 'required|array|min:1|max:200',
             'ids.*'  => 'integer',
-            'option' => 'required|in:' . implode(',', self::RO_REMARK_OPTIONS),
+            'option' => 'required|string',
             'remark' => 'nullable|string|max:2000',
         ], ['ids.required' => 'Select at least one alert.', 'option.required' => 'Please select a remark.']);
 
-        if (count(array_unique($data['ids'])) > 1 && !self::can('ro_bulk_remark_alerts')) {
+        $camera = $data['kind'] === 'camera';
+        $style  = self::remarkStyle();
+        self::authorizePerm($camera ? 'remark_camera_alerts' : 'act_sensor_alerts');
+
+        if ($style === 'wo' && !$camera) {
+            return response()->json(['message' => 'Use the Remark button on each CO2 / PH3 alert.'], 422);
+        }
+        $ids = array_values(array_unique($data['ids']));
+        if (count($ids) > 1 && !($camera && self::can('bulk_remark_camera_alerts'))) {
             return response()->json(['message' => 'You are not allowed to remark on multiple alerts at once.'], 403);
+        }
+
+        [$options, $other] = $style === 'ro'
+            ? [self::RO_REMARK_OPTIONS, self::RO_REMARK_OTHER]
+            : [self::REMARK_OPTIONS[$data['type'] ?? ''] ?? [], self::REMARK_OTHER];
+        if (!in_array($data['option'], $options, true)) {
+            return response()->json(['message' => 'Please select a remark.'], 422);
         }
 
         $text  = trim((string) ($data['remark'] ?? ''));
         $words = $text === '' ? 0 : count(preg_split('/\s+/u', $text));
-        if ($data['option'] === self::RO_REMARK_OTHER && $words === 0) {
+        if ($data['option'] === $other && $words === 0) {
             return response()->json(['message' => 'Please enter a remark for "Other".'], 422);
         }
         if ($words > self::MAX_REMARK_WORDS) {
             return response()->json(['message' => 'Remark cannot exceed ' . self::MAX_REMARK_WORDS . ' words.'], 422);
         }
-        $final = $text === '' ? $data['option'] : $data['option'] . ': ' . $text;
+        $label = $data['option'] === $other ? 'Other' : $data['option'];
+        $final = $text === '' ? $label : $label . ': ' . $text;
 
-        $model = $data['kind'] === 'camera' ? CameraAlert::class : SensorAlert::class;
-        $now   = now();
+        $column = $style === 'ro' ? 'ro_remark' : 'remark';
+        $codes  = self::visibleWarehouseCodes();
+        $now    = now();
+        $statuses = [];
 
-        $saved = $model::query()
-            ->whereIn('id', $data['ids'])
-            // Only alerts this user can see (region for RO, own warehouse for WO, all for corporate).
-            ->when(self::visibleWarehouseCodes() !== null, fn ($q) => $q->whereIn('warehouse_code', self::visibleWarehouseCodes()))
-            ->whereNull('ro_remark')
-            ->when($data['kind'] === 'camera', fn ($q) => $q->where('status', '!=', CameraAlert::STATUS_CLOSED))
-            ->update(['ro_remark' => $final, 'ro_remark_by' => auth()->id(), 'ro_remark_at' => $now]);
+        $alerts = ($camera ? CameraAlert::query() : SensorAlert::query())
+            ->whereIn('id', $ids)
+            ->when($codes !== null, fn ($q) => $q->whereIn('warehouse_code', $codes))
+            ->whereNull($column)
+            ->when($camera, fn ($q) => $q->where('status', '!=', CameraAlert::STATUS_CLOSED))
+            ->when($camera && $style === 'wo', fn ($q) => $q->where('type', $data['type']))
+            ->when(!$camera, fn ($q) => $q->where('status', '!=', SensorAlert::STATUS_CLOSED))
+            ->get();
 
-        $skipped = count(array_unique($data['ids'])) - $saved;
+        foreach ($alerts as $alert) {
+            $camera ? $this->saveCameraRemark($alert, $style, $final, $now) : $this->saveSensorRoRemark($alert, $final, $now);
+            $statuses[$alert->id] = $alert->status;
+        }
+
+        $saved   = count($statuses);
+        $skipped = count($ids) - $saved;
+        $closed  = count(array_filter($statuses, fn ($st) => in_array($st, [CameraAlert::STATUS_CLOSED, SensorAlert::STATUS_CLOSED], true)));
 
         return response()->json([
-            'saved'   => $saved,
-            'skipped' => $skipped,
-            'message' => "RO remark saved on $saved alert(s)" . ($skipped ? ", $skipped skipped (already remarked or closed)." : '.'),
-            'remark'  => ['text' => $final, 'by' => auth()->user()->name, 'at' => self::formatTime($now)],
+            'saved'    => $saved,
+            'skipped'  => $skipped,
+            'statuses' => $statuses,
+            'message'  => "Remark saved on $saved alert(s)" . ($closed ? ", $closed closed" : '')
+                . ($skipped ? ", $skipped skipped (already remarked or closed)." : '.'),
+            'remark'   => ['text' => $final, 'by' => auth()->user()->name, 'at' => self::formatTime($now)],
         ]);
+    }
+
+    /** Saves a WO or RO remark on a camera alert; closes it when the user may auto close. */
+    private function saveCameraRemark(CameraAlert $alert, string $style, string $text, $now): void
+    {
+        $uid = auth()->id();
+        $update = $style === 'ro'
+            ? ['ro_remark' => $text, 'ro_remark_by' => $uid, 'ro_remark_at' => $now]
+            : ['remark' => $text, 'remark_by' => $uid, 'remark_at' => $now];
+
+        // Only Pending / Closed are used (no Acknowledged): without auto close the alert stays Pending.
+        if (self::can('auto_close_camera_alerts')) {
+            $update += ['status' => CameraAlert::STATUS_CLOSED, 'closed_by' => $uid, 'closed_at' => $now];
+        }
+
+        $alert->update($update);
+    }
+
+    /** RO remark on a CO2 / PH3 alert; closes it when the user may auto close (not during fumigation). */
+    private function saveSensorRoRemark(SensorAlert $alert, string $text, $now): void
+    {
+        $alert->update(['ro_remark' => $text, 'ro_remark_by' => auth()->id(), 'ro_remark_at' => $now]);
+
+        $service = app(SensorAlertService::class);
+        if (self::can('auto_close_sensor_alerts') && !$alert->isClosed() && !$service->isFumigationPending($alert)) {
+            $service->close($alert, auth()->id());
+        }
+    }
+
+    /** Region Officers add the RO remark; everyone else the WO remark / action. */
+    public static function remarkStyle(): string
+    {
+        return auth()->user()?->hasRole('region_officer') ? 'ro' : 'wo';
+    }
+
+    /** What the alert page may show for remarks, from the user's permissions. */
+    public static function remarkFlags(bool $camera): array
+    {
+        $can = self::can($camera ? 'remark_camera_alerts' : 'act_sensor_alerts');
+        $ro  = self::remarkStyle() === 'ro';
+
+        return [
+            'canAct'      => $can && !$ro,                         // WO remark (camera) / Take Action (sensor)
+            'canRoRemark' => $can && $ro,                          // RO remark
+            'canBulk'     => $camera && $can && self::can('bulk_remark_camera_alerts'),
+            'remarkStyle' => $ro ? 'ro' : 'wo',
+        ];
     }
 
     public static function canRoRemark(): bool
     {
-        // Permission only, no role check: whoever is given ro_remark_alerts may add it.
-        return self::can('ro_remark_alerts');
-    }
-
-    /** RO may select several alerts and remark on them together. */
-    public static function canRoBulkRemark(): bool
-    {
-        return self::canRoRemark() && self::can('ro_bulk_remark_alerts');
+        return self::remarkStyle() === 'ro' && (self::can('remark_camera_alerts') || self::can('act_sensor_alerts'));
     }
 
     /** Permission check (config/permissions.php); superadmin has all of them. */
@@ -659,10 +725,10 @@ class AlertManagementController extends Controller
         abort_unless(self::canViewAlert($alert->warehouse_code), 403);
     }
 
-    /** Remark / action / close are permission based (config/permissions.php), not role based. */
+    /** Remark / action are permission based (config/permissions.php). */
     public static function canAct(): bool
     {
-        return self::can('remark_camera_alerts') || self::can('act_sensor_alerts');
+        return self::remarkStyle() === 'wo' && (self::can('remark_camera_alerts') || self::can('act_sensor_alerts'));
     }
 
     /**

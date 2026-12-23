@@ -3,10 +3,7 @@
 @section('title', $config['title'])
 
 @section('content')
-@php
-    $canRoRemark = \App\Http\Controllers\AlertManagementController::canRoRemark();
-    $canRoBulk   = \App\Http\Controllers\AlertManagementController::canRoBulkRemark();
-@endphp
+{{-- $canAct, $canRoRemark, $canBulk, $remarkStyle come from AlertManagementController::remarkFlags() --}}
 
 @include('alert-management._styles')
 
@@ -77,7 +74,7 @@
             <table class="am-table" id="amTable">
                 <thead>
                     <tr>
-                        @if($canRoBulk)<th><input type="checkbox" class="form-check-input" id="amRoCheckAll" title="Select all"></th>@endif
+                        @if($canBulk)<th><input type="checkbox" class="form-check-input" id="amRoCheckAll" title="Select all"></th>@endif
                         <th>#</th>
                         <th>Date / Time</th>
                         <th>Warehouse</th>
@@ -98,8 +95,9 @@
                         @endif
                         data-remark='@json($alert['remark'])'
                         data-ro-remark='@json($alert['ro_remark'])'>
-                        @if($canRoRemark)
-                        <td @class(['d-none' => !$canRoBulk])><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}" @disabled($alert['status'] === 'Closed' || $alert['ro_remark'])></td>
+                        @if($canRoRemark || $canAct)
+                        <td @class(['d-none' => !$canBulk])><input type="checkbox" class="form-check-input js-ro-check" value="{{ $alert['db_id'] }}"
+                            @disabled($alert['status'] === 'Closed' || ($remarkStyle === 'ro' ? $alert['ro_remark'] : $alert['remark']))></td>
                         @endif
                         <td>{{ $alerts->firstItem() + $i }}</td>
                         <td class="am-mono">
@@ -153,7 +151,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="{{ 8 + ($canRoBulk ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    <tr><td colspan="{{ 8 + ($canBulk ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -505,7 +503,9 @@ document.addEventListener('DOMContentLoaded', function () {
         this.disabled = true;
         let remark;
         try {
-            remark = (await post(activeRow.dataset.remarkUrl, { option, remark: msg })).remark;
+            const res = await post(activeRow.dataset.remarkUrl, { option, remark: msg });
+            remark = res.remark;
+            var newStatus = res.status || 'Closed';
         } catch (e) {
             if (option !== OTHER) { showToast(e.message, true); return; } // details box is hidden
             errorEl.textContent = e.message;
@@ -516,10 +516,10 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         activeRow.dataset.remark = JSON.stringify(remark);
         const st = activeRow.querySelector('.js-status');
-        if (st.textContent.trim() === 'Pending') pendingEl.textContent = parseInt(pendingEl.textContent) - 1;
-        st.textContent = 'Closed';
-        st.className = 'am-badge am-st-Closed js-status';
-        ackEl.textContent = parseInt(ackEl.textContent) + 1;
+        if (st.textContent.trim() === 'Pending' && newStatus !== 'Pending') pendingEl.textContent = parseInt(pendingEl.textContent) - 1;
+        st.textContent = newStatus;
+        st.className = `am-badge am-st-${newStatus} js-status`;
+        if (newStatus === 'Closed') ackEl.textContent = parseInt(ackEl.textContent) + 1;
         const byCell = activeRow.querySelector('.js-ro-cell');
         byCell.querySelector('.am-sub')?.remove();
         const by = document.createElement('div');
@@ -535,7 +535,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         modal.hide();
-        showToast(`Remark saved, ${activeRow.dataset.id} closed`);
+        showToast(newStatus === 'Closed' ? `Remark saved, ${activeRow.dataset.id} closed` : `Remark saved for ${activeRow.dataset.id}`);
     });
 
     document.getElementById('amSearch').addEventListener('input', function () {
