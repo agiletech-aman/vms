@@ -31,6 +31,9 @@ class ApiMonitorServiceProvider extends ServiceProvider
     /** @var array<string, string> "METHOD url" => last connection error */
     private static array $errors = [];
 
+    /** True while the monitor page makes a manual call: log it although the page itself is ignored. */
+    public static bool $manual = false;
+
     public function boot(): void
     {
         if (!Recorder::enabled()) {
@@ -102,7 +105,9 @@ class ApiMonitorServiceProvider extends ServiceProvider
                 : (request()->route()?->uri() ?? request()->path());
         } catch (\Throwable) {
         }
-        if (!app()->runningInConsole() && $page !== null && Recorder::ignored($page)) {
+        if (self::$manual) {
+            $page = 'monitor (manual call)';
+        } elseif (!app()->runningInConsole() && $page !== null && Recorder::ignored($page)) {
             return;
         }
 
@@ -113,7 +118,7 @@ class ApiMonitorServiceProvider extends ServiceProvider
 
         Recorder::record([
             'kind'        => 'outbound',
-            'source'      => app()->runningInConsole() ? 'console' : 'web',
+            'source'      => self::$manual ? 'monitor' : (app()->runningInConsole() ? 'console' : 'web'),
             'service'     => Recorder::serviceFor($url),
             'method'      => strtoupper($method),
             'endpoint'    => Recorder::endpointOf($url),

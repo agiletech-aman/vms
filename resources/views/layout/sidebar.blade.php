@@ -177,6 +177,7 @@
 
                 <li class="menu-title">Alert Management</li>
                 @include('layout.sidebar-alert-management')
+                @include('layout.sidebar-communication')
                 <hr style="width:80%;margin:0 auto;border-color:var(--muted)">
 
                 <li class="menu-title">CCTV</li>
@@ -265,6 +266,7 @@
 
                 <li class="menu-title">Alert Management</li>
                 @include('layout.sidebar-alert-management')
+                @include('layout.sidebar-communication')
 
                 <li class="menu-title">CCTV</li>
                 <li>
@@ -392,6 +394,7 @@
                     </a>
                 </li>
                 @endif
+                @include('layout.sidebar-communication')
 
                 <li class="menu-title">CCTV</li>
                 <li>
@@ -417,26 +420,6 @@
                     <a href="{{ route('roles-permissions.index') }}" class="waves-effect">
                         <i class="ri-shield-keyhole-line text-primary"></i>
                         <span>Roles &amp; Permissions</span>
-                    </a>
-                </li>
-                @endif
-
-                @can('view_sms')
-                <li class="menu-title">Communication</li>
-                <li class="{{ str_starts_with((string) $currentRoute, 'sms.') ? 'sb-active mm-active' : '' }}">
-                    <a href="{{ route('sms.index') }}" class="waves-effect {{ str_starts_with((string) $currentRoute, 'sms.') ? 'active' : '' }}">
-                        <i class="ri-message-2-line text-info"></i>
-                        <span>SMS</span>
-                    </a>
-                </li>
-                @endcan
-
-                @if($user->hasRole('superadmin'))
-                <li class="menu-title">System</li>
-                <li class="{{ str_starts_with((string) $currentRoute, 'monitor.') ? 'sb-active mm-active' : '' }}">
-                    <a href="{{ route('monitor.index') }}" class="waves-effect {{ str_starts_with((string) $currentRoute, 'monitor.') ? 'active' : '' }}">
-                        <i class="ri-pulse-line text-success"></i>
-                        <span>API Monitor</span>
                     </a>
                 </li>
                 @endif

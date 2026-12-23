@@ -47,6 +47,14 @@ return [
         ['GET', 'new.cwcnewcctv.in/api/v1/cameras/by-region-grouped'],
         ['GET', 'new.cwcnewcctv.in/api/v1/cameras/by-warehouse-grouped'],
         ['GET', 'nms.cwcnewcctv.in/api/nms/v1/regions'],
+        // Warehouse-wise APIs (Sanctum token)
+        ['GET', 'api/open-alerts'],
+        ['GET', 'api/sensor-alerts'],
+        ['GET', 'api/sensor-devices'],
+        ['GET', 'api/camera-alerts'],
+        ['GET', 'api/devices'],
+        // SMS gateway
+        ['GET', 'api.leewayapi.in/xml-transconnect-api'],
     ],
 
     /*

@@ -300,6 +300,7 @@ Route::middleware(['auth'])->prefix('sms')->name('sms.')->group(function () {
 Route::middleware(['auth', 'role:superadmin'])->group(function () {
     Route::get('/monitor',      [\App\Http\Controllers\ApiMonitorController::class, 'index'])->name('monitor.index');
     Route::get('/monitor/data', [\App\Http\Controllers\ApiMonitorController::class, 'data'])->name('monitor.data');
+    Route::post('/monitor/call', [\App\Http\Controllers\ApiMonitorController::class, 'call'])->middleware('throttle:120,1')->name('monitor.call');
 });
 Route::post('/monitor/client', [\App\Http\Controllers\ApiMonitorController::class, 'client'])
     ->middleware(['auth', 'throttle:60,1'])->name('monitor.client');
