@@ -339,8 +339,8 @@ class AlertManagementController extends Controller
         $scope = fn () => self::scoped(SensorAlert::query(), $codes)->where('device_type', $type);
 
         $stats = [
-            'open'         => $scope()->where('status', SensorAlert::STATUS_OPEN)->count(),
-            'action_taken' => $scope()->where('status', SensorAlert::STATUS_ACTION_TAKEN)->count(),
+            // "Open" = not closed yet (open + action taken); the Action Taken card was removed.
+            'open'         => $scope()->whereIn('status', [SensorAlert::STATUS_OPEN, SensorAlert::STATUS_ACTION_TAKEN])->count(),
             'closed'       => $scope()->where('status', SensorAlert::STATUS_CLOSED)->count(),
             'severe'       => $scope()->whereNotNull('open_key')->where('level', SensorAlert::LEVEL_SEVERE)->count(),
             'critical'     => $scope()->whereNotNull('open_key')->where('level', SensorAlert::LEVEL_CRITICAL)->count(),
@@ -356,7 +356,8 @@ class AlertManagementController extends Controller
             ->with(['actions.author:id,name', 'roRemarkAuthor:id,name'])
             ->when($level, fn ($query) => $query->where('level', $level))
             ->when($status === 'active', fn ($query) => $query->whereNotNull('open_key'))
-            ->when($status && $status !== 'active', fn ($query) => $query->where('status', $status))
+            ->when($status === 'open', fn ($query) => $query->whereIn('status', [SensorAlert::STATUS_OPEN, SensorAlert::STATUS_ACTION_TAKEN]))
+            ->when($status && !in_array($status, ['active', 'open'], true), fn ($query) => $query->where('status', $status))
             ->orderByRaw('case status when ? then 0 when ? then 1 else 2 end', [SensorAlert::STATUS_OPEN, SensorAlert::STATUS_ACTION_TAKEN])
             ->orderByDesc('last_reading_at')
             ->paginate($perPage = self::perPage($request))
