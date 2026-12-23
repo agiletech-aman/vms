@@ -250,7 +250,8 @@ class ApiMonitorController extends Controller
         $deny = '#logout|login|export|download|snapshot|sync|test|send|clear|delete|destroy|store|update|report-now|token|leewayapi|monitor#i';
         $out = [];
         foreach ($this->catalog() as [$method, $api, $third]) {
-            if ($method === 'GET' && !str_contains($api, '{') && !preg_match($deny, $api)) {
+            if ($method === 'GET' && !str_contains($api, '{') && !preg_match($deny, $api)
+                && !in_array($api, config('api-monitor.not_callable', []), true)) {
                 $out[$method . ' ' . $api] = $third;
             }
         }
@@ -285,8 +286,9 @@ class ApiMonitorController extends Controller
                 $list[] = [in_array('GET', $route->methods(), true) ? 'GET' : $route->methods()[0], $uri, false];
             }
         }
-        foreach (config('external-apis', []) as $value) {
-            if (is_string($value) && preg_match('#^https?://[^/]+/.+#', $value)) {
+        foreach (config('external-apis', []) as $name => $value) {
+            // *_base / *_url entries are base addresses, not endpoints (calling them gives 404 / 401).
+            if (is_string($value) && preg_match('#^https?://[^/]+/.+#', $value) && !preg_match('#_(base|url)$#', (string) $name)) {
                 $list[] = ['GET', Recorder::endpointOf($value), true];
             }
         }

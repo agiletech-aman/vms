@@ -696,7 +696,7 @@ async function loadCameraAlerts() {
 async function loadIoT() {
     try {
         const whName = (window._frsWhName || g('heroName').textContent||'').toUpperCase().trim();
-        const r = await fetch(`${IOT_BASE}/api/master-alerts?pageNumber=1&pageSize=100`);
+        const r = await fetch(@json(config('external-apis.master_alerts')) + '?pageNumber=1&pageSize=100');
         const j = await r.json();
         const all = Array.isArray(j) ? j : (j.data||[]);
 
