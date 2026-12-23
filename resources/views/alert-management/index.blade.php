@@ -42,6 +42,14 @@
                     @endforeach
                 </select> entries
             </label>
+            @if(!empty($deviceOptions))
+            <select name="device" class="am-filter" onchange="this.form.submit()" aria-label="Device type">
+                <option value="">All devices</option>
+                @foreach($deviceOptions as $key => $label)
+                    <option value="{{ $key }}" @selected($filters['device'] === $key)>{{ $label }}</option>
+                @endforeach
+            </select>
+            @endif
             <select name="status" class="am-filter" onchange="this.form.submit()" aria-label="Status">
                 <option value="">All status</option>
                 <option value="Pending" @selected($filters['status'] === 'Pending')>Pending</option>
@@ -107,7 +115,7 @@
                             @endif
                         </td>
                         <td>{{ $alert['warehouse'] }}</td>
-                        <td class="am-mono am-wrap-cell">{{ $alert['device'] }}</td>
+                        <td class="am-mono am-wrap-cell">@if(!empty($deviceOptions))<span class="badge bg-light text-dark border me-1">{{ \App\Http\Controllers\AlertManagementController::DEVICE_LABELS[$alert['type']] ?? strtoupper($alert['type']) }}</span>@endif{{ $alert['device'] }}</td>
                         @if($hasSnap)
                         <td>
                             @if($alert['snapshot'])
