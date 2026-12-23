@@ -46,7 +46,33 @@ class AlertManagementController extends Controller
             'Entry Points Sealed / Preventive Action Taken',
             self::REMARK_OTHER,
         ],
+        'nvr' => self::DEVICE_REMARKS,
+        'bts' => self::DEVICE_REMARKS,
+        'workstation' => self::DEVICE_REMARKS,
     ];
+
+    /** Remark choices for device offline alerts (NVR / BTS / Workstation). */
+    private const DEVICE_REMARKS = [
+        'Internet (network / connectivity issue)',
+        'Power (power cut, UPS failure)',
+        'Damage (device physically damaged)',
+        'Device restarted, back online',
+        'Technical fault, ticket raised',
+        self::REMARK_OTHER,
+    ];
+
+    /**
+     * Permission for a remark action on a camera_alerts type: device offline alerts
+     * (NVR / BTS / Workstation) have their own set, fire / smoke / rodent the camera set.
+     * @param string $action remark | auto_close | bulk_remark
+     */
+    public static function permFor(?string $type, string $action): string
+    {
+        return $action . '_' . (in_array($type, self::DEVICE_TYPES, true) ? 'device' : 'camera') . '_alerts';
+    }
+
+    /** Device offline alert types, stored in camera_alerts by `alerts:mail-device-offline`. */
+    public const DEVICE_TYPES = ['nvr', 'bts', 'workstation'];
 
     public const RO_REMARK_OTHER = 'Other';
 
@@ -100,6 +126,30 @@ class AlertManagementController extends Controller
             'source' => 'Sensor',
             'metric' => 'Reading',
             'unit'   => ' ppm',
+        ],
+        'nvr' => [
+            'title'  => 'NVR Offline Alerts',
+            'icon'   => 'ri-hard-drive-2-fill',
+            'color'  => '#2563eb',
+            'source' => 'Device',
+            'metric' => '',
+            'unit'   => '',
+        ],
+        'bts' => [
+            'title'  => 'BTS Offline Alerts',
+            'icon'   => 'ri-base-station-fill',
+            'color'  => '#059669',
+            'source' => 'Device',
+            'metric' => '',
+            'unit'   => '',
+        ],
+        'workstation' => [
+            'title'  => 'Workstation Offline Alerts',
+            'icon'   => 'ri-computer-fill',
+            'color'  => '#9333ea',
+            'source' => 'Device',
+            'metric' => '',
+            'unit'   => '',
         ],
     ];
 
@@ -165,7 +215,7 @@ class AlertManagementController extends Controller
         $codes = is_string($code) && $code !== '' ? [$code] : null;
 
         $camera = self::scoped(CameraAlert::query(), $codes)
-            ->whereIn('type', ['fire', 'smoke', 'rodent'])
+            ->whereIn('type', ['fire', 'smoke', 'rodent', ...self::DEVICE_TYPES])
             ->groupBy('type')
             ->selectRaw('type,
                 sum(status = ?) as open,
@@ -213,8 +263,8 @@ class AlertManagementController extends Controller
 
         $codes  = self::visibleWarehouseCodesOrAbort();
         $config = self::TYPES[$type] + ['type' => $type];
-        $camera = $config['source'] === 'Camera';
-        $flags  = self::remarkFlags($camera);
+        $camera = $config['source'] !== 'Sensor'; // camera + device alerts share camera_alerts
+        $flags  = self::remarkFlags($camera, $type);
         $canAct = $flags['canAct'];
         view()->share($flags);
 
@@ -307,7 +357,7 @@ class AlertManagementController extends Controller
 
         $codes  = self::visibleWarehouseCodesOrAbort();
         $config = self::TYPES[$type];
-        $camera = $config['source'] === 'Camera';
+        $camera = $config['source'] !== 'Sensor'; // camera + device alerts share camera_alerts
         $level  = $camera ? null : self::levelFilter($request);
 
         $filename = str_replace(' ', '_', $config['title']) . '_' . now()->format('Y-m-d_His') . '.csv';
@@ -447,7 +497,7 @@ class AlertManagementController extends Controller
     public function acknowledge(CameraAlert $alert): JsonResponse
     {
         $this->authorizeAlert($alert);
-        self::authorizePerm('remark_camera_alerts');
+        self::authorizePerm(self::permFor($alert->type, 'remark'));
 
         if ($alert->status !== CameraAlert::STATUS_ACKNOWLEDGED) {
             $alert->update([
@@ -463,7 +513,7 @@ class AlertManagementController extends Controller
     public function remark(Request $request, CameraAlert $alert): JsonResponse
     {
         $this->authorizeAlert($alert);
-        self::authorizePerm('remark_camera_alerts');
+        self::authorizePerm(self::permFor($alert->type, 'remark'));
 
         $option = $request->input('option');
         if (!is_string($option) || !in_array($option, self::REMARK_OPTIONS[$alert->type] ?? [], true)) {
@@ -501,7 +551,7 @@ class AlertManagementController extends Controller
     public function close(CameraAlert $alert): JsonResponse
     {
         $this->authorizeAlert($alert);
-        self::authorizePerm('auto_close_camera_alerts');
+        self::authorizePerm(self::permFor($alert->type, 'auto_close'));
 
         if ($alert->ro_remark === null) {
             return response()->json(['message' => 'Add a remark to close this alert.'], 409);
@@ -527,7 +577,7 @@ class AlertManagementController extends Controller
     {
         $data = $request->validate([
             'kind'   => 'required|in:camera,sensor',
-            'type'   => 'nullable|in:fire,smoke,rodent',
+            'type'   => 'nullable|in:fire,smoke,rodent,nvr,bts,workstation',
             'ids'    => 'required|array|min:1|max:200',
             'ids.*'  => 'integer',
             'option' => 'required|string',
@@ -536,13 +586,13 @@ class AlertManagementController extends Controller
 
         $camera = $data['kind'] === 'camera';
         $style  = self::remarkStyle();
-        self::authorizePerm($camera ? 'remark_camera_alerts' : 'act_sensor_alerts');
+        self::authorizePerm($camera ? self::permFor($data['type'] ?? null, 'remark') : 'act_sensor_alerts');
 
         if ($style === 'wo' && !$camera) {
             return response()->json(['message' => 'Use the Remark button on each CO2 / PH3 alert.'], 422);
         }
         $ids = array_values(array_unique($data['ids']));
-        if (count($ids) > 1 && !($camera && self::can('bulk_remark_camera_alerts'))) {
+        if (count($ids) > 1 && !($camera && self::can(self::permFor($data['type'] ?? null, 'bulk_remark')))) {
             return response()->json(['message' => 'You are not allowed to remark on multiple alerts at once.'], 403);
         }
 
@@ -574,7 +624,7 @@ class AlertManagementController extends Controller
             ->when($codes !== null, fn ($q) => $q->whereIn('warehouse_code', $codes))
             ->whereNull($column)
             ->when($camera, fn ($q) => $q->where('status', '!=', CameraAlert::STATUS_CLOSED))
-            ->when($camera && $style === 'wo', fn ($q) => $q->where('type', $data['type']))
+            ->when($camera, fn ($q) => $q->where('type', $data['type'] ?? ''))
             ->when(!$camera, fn ($q) => $q->where('status', '!=', SensorAlert::STATUS_CLOSED))
             ->get();
 
@@ -606,7 +656,7 @@ class AlertManagementController extends Controller
             : ['remark' => $text, 'remark_by' => $uid, 'remark_at' => $now];
 
         // Only Pending / Closed are used (no Acknowledged): without auto close the alert stays Pending.
-        if (self::can('auto_close_camera_alerts')) {
+        if (self::can(self::permFor($alert->type, 'auto_close'))) {
             $update += ['status' => CameraAlert::STATUS_CLOSED, 'closed_by' => $uid, 'closed_at' => $now];
         }
 
@@ -631,22 +681,22 @@ class AlertManagementController extends Controller
     }
 
     /** What the alert page may show for remarks, from the user's permissions. */
-    public static function remarkFlags(bool $camera): array
+    public static function remarkFlags(bool $camera, ?string $type = null): array
     {
-        $can = self::can($camera ? 'remark_camera_alerts' : 'act_sensor_alerts');
+        $can = self::can($camera ? self::permFor($type, 'remark') : 'act_sensor_alerts');
         $ro  = self::remarkStyle() === 'ro';
 
         return [
             'canAct'      => $can && !$ro,                         // WO remark (camera) / Take Action (sensor)
             'canRoRemark' => $can && $ro,                          // RO remark
-            'canBulk'     => $camera && $can && self::can('bulk_remark_camera_alerts'),
+            'canBulk'     => $camera && $can && self::can(self::permFor($type, 'bulk_remark')),
             'remarkStyle' => $ro ? 'ro' : 'wo',
         ];
     }
 
     public static function canRoRemark(): bool
     {
-        return self::remarkStyle() === 'ro' && (self::can('remark_camera_alerts') || self::can('act_sensor_alerts'));
+        return self::remarkStyle() === 'ro' && (self::can('remark_camera_alerts') || self::can('remark_device_alerts') || self::can('act_sensor_alerts'));
     }
 
     /** Permission check (config/permissions.php); superadmin has all of them. */
@@ -728,7 +778,7 @@ class AlertManagementController extends Controller
     /** Remark / action are permission based (config/permissions.php). */
     public static function canAct(): bool
     {
-        return self::remarkStyle() === 'wo' && (self::can('remark_camera_alerts') || self::can('act_sensor_alerts'));
+        return self::remarkStyle() === 'wo' && (self::can('remark_camera_alerts') || self::can('remark_device_alerts') || self::can('act_sensor_alerts'));
     }
 
     /**
@@ -864,9 +914,9 @@ class AlertManagementController extends Controller
             'value'       => $alert->confidence === null ? '—' : number_format($alert->confidence, 2) . $config['unit'],
             'status'      => $alert->status,
             // Alerts without a stored image get the route too: it fetches the image on first view.
-            'snapshot'    => $alert->snapshot && str_starts_with($alert->snapshot, 'http')
+            'snapshot'    => in_array($alert->type, self::DEVICE_TYPES, true) ? null : ($alert->snapshot && str_starts_with($alert->snapshot, 'http')
                 ? $alert->snapshot
-                : route('alert.management.snapshot', $alert->id),
+                : route('alert.management.snapshot', $alert->id)),
             'remark'      => $alert->remark === null ? null : [
                 'text' => $alert->remark,
                 'by'   => $alert->remarkAuthor?->name ?? 'Unknown',

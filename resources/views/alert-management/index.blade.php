@@ -79,7 +79,7 @@
                         <th>Date / Time</th>
                         <th>Warehouse</th>
                         <th>{{ $config['source'] }}</th>
-                        <th>Snapshot</th>
+                        @if($hasSnap = $config['source'] === 'Camera')<th>Snapshot</th>@endif
                         <th>Status</th>
                         <th>Remark By</th>
                         <th>Action</th>
@@ -103,11 +103,12 @@
                         <td class="am-mono">
                             {{ $alert['datetime'] }}
                             @if($alert['occurrences'] > 1)
-                                <div class="am-sub">since {{ $alert['first_seen'] }} &middot; {{ $alert['occurrences'] }} detections</div>
+                                <div class="am-sub">since {{ $alert['first_seen'] }} &middot; {{ $alert['occurrences'] }} {{ $hasSnap ?? true ? 'detections' : 'checks' }}</div>
                             @endif
                         </td>
                         <td>{{ $alert['warehouse'] }}</td>
                         <td class="am-mono am-wrap-cell">{{ $alert['device'] }}</td>
+                        @if($hasSnap)
                         <td>
                             @if($alert['snapshot'])
                                 <img src="{{ $alert['snapshot'] }}" class="am-snap js-snap" loading="lazy" alt="Snapshot"
@@ -118,6 +119,7 @@
                                 <span class="am-sub">—</span>
                             @endif
                         </td>
+                        @endif
                         <td><span class="am-badge am-st-{{ $alert['status'] }} js-status">{{ $alert['status'] }}</span></td>
                         <td class="js-ro-cell am-by-cell">
                             @if($alert['remark'])<div><span class="am-by-tag">WO</span> {{ $alert['remark']['by'] }}</div>@endif
@@ -151,7 +153,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="{{ 8 + ($canBulk ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    <tr><td colspan="{{ 7 + ($hasSnap ? 1 : 0) + ($canBulk ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
                     @endforelse
                 </tbody>
             </table>

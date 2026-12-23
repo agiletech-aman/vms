@@ -120,7 +120,7 @@ class CameraAlertSyncService
     {
         $checked = $filled = 0;
 
-        CameraAlert::whereNull('snapshot')->orderByDesc('id')->chunkById(50, function ($alerts) use (&$checked, &$filled) {
+        CameraAlert::whereNull('snapshot')->whereNotIn('type', \App\Http\Controllers\AlertManagementController::DEVICE_TYPES)->orderByDesc('id')->chunkById(50, function ($alerts) use (&$checked, &$filled) {
             foreach ($alerts as $alert) {
                 $checked++;
                 $filled += $this->fillSnapshot($alert) ? 1 : 0;
