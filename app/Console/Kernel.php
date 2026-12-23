@@ -18,6 +18,7 @@ class Kernel extends ConsoleKernel
         Commands\MailScheduled::class,
         Commands\MailDeviceOffline::class,
         Commands\ImportAlertRecipients::class,
+        Commands\SmokeTest::class,
     ];
     
     protected function schedule(Schedule $schedule): void

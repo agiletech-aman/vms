@@ -128,7 +128,7 @@ class AlertManagementController extends Controller
             'unit'   => ' ppm',
         ],
         'nvr' => [
-            'title'  => 'NVR Offline Alerts',
+            'title'  => 'NVR Alerts',
             'icon'   => 'ri-hard-drive-2-fill',
             'color'  => '#2563eb',
             'source' => 'Device',
@@ -136,7 +136,7 @@ class AlertManagementController extends Controller
             'unit'   => '',
         ],
         'bts' => [
-            'title'  => 'BTS Offline Alerts',
+            'title'  => 'BTS Alerts',
             'icon'   => 'ri-base-station-fill',
             'color'  => '#059669',
             'source' => 'Device',
@@ -144,7 +144,7 @@ class AlertManagementController extends Controller
             'unit'   => '',
         ],
         'workstation' => [
-            'title'  => 'Workstation Offline Alerts',
+            'title'  => 'Workstation Alerts',
             'icon'   => 'ri-computer-fill',
             'color'  => '#9333ea',
             'source' => 'Device',
