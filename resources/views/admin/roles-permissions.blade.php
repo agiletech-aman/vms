@@ -68,6 +68,7 @@
                                 <strong>{{ $rLabel }}</strong>
                                 <small><span class="js-role-count" data-role="{{ $role->name }}">{{ count($granted[$role->name] ?? []) }}</span> / {{ $total }} permissions
                                     &middot; {{ $role->users_count }} user{{ $role->users_count === 1 ? '' : 's' }}</small>
+                                <span class="rp-scope-tag">{{ ['warehouse' => 'Warehouse level', 'region' => 'Region level'][$role->scope] ?? 'All warehouses' }}</span>
                             </span>
                         </button>
                         @if($custom)
@@ -157,6 +158,18 @@
                     @error('name')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     <div class="form-text">Saved as <code id="rpSlug">—</code></div>
 
+                    <label class="form-label fw-semibold mt-3">Works at</label>
+                    <div class="rp-scope-pick">
+                        @foreach(['warehouse' => ['ri-building-4-line', 'One warehouse', 'User is assigned a warehouse'],
+                                  'region'    => ['ri-map-pin-user-line', 'One region', 'User is assigned a region'],
+                                  ''          => ['ri-global-line', 'All', 'No warehouse / region to assign']] as $val => [$ic, $t, $d])
+                            <label class="rp-scope-opt">
+                                <input type="radio" name="scope" value="{{ $val }}" @checked((string) old('scope', 'warehouse') === $val)>
+                                <span><i class="{{ $ic }}"></i><strong>{{ $t }}</strong><small>{{ $d }}</small></span>
+                            </label>
+                        @endforeach
+                    </div>
+
                     <label class="form-label fw-semibold mt-3" for="rpCopy">Start with permissions of</label>
                     <select class="form-select" id="rpCopy" name="copy_from">
                         <option value="">None (no permissions)</option>
@@ -206,6 +219,16 @@
 .rp-add-btn { border: 1.5px dashed #93c5fd; background: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 700; border-radius: 8px; padding: 3px 8px; text-transform: none; letter-spacing: 0; }
 .rp-add-btn:hover { background: #dbeafe; }
 .rp-role-wrap { position: relative; }
+.rp-scope-tag { display: inline-block; margin-top: 3px; font-size: 10.5px; font-weight: 600; color: #475569; background: #f1f5f9; border-radius: 4px; padding: 1px 6px; }
+.rp-scope-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rp-scope-opt { margin: 0; cursor: pointer; }
+.rp-scope-opt input { display: none; }
+.rp-scope-opt span { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 10px 6px; border: 1.5px solid #e5e7eb; border-radius: 10px; height: 100%; }
+.rp-scope-opt i { font-size: 20px; color: #64748b; }
+.rp-scope-opt strong { font-size: 13px; }
+.rp-scope-opt small { font-size: 11px; color: #94a3b8; line-height: 1.2; }
+.rp-scope-opt input:checked + span { border-color: #2563eb; background: #eff6ff; }
+.rp-scope-opt input:checked + span i { color: #2563eb; }
 .rp-role-del { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: #cbd5e1; font-size: 16px; padding: 4px; border-radius: 6px; opacity: 0; transition: .15s; }
 .rp-role-wrap:hover .rp-role-del { opacity: 1; }
 .rp-role-del:hover { color: #dc2626; background: #fef2f2; }

@@ -15,6 +15,11 @@ document.addEventListener('DOMContentLoaded', function () {
     var warehouseSearch = document.getElementById('warehouse_search');
     var warehouseCount  = document.getElementById('warehouse-count');
 
+    // role name -> 'warehouse' | 'region' | null (roles.scope)
+    var roleScopes = @json(\Spatie\Permission\Models\Role::pluck('scope', 'name'));
+    function scopeOf(name) { return roleScopes[name] || null; }
+    function hasScope(roles, scope) { return roles.some(function (r) { return scopeOf(r) === scope; }); }
+
     function checkedRoles() {
         return roleBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.value; });
     }
@@ -22,9 +27,13 @@ document.addEventListener('DOMContentLoaded', function () {
     /* ── Roles: Region Officer and Warehouse Officer can't be combined ── */
     roleBoxes.forEach(function (cb) {
         cb.addEventListener('change', function () {
-            if (cb.checked && (cb.value === 'region_officer' || cb.value === 'warehouse_officer')) {
-                var other = cb.value === 'region_officer' ? 'warehouse_officer' : 'region_officer';
-                roleBoxes.forEach(function (o) { if (o.value === other) o.checked = false; });
+            // A warehouse-level and a region-level role can't be combined.
+            var mine = scopeOf(cb.value);
+            if (cb.checked && mine) {
+                roleBoxes.forEach(function (o) {
+                    var s = scopeOf(o.value);
+                    if (o !== cb && s && s !== mine) o.checked = false;
+                });
             }
             updateScope();
         });
@@ -33,8 +42,8 @@ document.addEventListener('DOMContentLoaded', function () {
     /* ── Show the right region / warehouse fields for the chosen role ── */
     function updateScope() {
         var roles = checkedRoles();
-        var isRO  = roles.indexOf('region_officer') !== -1;
-        var isWO  = roles.indexOf('warehouse_officer') !== -1;
+        var isRO  = hasScope(roles, 'region');
+        var isWO  = hasScope(roles, 'warehouse');
 
         regionBox.style.display    = (isRO || isWO) ? '' : 'none';
         warehouseBox.style.display = isWO ? '' : 'none';
@@ -182,10 +191,10 @@ document.addEventListener('DOMContentLoaded', function () {
         var roles = checkedRoles();
 
         if (!roles.length) problems.push('Select a role.');
-        if (roles.indexOf('region_officer') !== -1 && !regionSelect.value) {
+        if (hasScope(roles, 'region') && !regionSelect.value) {
             regionSelect.classList.add('is-invalid'); problems.push('Select a region.');
         }
-        if (roles.indexOf('warehouse_officer') !== -1 && !warehouseSelect.value) {
+        if (hasScope(roles, 'warehouse') && !warehouseSelect.value) {
             warehouseSelect.classList.add('is-invalid'); problems.push('Select a warehouse.');
         }
         if ((pw.required || pw.value) && pw.value !== pw2.value) {

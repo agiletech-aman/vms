@@ -54,6 +54,7 @@ class RolePermissionController extends Controller
         $data = $request->validate([
             'name'      => 'required|string|max:50|regex:/^[A-Za-z][A-Za-z0-9 _-]*$/',
             'copy_from' => 'nullable|string|exists:roles,name',
+            'scope'     => 'nullable|in:warehouse,region',
         ], ['name.regex' => 'Use letters, numbers, spaces, - or _ (start with a letter).']);
 
         // "Warehouse Manager" / "WarehouseManager" -> warehouse_manager, "RO Business" -> ro_business
@@ -63,6 +64,7 @@ class RolePermissionController extends Controller
         }
 
         $role = Role::create(['name' => $name, 'guard_name' => 'web']);
+        $role->forceFill(['scope' => $data['scope'] ?? null])->save();
         if (!empty($data['copy_from']) && $data['copy_from'] !== 'superadmin') {
             $role->syncPermissions(Role::findByName($data['copy_from'], 'web')->permissions);
         }

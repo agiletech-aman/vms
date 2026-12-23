@@ -308,25 +308,27 @@ class UserManagementController extends Controller
             throw ValidationException::withMessages(['roles' => 'You cannot assign the SuperAdmin role.']);
         }
 
-        $isRO = in_array('region_officer', $roles, true);
-        $isWO = in_array('warehouse_officer', $roles, true);
+        // Each role says where it works (roles.scope): warehouse, region, or everything.
+        $scopes = Role::whereIn('name', $roles)->pluck('scope')->filter()->unique();
+        $isRO = $scopes->contains('region');
+        $isWO = $scopes->contains('warehouse');
 
         if ($isRO && $isWO) {
             throw ValidationException::withMessages([
-                'roles' => 'A user cannot be both Region Officer and Warehouse Officer.',
+                'roles' => 'A user cannot have both a region-level and a warehouse-level role.',
             ]);
         }
 
         if ($isRO) {
             if (!$regionId) {
-                throw ValidationException::withMessages(['region_id' => 'Region Officer must be assigned to a region.']);
+                throw ValidationException::withMessages(['region_id' => 'This role must be assigned to a region.']);
             }
             return ['region_id' => $regionId, 'warehouse_id' => null];
         }
 
         if ($isWO) {
             if (!$warehouseId) {
-                throw ValidationException::withMessages(['warehouse_id' => 'Warehouse Officer must be assigned to a warehouse.']);
+                throw ValidationException::withMessages(['warehouse_id' => 'This role must be assigned to a warehouse.']);
             }
             $warehouse = Warehouse::find($warehouseId);
             if ($regionId && $warehouse && (string) $warehouse->region_id !== (string) $regionId) {
