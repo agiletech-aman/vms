@@ -69,7 +69,8 @@ class MailDeviceOffline extends Command
     /**
      * Alert Management: one alert per offline spell of a device (camera_alerts, type nvr|bts|workstation).
      * A newly offline device opens a Pending alert; while it stays offline last_seen_at moves on;
-     * when it is back online the alert closes by itself (closed_by = null). The first run only
+     * when it is back online the alert stays open until someone remarks / closes it (no auto close),
+     * and a device with an open alert does not open a second one. The first run only
      * remembers what is already offline, like the mail.
      * @param array<string, array> $offline device id => NMS row
      */
@@ -80,12 +81,7 @@ class MailDeviceOffline extends Command
             ->where('status', '!=', CameraAlert::STATUS_CLOSED)
             ->get()->keyBy('device_key');
 
-        // Back online: close.
-        foreach ($open as $deviceKey => $alert) {
-            if (!isset($offline[$deviceKey])) {
-                $alert->update(['status' => CameraAlert::STATUS_CLOSED, 'closed_at' => $now, 'closed_by' => null]);
-            }
-        }
+        // Back online: the alert stays Pending; it closes only after a remark on Alert Management.
 
         // Still offline: keep last_seen_at current.
         $still = array_intersect_key($offline, $open->all());

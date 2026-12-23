@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Http;
  * so there is one alert per warehouse and gas while any of its sensors are offline
  * (camera_alerts, type co2_sensor | ph3_sensor, device_key = CWC code).
  * The label follows the count ("3 of 16 CO2 sensors offline"); when all are back
- * online the alert closes by itself. The first run only remembers what is already
+ * online the alert stays open until it is closed with a remark. The first run only remembers what is already
  * offline, so old outages don't flood the page.
  */
 class SyncSensorDeviceAlerts extends Command
@@ -42,7 +42,7 @@ class SyncSensorDeviceAlerts extends Command
         $firstRun = $state === [];
         $codes = $this->warehouseCodes();
         $now = now();
-        $opened = $closed = 0;
+        $opened = 0;
 
         foreach (self::TYPES as $type => $gas) {
             $offline = [];
@@ -59,10 +59,8 @@ class SyncSensorDeviceAlerts extends Command
                 ->get()->keyBy('device_key');
 
             foreach ($open as $key => $alert) {
-                if (!isset($offline[$key])) {
-                    $alert->update(['status' => CameraAlert::STATUS_CLOSED, 'closed_at' => $now, 'closed_by' => null]);
-                    $closed++;
-                } else {
+                // Back online: stays Pending until a remark closes it (no auto close).
+                if (isset($offline[$key])) {
                     $alert->update(['last_seen_at' => $now, 'device_label' => $this->label($offline[$key], $gas)]);
                 }
             }
@@ -95,7 +93,7 @@ class SyncSensorDeviceAlerts extends Command
         }
 
         Cache::forever(self::STATE_KEY, $state);
-        $this->line($firstRun ? 'First run: current state remembered' : "{$opened} opened, {$closed} closed");
+        $this->line($firstRun ? 'First run: current state remembered' : "{$opened} opened");
 
         return self::SUCCESS;
     }
