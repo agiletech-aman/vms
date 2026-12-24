@@ -29,7 +29,13 @@
     .um-stat { cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; border: 1px solid transparent; }
     .um-stat:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.08); }
     .um-stat.active { border-color: var(--bs-primary); }
-    .um-stat .um-icon { width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; color: #fff; }
+    .um-sum-total { border-right: 1px solid var(--bs-border-color, #e5e7eb); }
+    .um-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--bs-border-color, #e5e7eb); border-radius: 999px; font-size: 13px; color: inherit; text-decoration: none; background: #fff; transition: .15s; }
+    .um-chip b { background: #f1f5f9; border-radius: 999px; padding: 0 8px; font-weight: 600; }
+    .um-chip:hover { border-color: var(--bs-primary); color: var(--bs-primary); }
+    .um-chip.active { background: var(--bs-primary); border-color: var(--bs-primary); color: #fff; }
+    .um-chip.active b { background: rgba(255,255,255,.25); }
+    .um-icon, .um-stat .um-icon { width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; color: #fff; }
     .um-avatar { width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; color: #fff; flex-shrink: 0; }
     .um-table td, .um-table th { vertical-align: middle; }
     .um-table tbody tr:hover { background: rgba(0,0,0,.02); }
@@ -60,37 +66,24 @@
     </div>
 @endif
 
-{{-- ── Summary cards (click to filter) ── --}}
-<div class="row g-3 mb-3">
-    <div class="col-6 col-md-4 col-xl">
-        <a href="{{ route('users.index', array_filter(['q' => $filters['q'], 'region_id' => $filters['region_id'], 'warehouse_id' => $filters['warehouse_id'], 'per_page' => $perPage])) }}" class="text-reset text-decoration-none">
-            <div class="card um-stat mb-0 {{ !$filters['role'] ? 'active' : '' }}">
-                <div class="card-body d-flex align-items-center gap-3">
-                    <div class="um-icon bg-primary"><i class="ri-team-line"></i></div>
-                    <div>
-                        <div class="text-muted small">All Users</div>
-                        <h5 class="mb-0">{{ $totalUsers }}</h5>
-                    </div>
-                </div>
-            </div>
-        </a>
-    </div>
-    @foreach($roleCounts as $name => $count)
-        @php $ri = $roleInfo($name); @endphp
-        <div class="col-6 col-md-4 col-xl">
-            <a href="{{ route('users.index', array_filter(['q' => $filters['q'], 'region_id' => $filters['region_id'], 'warehouse_id' => $filters['warehouse_id'], 'per_page' => $perPage, 'role' => $name])) }}" class="text-reset text-decoration-none">
-                <div class="card um-stat mb-0 {{ $filters['role'] === $name ? 'active' : '' }}">
-                    <div class="card-body d-flex align-items-center gap-3">
-                        <div class="um-icon {{ $ri['class'] }}"><i class="{{ $ri['icon'] }}"></i></div>
-                        <div>
-                            <div class="text-muted small">{{ $ri['label'] }}</div>
-                            <h5 class="mb-0">{{ $count }}</h5>
-                        </div>
-                    </div>
-                </div>
-            </a>
+{{-- ── Summary: one card, role chips filter the list ── --}}
+@php $keep = array_filter(['q' => $filters['q'], 'region_id' => $filters['region_id'], 'warehouse_id' => $filters['warehouse_id'], 'per_page' => $perPage]); @endphp
+<div class="card mb-3">
+    <div class="card-body d-flex flex-wrap align-items-center gap-3 py-3">
+        <div class="d-flex align-items-center gap-3 pe-3 um-sum-total">
+            <div class="um-icon bg-primary"><i class="ri-team-line"></i></div>
+            <div><div class="text-muted small">Total users</div><h4 class="mb-0">{{ $totalUsers }}</h4></div>
         </div>
-    @endforeach
+        <div class="d-flex flex-wrap gap-2 flex-grow-1">
+            <a href="{{ route('users.index', $keep) }}" class="um-chip {{ !$filters['role'] ? 'active' : '' }}">All <b>{{ $totalUsers }}</b></a>
+            @foreach($roleCounts as $name => $count)
+                @php $ri = $roleInfo($name); @endphp
+                <a href="{{ route('users.index', $keep + ['role' => $name]) }}" class="um-chip {{ $filters['role'] === $name ? 'active' : '' }}">
+                    <i class="{{ $ri['icon'] }}"></i> {{ $ri['label'] }} <b>{{ $count }}</b>
+                </a>
+            @endforeach
+        </div>
+    </div>
 </div>
 
 {{-- ── Filters ── --}}
