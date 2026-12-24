@@ -49,26 +49,22 @@ class FrsSmsService
         $first = $times ? reset($times) : null;
         $last = $times ? end($times) : null;
 
+        // Template: "Unknown face (G1 Gate Cam)" / "5 unknown faces" at place ... since first time.
+        $since = ($first ?? CarbonImmutable::now(self::TZ))->format('d M h:i A');
         if (count($logs) === 1) {
             $camera = trim((string) ($logs[0]['camera_label'] ?? ''));
-            return SmsSender::fit('Unknown face at ', ($places[0] ?? 'your warehouse') . ($camera ? ', ' . $camera : ''),
-                ($first ? ', ' . $first->format('d M h:i A') : '') . '. Please check FRS. -CWC');
+
+            return SmsSender::template('Unknown face' . ($camera !== '' ? " ({$camera})" : ''), $places[0] ?? 'your warehouse', $since);
         }
 
-        $window = $first ? ' ' . $first->format('d M h:i A') . ($last && $last->ne($first) ? '-' . $last->format('h:i A') : '') : '';
-
-        return SmsSender::fit(count($logs) . ' unknown faces at ', implode(', ', $places) ?: 'your warehouses',
-            $window . '. Please check FRS. -CWC');
+        return SmsSender::template(count($logs) . ' unknown faces', implode(', ', $places) ?: 'your warehouses', $since);
     }
 
-    /** "FRS 10:00 AM-06:00 PM 23 Dec, SHAMLI: Known 12, Unknown 3. -CWC" */
+    /** "Dear User, FRS Known 12 Unknown 3 at SHAMLI is offline since 23 Dec 10:00 AM. ..." (the one approved template) */
     public static function reportText(string $place, CarbonImmutable $from, CarbonImmutable $to, int $known, int $unknown): string
     {
-        $span = $from->isSameDay($to)
-            ? $from->format('h:i A') . '-' . $to->format('h:i A d M')
-            : $from->format('d M h:i A') . '-' . $to->format('d M h:i A');
-
-        return SmsSender::fit("FRS {$span}, ", $place, ": Known {$known}, Unknown {$unknown}. -CWC");
+        // Template: "FRS Known 12 Unknown 3" at place ... since start of the window.
+        return SmsSender::template("FRS Known {$known} Unknown {$unknown}", $place, $from->format('d M h:i A'));
     }
 
     /** Sends the instant SMS for these new unknown-face logs. @return int SMS sent */
