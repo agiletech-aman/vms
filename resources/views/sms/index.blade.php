@@ -114,7 +114,14 @@
                 <tr><td>Sender ID</td><td>{{ $cfg['senderid'] ?: '—' }}</td></tr>
                 <tr><td>PE ID (Entity)</td><td>{{ $cfg['peid'] ?: '—' }}</td></tr>
                 <tr><td>TM ID</td><td>{{ $cfg['tm_id'] ?: '—' }}</td></tr>
-                <tr><td>Content ID (default)</td><td>{!! $cfg['contentid'] ? e($cfg['contentid']) : '<span class="text-danger">not set — add the DLT template id</span>' !!}</td></tr>
+                @foreach (['device_offline' => 'Device offline', 'camera_alert' => 'Fire / Smoke / Rodent', 'unknown_face' => 'Unknown face', 'frs_report' => 'FRS summary', 'test' => 'Test'] as $k => $l)
+                    @php $own = $cfg['templates'][$k] ?? null; @endphp
+                    <tr><td>Template ID · {{ $l }}</td><td>
+                        @if ($own){{ $own }}
+                        @elseif ($cfg['contentid']){{ $cfg['contentid'] }} <span class="text-muted small">(default)</span>
+                        @else<span class="text-warning">not approved yet — this SMS will not be delivered</span>@endif
+                    </td></tr>
+                @endforeach
             </table>
             <h6>Message formats</h6>
             <div class="small text-muted mb-1">Fire / Smoke / Rodent (instant)</div>
