@@ -6,8 +6,8 @@
 @php
     $roleMeta = [
         'admin'             => ['Admin',             'ri-admin-line',         '#2563eb'],
-        'region_officer'    => ['Region Officer',    'ri-map-pin-user-line',  '#d97706'],
-        'warehouse_officer' => ['Warehouse Officer', 'ri-building-4-line',    '#059669'],
+        'region_officer'    => ['Regional Manager',    'ri-map-pin-user-line',  '#d97706'],
+        'warehouse_officer' => ['Warehouse Manager', 'ri-building-4-line',    '#059669'],
         'user'              => ['User',              'ri-user-line',          '#64748b'],
     ];
     $moduleIcons = [
@@ -127,7 +127,7 @@
 
         {{-- Save bar --}}
         <div class="rp-save">
-            <span class="rp-save-note" id="rpDirty"><i class="ri-information-line"></i> Officers stay limited to their own warehouse / region.</span>
+            <span class="rp-save-note" id="rpDirty"><i class="ri-information-line"></i> Warehouse / Regional Managers stay limited to their own warehouse / region.</span>
             <button type="button" class="btn btn-light" onclick="location.reload()">Discard</button>
             <button class="btn btn-primary"><i class="ri-save-3-line me-1"></i> Save Permissions</button>
         </div>

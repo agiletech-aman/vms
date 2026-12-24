@@ -65,8 +65,8 @@
             @endif
             <select name="remark" class="am-filter" onchange="this.form.submit()" aria-label="Remark">
                 <option value="">All remarks</option>
-                <option value="wo" @selected($filters['remark'] === 'wo')>WO remarked</option>
-                <option value="ro" @selected($filters['remark'] === 'ro')>RO remarked</option>
+                <option value="wo" @selected($filters['remark'] === 'wo')>WM remarked</option>
+                <option value="ro" @selected($filters['remark'] === 'ro')>RM remarked</option>
                 <option value="none" @selected($filters['remark'] === 'none')>No remark</option>
             </select>
             <label class="am-filter-label">From <input type="date" name="from" class="am-filter" value="{{ $filters['from'] }}" onchange="this.form.submit()"></label>
@@ -130,8 +130,8 @@
                         @endif
                         <td><span class="am-badge am-st-{{ $alert['status'] }} js-status">{{ $alert['status'] }}</span></td>
                         <td class="js-ro-cell am-by-cell">
-                            @if($alert['remark'])<div><span class="am-by-tag">WO</span> {{ $alert['remark']['by'] }}</div>@endif
-                            @if($alert['ro_remark'])<div><span class="am-by-tag am-by-ro">RO</span> {{ $alert['ro_remark']['by'] }}</div>@endif
+                            @if($alert['remark'])<div><span class="am-by-tag">WM</span> {{ $alert['remark']['by'] }}</div>@endif
+                            @if($alert['ro_remark'])<div><span class="am-by-tag am-by-ro">RM</span> {{ $alert['ro_remark']['by'] }}</div>@endif
                             @if(!$alert['remark'] && !$alert['ro_remark'])<span class="am-sub">—</span>@endif
                         </td>
                         <td>
@@ -139,7 +139,7 @@
                             <div class="am-actions">
                                 @if($canRoRemark && !$alert['ro_remark'] && $alert['status'] !== 'Closed')
                                     <button type="button" class="am-btn am-btn-remark js-ro-one">
-                                        <i class="ri-chat-3-line"></i> RO Remark
+                                        <i class="ri-chat-3-line"></i> RM Remark
                                     </button>
                                 @endif
                                 @if($hasRemark)
@@ -373,8 +373,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function showRemark(row) {
         const items = [
-            ['Warehouse Officer Remark', JSON.parse(row.dataset.remark || 'null')],
-            ['Region Officer Remark', JSON.parse(row.dataset.roRemark || 'null')],
+            ['Warehouse Manager Remark', JSON.parse(row.dataset.remark || 'null')],
+            ['Regional Manager Remark', JSON.parse(row.dataset.roRemark || 'null')],
         ].filter(([, r]) => r).map(([title, r]) => {
             const item = document.createElement('div');
             item.className = 'am-remark-item mb-3';
@@ -533,7 +533,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const byCell = activeRow.querySelector('.js-ro-cell');
         byCell.querySelector('.am-sub')?.remove();
         const by = document.createElement('div');
-        by.innerHTML = '<span class="am-by-tag">WO</span> ';
+        by.innerHTML = '<span class="am-by-tag">WM</span> ';
         by.append(remark.by);
         byCell.prepend(by);
         const btn = activeRow.querySelector('.js-remark-btn');

@@ -98,9 +98,9 @@ class AlertReportService
                     'Warehouse Name' => (string) ($a->warehouse_name ?? ''),
                     'Camera'         => (string) ($a->device_label ?? $a->device_key),
                     'Status'         => (string) $a->status,
-                    'RO Remark'      => (string) ($a->ro_remark ?? ''),
-                    'RO Remark By'   => (string) ($a->roRemarkAuthor?->name ?? ''),
-                    'RO Remark At'   => $this->time($a->ro_remark_at),
+                    'RM Remark'      => (string) ($a->ro_remark ?? ''),
+                    'RM Remark By'   => (string) ($a->roRemarkAuthor?->name ?? ''),
+                    'RM Remark At'   => $this->time($a->ro_remark_at),
                     'Image'          => $a->imageUrl(),
                 ])->values()->all();
         }
@@ -122,9 +122,9 @@ class AlertReportService
                     'Max Reading'    => (string) $a->max_reading,
                     'Last Reading'   => (string) $a->last_reading,
                     'Status'         => ucfirst(str_replace('_', ' ', $a->status)),
-                    'RO Remark'      => (string) ($a->ro_remark ?? ''),
-                    'RO Remark By'   => (string) ($a->roRemarkAuthor?->name ?? ''),
-                    'RO Remark At'   => $this->time($a->ro_remark_at),
+                    'RM Remark'      => (string) ($a->ro_remark ?? ''),
+                    'RM Remark By'   => (string) ($a->roRemarkAuthor?->name ?? ''),
+                    'RM Remark At'   => $this->time($a->ro_remark_at),
                 ])->values()->all();
         }
 
@@ -192,9 +192,9 @@ class AlertReportService
                 'Occurrences'  => (string) $a->occurrences,
                 'Status'       => (string) $a->status,
                 'Remark'       => (string) ($a->remark ?? ''),
-                'RO Remark'      => (string) ($a->ro_remark ?? ''),
-                'RO Remark By'   => (string) ($a->roRemarkAuthor?->name ?? ''),
-                'RO Remark At'   => $this->time($a->ro_remark_at),
+                'RM Remark'      => (string) ($a->ro_remark ?? ''),
+                'RM Remark By'   => (string) ($a->roRemarkAuthor?->name ?? ''),
+                'RM Remark At'   => $this->time($a->ro_remark_at),
                 'Image'        => $a->imageUrl(),
             ])->values()->all();
     }
@@ -222,9 +222,9 @@ class AlertReportService
                 'Last Reading At'=> $this->time($a->last_reading_at),
                 'Status'         => ucfirst(str_replace('_', ' ', $a->status)),
                 'Closed At'      => $this->time($a->closed_at),
-                'RO Remark'      => (string) ($a->ro_remark ?? ''),
-                'RO Remark By'   => (string) ($a->roRemarkAuthor?->name ?? ''),
-                'RO Remark At'   => $this->time($a->ro_remark_at),
+                'RM Remark'      => (string) ($a->ro_remark ?? ''),
+                'RM Remark By'   => (string) ($a->roRemarkAuthor?->name ?? ''),
+                'RM Remark At'   => $this->time($a->ro_remark_at),
             ])->values()->all();
     }
 

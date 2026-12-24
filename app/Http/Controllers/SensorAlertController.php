@@ -95,7 +95,7 @@ class SensorAlertController extends Controller
         abort_unless($request->user()->can('act_sensor_alerts'), 403, 'You do not have permission for this action.');
 
         if ($sensorAlert->ro_remark !== null) {
-            return response()->json(['message' => 'Region Officer has already remarked on this alert; WO remark is closed.'], 409);
+            return response()->json(['message' => 'Regional Manager has already remarked on this alert; WM remark is closed.'], 409);
         }
 
         $validated = $request->validated();
