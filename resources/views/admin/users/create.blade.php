@@ -87,7 +87,7 @@
                     </div>
                 </div>
             </div>
-            @include('admin.users._permissions')
+            @include('admin.users._assignment')
         </div>
 
         {{-- ── RIGHT: role & access ── --}}
@@ -113,7 +113,7 @@
                 </div>
             </div>
 
-            @include('admin.users._assignment')
+            @include('admin.users._permissions')
 
         </div>
     </div>

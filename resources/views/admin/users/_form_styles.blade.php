@@ -19,7 +19,7 @@
     }
     .um-strength { height: 4px; background: #e9ecef; border-radius: 2px; overflow: hidden; }
     .um-strength > div { height: 100%; width: 0; transition: width .2s ease, background .2s ease; }
-    .um-perm-list { max-height: 260px; overflow-y: auto; }
+    .um-perm-list { max-height: 420px; overflow-y: auto; }
     .um-perm-list .form-check { padding-top: 4px; padding-bottom: 4px; }
     .um-assign-empty { border: 1.5px dashed var(--bs-border-color, #dee2e6); border-radius: 10px; }
 </style>
