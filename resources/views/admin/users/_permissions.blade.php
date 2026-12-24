@@ -3,12 +3,11 @@
     Needs: $permissions, $selectedPerms
 --}}
 <div class="card mb-0">
-    <div class="card-header bg-transparent d-flex justify-content-between align-items-center"
-         role="button" data-bs-toggle="collapse" data-bs-target="#permBox">
+    <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
         <span class="fw-semibold"><i class="ri-key-2-line me-1"></i> Extra permissions <small class="text-muted fw-normal">(optional)</small></span>
         <span class="badge bg-primary" id="permCount">{{ count($selectedPerms) }} selected</span>
     </div>
-    <div class="collapse {{ count($selectedPerms) || $errors->has('permissions') ? 'show' : '' }}" id="permBox">
+    <div id="permBox">
         <div class="card-body">
             <p class="small text-muted mb-2">
                 Roles already include their own permissions. Tick these only to give this one user something extra.
