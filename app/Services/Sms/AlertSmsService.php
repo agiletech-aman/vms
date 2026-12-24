@@ -41,23 +41,51 @@ class AlertSmsService
             ', ' . $at->format('d M h:i A') . '. Please check. -CWC');
     }
 
-    /** One device: "NVR offline at SHAMLI (NVR - CP PLUS), 23 Dec 10:05 PM. Please check. -CWC"; several: a count. */
+    /**
+     * DLT template "CWC Device Offline" (ID in SMS_TEMPLATE_DEVICE_OFFLINE). The text must match it exactly:
+     * "Dear User, {#alp#} at {#alp#} is offline since {#alp#}. Check power/network and update the reason on alerts page. CWCSMS"
+     * Each variable is kept to 30 characters and the whole SMS to 160.
+     */
+    public const DEVICE_TEMPLATE = 'Dear User, %s at %s is offline since %s. Check power/network and update the reason on alerts page. CWCSMS';
+
+    private const VAR_MAX = 30;
+
+    /** One device: "NVR (NVR - CP PLUS)" at "SHAMLI"; several: "3 devices (2 NVR, 1 BTS)" at "SHAMLI, JAGADHARI". */
     public static function deviceText(array $alerts): string
     {
-        $at = CarbonImmutable::now(SmsSetting::TZ)->format('d M h:i A');
+        $first = min(array_map(fn ($a) => CarbonImmutable::parse($a->first_seen_at ?? now())->getTimestamp(), $alerts));
+        $since = CarbonImmutable::createFromTimestamp($first)->setTimezone(SmsSetting::TZ)->format('d M h:i A');
+
         if (count($alerts) === 1) {
             $a = $alerts[0];
             $label = self::LABELS[$a->type] ?? strtoupper($a->type);
-
-            return SmsSender::fit("{$label} offline at ", trim(($a->warehouse_name ?: $a->warehouse_code) . ($a->device_label ? ' (' . $a->device_label . ')' : '')),
-                ", {$at}. Please check. -CWC");
+            if (in_array($a->type, ['co2_sensor', 'ph3_sensor'], true)) {
+                // "3 of 16 CO2 sensors offline" -> "3 of 16 CO2 sensors"
+                $what = trim(preg_replace('/\s*offline\s*$/i', '', (string) $a->device_label)) ?: $label;
+            } else {
+                $name = trim(explode('·', (string) $a->device_label)[0]); // drop the IP address
+                $what = $name !== '' && strcasecmp($name, $label) !== 0 ? "{$label} ({$name})" : $label;
+            }
+            $where = $a->warehouse_name ?: $a->warehouse_code;
+        } else {
+            $kinds = array_count_values(array_map(fn ($a) => self::LABELS[$a->type] ?? strtoupper($a->type), $alerts));
+            $what = count($alerts) . ' devices (' . implode(', ', array_map(fn ($k, $n) => "{$n} {$k}", array_keys($kinds), $kinds)) . ')';
+            $where = implode(', ', array_values(array_unique(array_map(fn ($a) => $a->warehouse_name ?: $a->warehouse_code, $alerts))));
         }
 
-        $places = array_values(array_unique(array_map(fn ($a) => $a->warehouse_name ?: $a->warehouse_code, $alerts)));
-        $kinds = array_count_values(array_map(fn ($a) => self::LABELS[$a->type] ?? strtoupper($a->type), $alerts));
-        $what = implode(', ', array_map(fn ($k, $n) => "{$n} {$k}", array_keys($kinds), $kinds));
+        // Fixed text + time take ~115 characters; split what is left between device and place.
+        $room = SmsSender::MAX - mb_strlen(sprintf(self::DEVICE_TEMPLATE, '', '', '')) - mb_strlen($since);
+        $where = self::cut($where, min(self::VAR_MAX, max(10, $room - min(mb_strlen($what), self::VAR_MAX))));
+        $what = self::cut($what, min(self::VAR_MAX, $room - mb_strlen($where)));
 
-        return SmsSender::fit(count($alerts) . " devices offline ({$what}) at ", implode(', ', $places), ", {$at}. Please check. -CWC");
+        return sprintf(self::DEVICE_TEMPLATE, $what, $where, $since);
+    }
+
+    private static function cut(string $s, int $max): string
+    {
+        $s = trim(preg_replace('/\s+/', ' ', $s));
+
+        return mb_strlen($s) <= $max ? $s : rtrim(mb_substr($s, 0, max(1, $max - 2))) . '..';
     }
 
     public function sendCameraAlert(CameraAlert $alert): void
