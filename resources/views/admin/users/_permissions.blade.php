@@ -11,7 +11,7 @@
         <div class="card-body">
             <p class="small text-muted mb-2">
                 Roles already include their own permissions. Tick these only to give this one user something extra.
-                Warehouse and Region Officers are limited to their fixed set of pages either way.
+                Warehouse and Regional Managers are limited to their fixed set of pages either way.
             </p>
             <div class="d-flex gap-2 mb-2">
                 <input type="text" class="form-control form-control-sm" id="permSearch" placeholder="Search permissions…">

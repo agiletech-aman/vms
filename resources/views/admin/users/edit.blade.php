@@ -6,8 +6,8 @@
 @php
     $roleMeta = [
         'admin'             => ['label' => 'Admin',             'icon' => 'ri-user-settings-line', 'desc' => 'Full access to all regions and warehouses'],
-        'region_officer'    => ['label' => 'Region Officer',    'icon' => 'ri-map-pin-2-line',     'desc' => 'Sees only the warehouses of one region'],
-        'warehouse_officer' => ['label' => 'Warehouse Officer', 'icon' => 'ri-store-2-line',       'desc' => 'Sees only one warehouse, can act on alerts'],
+        'region_officer'    => ['label' => 'Regional Manager',  'icon' => 'ri-map-pin-2-line',     'desc' => 'Sees only the warehouses of one region'],
+        'warehouse_officer' => ['label' => 'Warehouse Manager', 'icon' => 'ri-store-2-line',       'desc' => 'Sees only one warehouse, can act on alerts'],
     ];
     $selectedRoles = old('roles', $user->roles->pluck('name')->all());
     $selectedPerms = old('permissions', $user->getDirectPermissions()->pluck('name')->all());

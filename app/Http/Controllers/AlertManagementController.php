@@ -451,7 +451,7 @@ class AlertManagementController extends Controller
     private function writeCameraRows($handle, ?array $codes, array $types, array $config): int
     {
         fputcsv($handle, ['Alert ID', 'Warehouse', 'Warehouse Code', 'Camera', 'Confidence', 'Detections',
-            'First Seen', 'Last Seen', 'Status', 'Acknowledged At', 'Remark', 'Remark By', 'Remark At', 'RO Remark', 'RO Remark By', 'RO Remark At', 'Closed At']);
+            'First Seen', 'Last Seen', 'Status', 'Acknowledged At', 'Remark', 'Remark By', 'Remark At', 'RM Remark', 'RM Remark By', 'RM Remark At', 'Closed At']);
 
         $count = 0;
         self::scoped(CameraAlert::query(), $codes)
@@ -496,7 +496,7 @@ class AlertManagementController extends Controller
 
         fputcsv($handle, ['Alert ID', 'Warehouse', 'Warehouse Code', 'Sensor', 'Severity', 'Status', 'Start Time',
             'Max Reading', 'Max Reading At', 'Last Reading', 'Last Reading At', 'Latest Action', 'Remarks',
-            'Action By', 'Action At', 'Closed At', 'RO Remark', 'RO Remark By', 'RO Remark At']);
+            'Action By', 'Action At', 'Closed At', 'RM Remark', 'RM Remark By', 'RM Remark At']);
 
         $count = 0;
         self::scoped(SensorAlert::query(), $codes)

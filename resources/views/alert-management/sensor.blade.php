@@ -158,15 +158,15 @@
                             @endif
                         </td>
                         <td class="js-ro-cell am-by-cell">
-                            @if($alert['latest_action'])<div><span class="am-by-tag">WO</span> {{ $alert['latest_action']['by'] }}</div>@endif
-                            @if($alert['ro_remark'])<div><span class="am-by-tag am-by-ro">RO</span> {{ $alert['ro_remark']['by'] }}</div>@endif
+                            @if($alert['latest_action'])<div><span class="am-by-tag">WM</span> {{ $alert['latest_action']['by'] }}</div>@endif
+                            @if($alert['ro_remark'])<div><span class="am-by-tag am-by-ro">RM</span> {{ $alert['ro_remark']['by'] }}</div>@endif
                             @if(!$alert['latest_action'] && !$alert['ro_remark'])<span class="am-sub">—</span>@endif
                         </td>
                         <td>
                             <div class="am-actions">
                                 @if($canRoRemark && !$alert['ro_remark'])
                                     <button type="button" class="am-btn am-btn-remark js-ro-one">
-                                        <i class="ri-chat-3-line"></i> RO Remark
+                                        <i class="ri-chat-3-line"></i> RM Remark
                                     </button>
                                 @endif
                                 @if($alert['status'] === 'closed' || !$canAct || $alert['ro_remark'])
@@ -227,7 +227,7 @@
                 <div class="am-form-error d-none" id="amFormError" role="alert"></div>
                 <div id="amHistory"></div>
                 <div class="am-remark-item mt-3 d-none" id="amRoRemarkBox">
-                    <div class="fw-semibold mb-1">Region Officer Remark</div>
+                    <div class="fw-semibold mb-1">Regional Manager Remark</div>
                     <p class="mb-1" id="amRoRemarkText"></p>
                     <div class="am-sub" id="amRoRemarkMeta"></div>
                 </div>

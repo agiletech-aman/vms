@@ -6,8 +6,8 @@
     $roleMeta = [
         'superadmin'        => ['label' => 'SuperAdmin',        'class' => 'bg-danger',            'icon' => 'ri-shield-star-line'],
         'admin'             => ['label' => 'Admin',             'class' => 'bg-warning text-dark', 'icon' => 'ri-user-settings-line'],
-        'region_officer'    => ['label' => 'Region Officer',    'class' => 'um-bg-purple',         'icon' => 'ri-map-pin-2-line'],
-        'warehouse_officer' => ['label' => 'Warehouse Officer', 'class' => 'bg-info',              'icon' => 'ri-store-2-line'],
+        'region_officer'    => ['label' => 'Regional Manager',  'class' => 'um-bg-purple',         'icon' => 'ri-map-pin-2-line'],
+        'warehouse_officer' => ['label' => 'Warehouse Manager', 'class' => 'bg-info',              'icon' => 'ri-store-2-line'],
     ];
     $roleInfo = fn ($name) => $roleMeta[$name] ?? [
         'label' => ucwords(str_replace('_', ' ', $name)), 'class' => 'bg-secondary', 'icon' => 'ri-user-line',

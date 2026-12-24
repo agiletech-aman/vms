@@ -48,8 +48,8 @@
                     $roleInfo = [
                         'superadmin'        => ['label' => 'Super Admin',       'color' => 'primary', 'icon' => 'ri-shield-star-line'],
                         'admin'             => ['label' => 'Admin',             'color' => 'primary', 'icon' => 'ri-admin-line'],
-                        'region_officer'    => ['label' => 'Region Officer',    'color' => 'primary', 'icon' => 'ri-map-pin-user-line'],
-                        'warehouse_officer' => ['label' => 'Warehouse Officer', 'color' => 'primary', 'icon' => 'ri-building-4-line'],
+                        'region_officer'    => ['label' => 'Regional Manager',  'color' => 'primary', 'icon' => 'ri-map-pin-user-line'],
+                        'warehouse_officer' => ['label' => 'Warehouse Manager', 'color' => 'primary', 'icon' => 'ri-building-4-line'],
                     ];
                     $currentRole = null;
                     foreach ($roleInfo as $role => $info) {
@@ -102,9 +102,9 @@
                              src="{{ asset('backends/assets/images/users/user.png') }}" alt="Avatar">
                         <span class="d-none d-xl-inline-block ms-2 me-1">
                             @if($user->hasRole('warehouse_officer'))
-                                WO {{ Str::limit($woWarehouseName ?? 'Unassigned', 20) }}
+                                WM {{ Str::limit($woWarehouseName ?? 'Unassigned', 20) }}
                             @elseif($user->hasRole('region_officer'))
-                                RO {{ Str::limit($roRegionName ?? 'Unassigned', 20) }}
+                                RM {{ Str::limit($roRegionName ?? 'Unassigned', 20) }}
                             @else
                                 {{ Str::limit(Auth::user()->name, 20) }}
                             @endif

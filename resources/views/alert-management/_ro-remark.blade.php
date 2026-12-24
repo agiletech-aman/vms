@@ -12,7 +12,7 @@
 
 <div class="am-ro-bar d-none" id="amRoBar">
     <span><strong id="amRoSelCount">0</strong> alert(s) selected</span>
-    <button type="button" class="am-btn am-btn-remark" id="amRoOpen"><i class="ri-chat-3-line"></i> {{ $isRo ? 'Add RO Remark' : 'Add Remark' }}</button>
+    <button type="button" class="am-btn am-btn-remark" id="amRoOpen"><i class="ri-chat-3-line"></i> {{ $isRo ? 'Add RM Remark' : 'Add Remark' }}</button>
     <button type="button" class="btn btn-sm btn-light" id="amRoClear">Clear</button>
 </div>
 
@@ -20,7 +20,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">{{ $isRo ? 'RO Remark' : 'Remark' }} &middot; <span id="amRoModalCount"></span> alert(s)</h5>
+                <h5 class="modal-title">{{ $isRo ? 'RM Remark' : 'Remark' }} &middot; <span id="amRoModalCount"></span> alert(s)</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
@@ -151,7 +151,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     // "Remark By" column + status + View button
                     cell.querySelector(':scope > .am-sub')?.remove();
                     const by = document.createElement('div');
-                    by.innerHTML = IS_RO ? '<span class="am-by-tag am-by-ro">RO</span> ' : '<span class="am-by-tag">WO</span> ';
+                    by.innerHTML = IS_RO ? '<span class="am-by-tag am-by-ro">RM</span> ' : '<span class="am-by-tag">WM</span> ';
                     by.append(data.remark.by);
                     cell.append(by);
                     const st = row.querySelector('.js-status');
@@ -169,7 +169,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     // CO2 / PH3: "Remark By" column; the remark text shows in View
                     cell.querySelector(':scope > .am-sub')?.remove();
                     const by = document.createElement('div');
-                    by.innerHTML = '<span class="am-by-tag am-by-ro">RO</span> ';
+                    by.innerHTML = '<span class="am-by-tag am-by-ro">RM</span> ';
                     by.append(data.remark.by);
                     cell.append(by);
                 }
