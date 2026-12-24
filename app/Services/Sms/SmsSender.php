@@ -70,7 +70,7 @@ class SmsSender
                 'message'   => $message,
                 'senderid'  => $cfg['senderid'],
                 'peid'      => $cfg['peid'],
-                'contentid' => ($cfg['templates'][$kind] ?? null) ?: $cfg['contentid'],
+                'contentid' => $cfg['contentid'], // one approved template for every SMS
                 'tm_id'     => $cfg['tm_id'],
             ];
             // What the test section shows: everything except the password.
