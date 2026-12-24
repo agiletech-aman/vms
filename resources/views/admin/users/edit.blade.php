@@ -61,11 +61,11 @@
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label">Mobile number <span class="text-danger">*</span></label>
+                        <label class="form-label">Mobile number <span class="text-muted small">(optional)</span></label>
                         <div class="input-group">
                             <span class="input-group-text">+91</span>
                             <input class="form-control @error('mobile') is-invalid @enderror" name="mobile" type="tel" inputmode="numeric"
-                                   maxlength="10" pattern="[6-9][0-9]{9}" value="{{ old('mobile', $user->mobile) }}" required placeholder="10-digit mobile"
+                                   maxlength="10" pattern="[6-9][0-9]{9}" value="{{ old('mobile', $user->mobile) }}" placeholder="10-digit mobile"
                                    oninput="this.value=this.value.replace(/\D/g,'').slice(-10)">
                             @error('mobile')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         </div>

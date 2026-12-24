@@ -186,7 +186,7 @@
                                             @if($isMe)<span class="badge bg-light text-dark border ms-1">You</span>@endif
                                         </div>
                                         <small class="text-muted">{{ $user->email }}</small>
-                                        <div class="small {{ $user->mobile ? 'text-muted' : 'text-warning' }}"><i class="ri-phone-line"></i> {{ $user->mobile ?: 'No mobile' }}</div>
+                                        <div class="small text-muted"><i class="ri-phone-line"></i> {{ $user->mobile ?: '—' }}</div>
                                     </div>
                                 </div>
                             </td>
