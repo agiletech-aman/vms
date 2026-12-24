@@ -1347,6 +1347,7 @@ async function load() {
                 <div class="wkc-sub-lbl" style="color:${valCol}">${lbl}</div>
             </div>`;
 
+        @php($lynkClick = auth()->user()?->hasRole('warehouse_officer')) {{-- Gate / Weighbridge / Smart Lock open only for Warehouse Manager --}}
         $('kpiRow').innerHTML =
     // Smart Lock — light blue-grey (cols3 to fit device count) — click opens Lynktrac in new tab
 
@@ -1354,18 +1355,18 @@ async function load() {
             card('linear-gradient(135deg,#f0f4ff,#e8eeff)','#c7d2fe','#4338ca','#3730a3','rgba(255,255,255,.8)',
                 'ri-car-line','Gate','cols2',
                 sub('—','Vehicle In','kpi-gate-in','#0f5155') + sub('—','Vehicle Out','kpi-gate-out','#0f5155'),
-                `onclick="window.open('{{ route('lynkit.gate', ['checkpointType' => 'gateIn']) }}','_blank')" style="cursor:pointer"`) +
+                @if($lynkClick)`onclick="window.open('{{ route('lynkit.gate', ['checkpointType' => 'gateIn']) }}','_blank')" style="cursor:pointer"`@else''@endif) +
 
             // Weighbridge — light lavender-white — TODO: replace '#' once a real weighbridge portal URL exists
             card('linear-gradient(135deg,#f0fafa,#e2f5f5)','#99d4d4','#0f766e','#0f5155','rgba(255,255,255,.8)',
                 'ri-scales-line','Weighbridge','cols2',
                 sub('—','Vehicle In','kpi-wb-in','#5b21b6') + sub('—','Vehicle Out','kpi-wb-out','#5b21b6'),
-                `onclick="window.open('{{ route('lynkit.gate', ['checkpointType' => 'weighbridgeIn']) }}','_blank')" style="cursor:pointer"`) +
+                @if($lynkClick)`onclick="window.open('{{ route('lynkit.gate', ['checkpointType' => 'weighbridgeIn']) }}','_blank')" style="cursor:pointer"`@else''@endif) +
 
             card('linear-gradient(135deg,#faf8ff,#f3efff)','#d8b4fe','#7c3aed','#4c1d95','rgba(255,255,255,.8)',
                 'ri-lock-line','Smart Lock','cols3',
                 sub('—','Open','kpi-lock-open','#3730a3') + sub('—','Close','kpi-lock-close','#3730a3') + sub('—','Devices','kpi-lock-devices','#3730a3'),
-                `onclick="window.open('{{ route('lynkit.smartlock', []) }}','_blank')" style="cursor:pointer"`) +
+                @if($lynkClick)`onclick="window.open('{{ route('lynkit.smartlock', []) }}','_blank')" style="cursor:pointer"`@else''@endif) +
 
             // CO2 — light sky-white
             card('linear-gradient(135deg,#f0f9ff,#e0f2fe)','#bae6fd','#0284c7','#0c4a6e','rgba(255,255,255,.8)',
