@@ -54,6 +54,18 @@
                     </div>
 
                     <div class="mb-3">
+                        <label class="form-label">Mobile number <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <span class="input-group-text">+91</span>
+                            <input class="form-control @error('mobile') is-invalid @enderror" name="mobile" type="tel" inputmode="numeric"
+                                   maxlength="10" pattern="[6-9][0-9]{9}" value="{{ old('mobile') }}" required placeholder="10-digit mobile"
+                                   oninput="this.value=this.value.replace(/\D/g,'').slice(-10)">
+                            @error('mobile')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
+                        <small class="text-muted">10 digits, without +91 or 0.</small>
+                    </div>
+
+                    <div class="mb-3">
                         <label class="form-label d-flex justify-content-between">
                             <span>Password <span class="text-danger">*</span></span>
                             <a href="#" class="small js-generate">Generate</a>
