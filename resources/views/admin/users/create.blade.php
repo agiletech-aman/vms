@@ -33,11 +33,11 @@
 
 <form method="POST" action="{{ route('users.store') }}" id="userForm" autocomplete="off" novalidate data-no-autorefresh>
     @csrf
-    <div class="row g-3">
+    <div class="row g-3 align-items-start">
 
         {{-- ── LEFT: account details ── --}}
         <div class="col-lg-5">
-            <div class="card h-100 mb-0">
+            <div class="card mb-3">
                 <div class="card-header bg-transparent fw-semibold"><i class="ri-user-line me-1"></i> Account details</div>
                 <div class="card-body">
                     <div class="mb-3">
@@ -87,6 +87,7 @@
                     </div>
                 </div>
             </div>
+            @include('admin.users._permissions')
         </div>
 
         {{-- ── RIGHT: role & access ── --}}
@@ -114,7 +115,6 @@
 
             @include('admin.users._assignment')
 
-            @include('admin.users._permissions')
         </div>
     </div>
 
