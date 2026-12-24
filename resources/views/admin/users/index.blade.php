@@ -101,7 +101,7 @@
                 <label class="form-label small text-muted mb-1">Search</label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="ri-search-line"></i></span>
-                    <input type="text" name="q" value="{{ $filters['q'] }}" class="form-control" placeholder="Name or email">
+                    <input type="text" name="q" value="{{ $filters['q'] }}" class="form-control" placeholder="Name, email or mobile">
                 </div>
             </div>
             <div class="col-md-2">
@@ -186,6 +186,7 @@
                                             @if($isMe)<span class="badge bg-light text-dark border ms-1">You</span>@endif
                                         </div>
                                         <small class="text-muted">{{ $user->email }}</small>
+                                        <div class="small {{ $user->mobile ? 'text-muted' : 'text-warning' }}"><i class="ri-phone-line"></i> {{ $user->mobile ?: 'No mobile' }}</div>
                                     </div>
                                 </div>
                             </td>
