@@ -64,7 +64,9 @@ class SmsController extends Controller
             'upcoming'   => array_slice($upcoming, 0, 40),
             'logs'       => $logs,
             'today'      => $today,
-            'alertsOn'   => (bool) $cfg['alerts_enabled'],
+            'alertsOn'   => \App\Models\SmsSetting::alertsOn(),
+            'alertsInfo' => \App\Models\SmsSetting::query()->leftJoin('users', 'users.id', '=', 'sms_settings.alerts_changed_by')
+                ->first(['sms_settings.alerts_changed_at', 'users.name']),
             'configured' => !empty($cfg['username']) && !empty($cfg['password']) && !empty($cfg['senderid']),
             'cfg'        => array_intersect_key($cfg, array_flip(['url', 'username', 'senderid', 'peid', 'contentid', 'tm_id', 'templates'])),
             'warehouses' => DB::table('warehouses')->orderBy('warehouse')->get(['id', 'warehouse']),
@@ -156,6 +158,16 @@ class SmsController extends Controller
         $setting->save();
 
         return redirect()->route('sms.index', ['tab' => 'settings'])->with('success', 'SMS timings saved.');
+    }
+
+    /** Automatic SMS on / off (replaces SMS_ALERTS_ENABLED in .env). */
+    public function toggleAlerts(Request $request)
+    {
+        $on = $request->boolean('enabled');
+        $setting = SmsSetting::first() ?? new SmsSetting(['windows' => []]);
+        $setting->forceFill(['alerts_enabled' => $on, 'alerts_changed_by' => auth()->id(), 'alerts_changed_at' => now()])->save();
+
+        return back()->with('success', 'Automatic SMS turned ' . ($on ? 'ON.' : 'OFF.'));
     }
 
     public function destroyRecipient(SmsRecipient $recipient)

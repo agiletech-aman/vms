@@ -13,7 +13,7 @@ use Carbon\CarbonImmutable;
  *  - fire / smoke / rodent: one SMS per new alert
  *  - device offline (NVR / BTS / Workstation / CO2 & PH3 sensor devices): one SMS per
  *    recipient per sync run, listing the devices that just went offline
- * Only when SMS_ALERTS_ENABLED=true. Never throws: alert sync must keep running.
+ * Only when Automatic SMS is ON (SMS page). Never throws: alert sync must keep running.
  */
 class AlertSmsService
 {
@@ -28,7 +28,7 @@ class AlertSmsService
 
     public static function enabled(): bool
     {
-        return (bool) config('services.leeway_sms.alerts_enabled');
+        return SmsSetting::alertsOn();
     }
 
     /** "Fire alert at SHAMLI, G1 Cam 3, 23 Dec 10:05 PM. Please check. -CWC" */

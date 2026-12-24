@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * Runs every minute: sends the FRS summary SMS to recipients whose day and time match now (IST).
- * Runs only when SMS_ALERTS_ENABLED=true.
+ * Runs only when Automatic SMS is ON (SMS page).
  */
 class SmsFrsReport extends Command
 {
@@ -17,7 +17,7 @@ class SmsFrsReport extends Command
 
     public function handle(FrsSmsService $sms): int
     {
-        if (!config('services.leeway_sms.alerts_enabled')) {
+        if (!\App\Models\SmsSetting::alertsOn()) {
             return self::SUCCESS;
         }
         $now = now(FrsSmsService::TZ);

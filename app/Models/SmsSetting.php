@@ -25,9 +25,19 @@ class SmsSetting extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['windows' => 'array'];
+    protected $casts = ['windows' => 'array', 'alerts_enabled' => 'boolean', 'alerts_changed_at' => 'datetime'];
 
-    /** Defaults: everything all day, unknown face 7 PM to 9 AM (overridable in .env). */
+    /** Automatic SMS (instant alerts, unknown face, FRS summary) on / off, switched on the SMS page. */
+    public static function alertsOn(): bool
+    {
+        try {
+            return (bool) static::query()->value('alerts_enabled'); // fresh read: the scheduler runs long
+        } catch (\Throwable) {
+            return false; // table / column not migrated yet: send nothing
+        }
+    }
+
+    /** Defaults: everything all day, unknown face 7 PM to 9 AM, until changed on the SMS page. */
     public static function defaults(): array
     {
         return [
@@ -35,10 +45,7 @@ class SmsSetting extends Model
             'smoke'          => ['00:00', '00:00'],
             'rodent'         => ['00:00', '00:00'],
             'device_offline' => ['00:00', '00:00'],
-            'unknown_face'   => [
-                (string) config('services.leeway_sms.unknown_face_from', '19:00'),
-                (string) config('services.leeway_sms.unknown_face_to', '09:00'),
-            ],
+            'unknown_face'   => ['19:00', '09:00'], // change on the SMS page → Timings
         ];
     }
 

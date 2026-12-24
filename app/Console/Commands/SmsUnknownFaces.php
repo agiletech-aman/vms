@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Cache;
 /**
  * Instant SMS for new unknown faces (FRS), to SMS recipients with "Instant" on.
  * Same detection rules as the unknown-face mail; the first run only remembers what is there.
- * Runs only when SMS_ALERTS_ENABLED=true, and sends only between SMS_UNKNOWN_FACE_FROM and
- * SMS_UNKNOWN_FACE_TO (default 7 PM to 9 AM IST). Faces seen outside that time are remembered, not sent later.
+ * Runs only when Automatic SMS is ON (SMS page), and sends only within the unknown face hours
+ * set on the SMS page → Timings (default 7 PM to 9 AM IST). Faces seen outside that time are remembered, not sent later.
  */
 class SmsUnknownFaces extends Command
 {
@@ -22,8 +22,8 @@ class SmsUnknownFaces extends Command
 
     public function handle(FrsService $frs, FrsSmsService $sms): int
     {
-        if (!config('services.leeway_sms.alerts_enabled')) {
-            $this->line('SMS alerts are off (SMS_ALERTS_ENABLED=false)');
+        if (!\App\Models\SmsSetting::alertsOn()) {
+            $this->line('SMS alerts are off (turn on Automatic SMS on the SMS page)');
             return self::SUCCESS;
         }
 
