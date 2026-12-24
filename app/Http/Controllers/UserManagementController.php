@@ -112,7 +112,7 @@ class UserManagementController extends Controller
         $data = $request->validate([
             'name'          => 'required|string|max:255',
             'email'         => 'required|email|max:255|unique:users,email',
-            'mobile'        => ['required', 'regex:/^[6-9]\d{9}$/'],
+            'mobile'        => ['nullable', 'regex:/^[6-9]\d{9}$/'],
             'password'      => 'required|string|min:6|confirmed',
             'roles'         => 'required|array|min:1',
             'roles.*'       => 'string|exists:roles,name',
@@ -127,7 +127,7 @@ class UserManagementController extends Controller
         $user = User::create([
             'name'         => $data['name'],
             'email'        => strtolower(trim($data['email'])),
-            'mobile'       => $data['mobile'],
+            'mobile'       => $data['mobile'] ?? null,
             'password'     => Hash::make($data['password']),
             'region_id'    => $assignment['region_id'],
             'warehouse_id' => $assignment['warehouse_id'],
@@ -171,7 +171,7 @@ class UserManagementController extends Controller
         $data = $request->validate([
             'name'          => 'required|string|max:255',
             'email'         => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'mobile'        => ['required', 'regex:/^[6-9]\d{9}$/'],
+            'mobile'        => ['nullable', 'regex:/^[6-9]\d{9}$/'],
             'password'      => 'nullable|string|min:6|confirmed',
             'roles'         => 'required|array|min:1',
             'roles.*'       => 'string|exists:roles,name',
@@ -187,7 +187,7 @@ class UserManagementController extends Controller
         $update = [
             'name'         => $data['name'],
             'email'        => strtolower(trim($data['email'])),
-            'mobile'       => $data['mobile'],
+            'mobile'       => $data['mobile'] ?? null,
             'region_id'    => $assignment['region_id'],
             'warehouse_id' => $assignment['warehouse_id'],
         ];
@@ -366,7 +366,6 @@ class UserManagementController extends Controller
             'roles.required'     => 'Select at least one role.',
             'password.confirmed' => 'The two passwords do not match.',
             'email.unique'       => 'A user with this email already exists.',
-            'mobile.required'    => 'Enter the mobile number.',
             'mobile.regex'       => 'Enter a valid 10-digit mobile number (starts with 6, 7, 8 or 9).',
         ];
     }
