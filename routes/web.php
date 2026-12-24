@@ -280,8 +280,11 @@ Route::get('/cctv/{portal}', [CctvRedirectController::class, 'redirect'])
     ->where('portal', 'new|analog');
 
 require __DIR__ . '/auth.php';
-Route::get('/redirect/gate', [\App\Http\Controllers\LynkitRedirectController::class, 'gate'])->name('lynkit.gate');
-Route::get('/redirect/smartlock', [\App\Http\Controllers\LynkitRedirectController::class, 'smartlock'])->name('lynkit.smartlock');
+// Smart Operations (Lynkit gate / weighbridge / smart lock): Warehouse Manager only.
+Route::middleware(['auth', 'role:warehouse_officer'])->group(function () {
+    Route::get('/redirect/gate', [\App\Http\Controllers\LynkitRedirectController::class, 'gate'])->name('lynkit.gate');
+    Route::get('/redirect/smartlock', [\App\Http\Controllers\LynkitRedirectController::class, 'smartlock'])->name('lynkit.smartlock');
+});
 // Static SMS module
 Route::middleware(['auth'])->prefix('sms')->name('sms.')->group(function () {
     Route::get('/', [\App\Http\Controllers\SmsController::class, 'index'])->middleware('permission:view_sms')->name('index');

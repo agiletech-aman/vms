@@ -198,25 +198,7 @@
                     </a>
                 </li><hr style="width:80%;margin:0 auto;border-color:var(--muted)">
 
-                <li class="menu-title">Smart Operations</li>
-                <li>
-                    <a href="{{ route('lynkit.gate', ['checkpointType' => 'gateIn']) }}" class="waves-effect" target="_blank">
-                        <i class="ri-building-line text-primary"></i>
-                        <span>Gate</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('lynkit.gate', ['checkpointType' => 'weighbridgeIn']) }}" class="waves-effect" target="_blank">
-                        <i class="ri-scales-line text-warning"></i>
-                        <span>Weighbridge</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('lynkit.smartlock', []) }}" class="waves-effect" target="_blank">
-                        <i class="ri-lock-line text-primary"></i>
-                        <span>Smart Lock</span>
-                    </a>
-                </li><hr style="width:80%;margin:0 auto;border-color:var(--muted)">
+                {{-- Smart Operations (Gate / Weighbridge / Smart Lock): Warehouse Manager only --}}
 
                 <li class="menu-title">AI Enabled</li>
                 <li class="{{ $isActive('frs.logs') ? 'sb-active' : '' }}">
@@ -308,25 +290,7 @@
                     </ul>
                 </li>
 
-                <li class="menu-title">Smart Operations</li>
-                <li>
-                    <a href="{{ route('lynkit.gate', ['checkpointType' => 'gateIn']) }}" class="waves-effect" target="_blank">
-                        <i class="ri-building-line text-primary"></i>
-                        <span>Gate</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('lynkit.gate', ['checkpointType' => 'weighbridgeIn']) }}" class="waves-effect" target="_blank">
-                        <i class="ri-scales-line text-warning"></i>
-                        <span>Weighbridge</span>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('lynkit.smartlock', []) }}" class="waves-effect" target="_blank">
-                        <i class="ri-lock-line text-primary"></i>
-                        <span>Smart Lock</span>
-                    </a>
-                </li>
+                {{-- Smart Operations (Gate / Weighbridge / Smart Lock): Warehouse Manager only --}}
 
                 @if($canViewReports)
                 <li class="menu-title">AI Enabled</li>
