@@ -29,7 +29,7 @@ class Kernel extends ConsoleKernel
     {
         // $schedule->command('inspire')->hourly();
         $schedule->command('logs:clear-old')->daily();
-        // SMS to warehouse / regional managers (only when SMS_ALERTS_ENABLED=true):
+        // SMS to warehouse / regional managers (only when Automatic SMS is ON on the SMS page):
         // unknown face right away, FRS summary at each recipient's times.
         $schedule->command('sms:unknown-face')->everyMinute()->withoutOverlapping(10)->runInBackground();
         $schedule->command('sms:frs-report')->everyMinute()->withoutOverlapping(10)->runInBackground();

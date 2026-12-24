@@ -56,11 +56,8 @@ return [
         'device_offline' => env('SMS_TEMPLATE_DEVICE_OFFLINE'),
     ],
     // Automatic FRS / unknown face SMS (test and manual SMS always work).
-    'alerts_enabled' => env('SMS_ALERTS_ENABLED', false),
     'max_length'     => 160,
     // Unknown face instant SMS only in this window (IST); it may run overnight (from > to).
-    'unknown_face_from' => env('SMS_UNKNOWN_FACE_FROM', '19:00'),
-    'unknown_face_to'   => env('SMS_UNKNOWN_FACE_TO', '09:00'),
 ],
 
 ];

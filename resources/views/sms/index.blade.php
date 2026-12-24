@@ -40,7 +40,22 @@
 
     <div class="sms-cards">
         <div class="sms-card"><div class="v {{ $configured ? 'text-success' : 'text-danger' }}">{{ $configured ? 'Configured' : 'Missing' }}</div><div class="l">API credentials (.env)</div></div>
-        <div class="sms-card"><div class="v {{ $alertsOn ? 'text-success' : 'text-secondary' }}">{{ $alertsOn ? 'ON' : 'OFF' }}</div><div class="l">Automatic SMS (SMS_ALERTS_ENABLED)</div></div>
+        <div class="sms-card">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="v {{ $alertsOn ? 'text-success' : 'text-secondary' }}">{{ $alertsOn ? 'ON' : 'OFF' }}</div>
+                @can('send_sms')
+                <form method="POST" action="{{ route('sms.alerts.toggle') }}" class="m-0"
+                      onsubmit="return confirm(@json($alertsOn ? 'Turn OFF automatic SMS? No alert SMS will be sent until it is turned on again.' : 'Turn ON automatic SMS? Alert SMS will start going to all active recipients.'))">
+                    @csrf
+                    <input type="hidden" name="enabled" value="{{ $alertsOn ? 0 : 1 }}">
+                    <button class="btn btn-sm {{ $alertsOn ? 'btn-outline-danger' : 'btn-success' }}">{{ $alertsOn ? 'Turn OFF' : 'Turn ON' }}</button>
+                </form>
+                @endcan
+            </div>
+            <div class="l">Automatic SMS
+                @if($alertsInfo?->alerts_changed_at)<br><span class="small">by {{ $alertsInfo->name ?? 'Unknown' }}, {{ \Carbon\Carbon::parse($alertsInfo->alerts_changed_at)->timezone('Asia/Kolkata')->format('d M h:i A') }}</span>@endif
+            </div>
+        </div>
         <div class="sms-card"><div class="v">{{ $recipients->where('active', true)->count() }}</div><div class="l">Active recipients</div></div>
         <div class="sms-card"><div class="v text-success">{{ (int) ($today->sent ?? 0) }}</div><div class="l">Sent today</div></div>
         <div class="sms-card"><div class="v {{ ($today->failed ?? 0) ? 'text-danger' : '' }}">{{ (int) ($today->failed ?? 0) }}</div><div class="l">Failed today</div></div>
@@ -221,7 +236,7 @@
 
     {{-- ── Schedule ───────────────────────────────────────────── --}}
     @if ($tab === 'schedule')
-        @unless ($alertsOn)<div class="alert alert-warning py-2 small">Automatic SMS are <b>OFF</b>. Set <code>SMS_ALERTS_ENABLED=true</code> in .env after a test SMS works; until then nothing below is sent.</div>@endunless
+        @unless ($alertsOn)<div class="alert alert-warning py-2 small">Automatic SMS are <b>OFF</b>. Turn it ON from the "Automatic SMS" card above after a test SMS works; until then nothing below is sent.</div>@endunless
         <h6>Instant SMS</h6>
         <div class="table-responsive mb-3">
             <table class="table table-sm sms-table align-middle">
