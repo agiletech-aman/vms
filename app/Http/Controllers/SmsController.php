@@ -68,7 +68,7 @@ class SmsController extends Controller
             'alertsInfo' => \App\Models\SmsSetting::query()->leftJoin('users', 'users.id', '=', 'sms_settings.alerts_changed_by')
                 ->first(['sms_settings.alerts_changed_at', 'users.name']),
             'configured' => !empty($cfg['username']) && !empty($cfg['password']) && !empty($cfg['senderid']),
-            'cfg'        => array_intersect_key($cfg, array_flip(['url', 'username', 'senderid', 'peid', 'contentid', 'tm_id', 'templates'])),
+            'cfg'        => array_intersect_key($cfg, array_flip(['url', 'username', 'senderid', 'peid', 'contentid', 'tm_id'])),
             'warehouses' => DB::table('warehouses')->orderBy('warehouse')->get(['id', 'warehouse']),
             'regions'    => app(\App\Services\RegionResolverService::class)->regions(),
             'samples'    => [

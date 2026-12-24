@@ -10,7 +10,7 @@
     $t12 = fn ($t) => \Carbon\Carbon::createFromFormat('H:i', $t)->format('h:i A');
     $types = \App\Models\SmsSetting::TYPES;
     $short = ['fire' => 'Fire', 'smoke' => 'Smoke', 'rodent' => 'Rodent', 'device_offline' => 'Device offline', 'unknown_face' => 'Unknown face', 'frs_report' => 'FRS summary'];
-    $tpl = fn ($k) => ($cfg['templates'][$k] ?? null) ?: ($cfg['contentid'] ?: 'no id set');
+    $tpl = fn ($k) => $cfg['contentid'] ?: 'no id set';
 @endphp
 <style>
     .sms-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -114,14 +114,7 @@
                 <tr><td>Sender ID</td><td>{{ $cfg['senderid'] ?: '—' }}</td></tr>
                 <tr><td>PE ID (Entity)</td><td>{{ $cfg['peid'] ?: '—' }}</td></tr>
                 <tr><td>TM ID</td><td>{{ $cfg['tm_id'] ?: '—' }}</td></tr>
-                @foreach (['device_offline' => 'Device offline', 'camera_alert' => 'Fire / Smoke / Rodent', 'unknown_face' => 'Unknown face', 'frs_report' => 'FRS summary', 'test' => 'Test'] as $k => $l)
-                    @php $own = $cfg['templates'][$k] ?? null; @endphp
-                    <tr><td>Template ID · {{ $l }}</td><td>
-                        @if ($own){{ $own }}
-                        @elseif ($cfg['contentid']){{ $cfg['contentid'] }} <span class="text-muted small">(default)</span>
-                        @else<span class="text-warning">not approved yet — this SMS will not be delivered</span>@endif
-                    </td></tr>
-                @endforeach
+                <tr><td>Template ID (all SMS)</td><td>{!! $cfg['contentid'] ? e($cfg['contentid']) : '<span class="text-danger">not set</span>' !!}</td></tr>
             </table>
             <h6>Message formats</h6>
             <div class="small text-muted mb-1">Fire / Smoke / Rodent (instant)</div>

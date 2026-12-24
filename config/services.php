@@ -45,19 +45,10 @@ return [
     'password'   => env('LEEWAY_SMS_PASSWORD'),
     'senderid'   => env('LEEWAY_SMS_SENDERID'),
     'peid'       => env('LEEWAY_SMS_PEID'),
-    'contentid'  => env('LEEWAY_SMS_CONTENTID'),
+    // The one approved DLT template (all SMS use it, see SmsSender::TEMPLATE).
+    'contentid'  => env('LEEWAY_SMS_CONTENTID') ?: '1777179802156197358',
     'tm_id'      => env('LEEWAY_SMS_TMID'),
-    // DLT Content / Template ID per SMS type (falls back to LEEWAY_SMS_CONTENTID).
-    'templates'  => [
-        'unknown_face' => env('SMS_TEMPLATE_UNKNOWN_FACE'),
-        'frs_report'   => env('SMS_TEMPLATE_FRS_REPORT'),
-        'test'         => env('SMS_TEMPLATE_TEST'),
-        'camera_alert'   => env('SMS_TEMPLATE_CAMERA_ALERT'),
-        'device_offline' => env('SMS_TEMPLATE_DEVICE_OFFLINE'),
-    ],
-    // Automatic FRS / unknown face SMS (test and manual SMS always work).
     'max_length'     => 160,
-    // Unknown face instant SMS only in this window (IST); it may run overnight (from > to).
 ],
 
 ];
