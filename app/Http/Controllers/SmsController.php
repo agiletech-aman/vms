@@ -72,6 +72,7 @@ class SmsController extends Controller
             'warehouses' => DB::table('warehouses')->orderBy('warehouse')->get(['id', 'warehouse']),
             'regions'    => app(\App\Services\RegionResolverService::class)->regions(),
             'samples'    => [
+                'test'         => \App\Services\Sms\SmsSender::template('Test SMS', 'CWC', $now->format('d M h:i A')),
                 'unknown_face' => FrsSmsService::unknownFaceText([['warehouse' => 'SHAMLI', 'camera_label' => 'G1 Gate Cam', 'timestamp' => $now->format('Y-m-d H:i:s')]]),
                 'frs_report'   => FrsSmsService::reportText('SHAMLI', $now->setTime(10, 0), $now->setTime(18, 0), 12, 3),
                 'camera_alert' => \App\Services\Sms\AlertSmsService::cameraText(new \App\Models\CameraAlert(['type' => 'fire', 'warehouse_name' => 'SHAMLI', 'device_label' => 'G1 Cam 3', 'first_seen_at' => $now])),

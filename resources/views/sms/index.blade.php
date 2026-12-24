@@ -80,7 +80,7 @@
                     <input type="text" name="phone" class="form-control" maxlength="10" placeholder="10-digit mobile" value="{{ old('phone', $testResult['phone'] ?? '') }}" required></div>
                 <div class="mb-2"><label class="form-label fw-semibold">Template (Content ID)</label>
                     <select name="kind" class="form-select" id="smsKind">
-                        <option value="test" data-text="">Test — {{ $tpl('test') }}</option>
+                        <option value="test" data-text="{{ $samples['test'] }}">Test — {{ $tpl('test') }}</option>
                         <option value="camera_alert" data-text="{{ $samples['camera_alert'] }}">Fire / Smoke / Rodent — {{ $tpl('camera_alert') }}</option>
                         <option value="device_offline" data-text="{{ $samples['device_offline'] }}">Device offline — {{ $tpl('device_offline') }}</option>
                         <option value="unknown_face" data-text="{{ $samples['unknown_face'] }}">Unknown face — {{ $tpl('unknown_face') }}</option>

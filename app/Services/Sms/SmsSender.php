@@ -16,6 +16,37 @@ class SmsSender
     public const MAX = 160;
 
     /**
+     * The one approved DLT template (Template ID in LEEWAY_SMS_CONTENTID). Every SMS uses it,
+     * so the text must match it exactly: three variables, each at most 30 characters.
+     */
+    public const TEMPLATE = 'Dear User, %s at %s is offline since %s. Check power/network and update the reason on alerts page. CWCSMS';
+
+    public const VAR_MAX = 30;
+
+    /** Fills the template: $what at $where ... since $since; cuts the variables so the SMS stays within 160. */
+    public static function template(string $what, string $where, string $since): string
+    {
+        $since = self::cut($since, self::VAR_MAX);
+        $room = self::MAX - mb_strlen(sprintf(self::TEMPLATE, '', '', '')) - mb_strlen($since);
+        $where = self::cut($where, min(self::VAR_MAX, max(10, $room - min(mb_strlen(self::squash($what)), self::VAR_MAX))));
+        $what = self::cut($what, min(self::VAR_MAX, $room - mb_strlen($where)));
+
+        return sprintf(self::TEMPLATE, $what, $where, $since);
+    }
+
+    private static function squash(string $s): string
+    {
+        return trim(preg_replace('/\s+/u', ' ', $s));
+    }
+
+    private static function cut(string $s, int $max): string
+    {
+        $s = self::squash($s);
+
+        return mb_strlen($s) <= $max ? $s : rtrim(mb_substr($s, 0, max(1, $max - 2))) . '..';
+    }
+
+    /**
      * @param string $kind test | manual | unknown_face | frs_report (also picks the DLT template id)
      * @return array{ok: bool, http_status: ?int, response: string, request: array}
      */

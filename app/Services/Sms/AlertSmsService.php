@@ -31,24 +31,15 @@ class AlertSmsService
         return SmsSetting::alertsOn();
     }
 
-    /** "Fire alert at SHAMLI, G1 Cam 3, 23 Dec 10:05 PM. Please check. -CWC" */
+    /** Template: "Fire alert (G1 Cam 3)" at "SHAMLI" ... since "23 Dec 10:05 PM". */
     public static function cameraText(CameraAlert $alert): string
     {
         $at = CarbonImmutable::parse($alert->first_seen_at ?? now())->setTimezone(SmsSetting::TZ);
+        $cam = trim((string) $alert->device_label);
 
-        return SmsSender::fit(ucfirst($alert->type) . ' alert at ',
-            trim(($alert->warehouse_name ?: $alert->warehouse_code) . ($alert->device_label ? ', ' . $alert->device_label : '')),
-            ', ' . $at->format('d M h:i A') . '. Please check. -CWC');
+        return SmsSender::template(ucfirst($alert->type) . ' alert' . ($cam !== '' ? " ({$cam})" : ''),
+            $alert->warehouse_name ?: $alert->warehouse_code, $at->format('d M h:i A'));
     }
-
-    /**
-     * DLT template "CWC Device Offline" (ID in SMS_TEMPLATE_DEVICE_OFFLINE). The text must match it exactly:
-     * "Dear User, {#alp#} at {#alp#} is offline since {#alp#}. Check power/network and update the reason on alerts page. CWCSMS"
-     * Each variable is kept to 30 characters and the whole SMS to 160.
-     */
-    public const DEVICE_TEMPLATE = 'Dear User, %s at %s is offline since %s. Check power/network and update the reason on alerts page. CWCSMS';
-
-    private const VAR_MAX = 30;
 
     /** One device: "NVR (NVR - CP PLUS)" at "SHAMLI"; several: "3 devices (2 NVR, 1 BTS)" at "SHAMLI, JAGADHARI". */
     public static function deviceText(array $alerts): string
@@ -73,20 +64,9 @@ class AlertSmsService
             $where = implode(', ', array_values(array_unique(array_map(fn ($a) => $a->warehouse_name ?: $a->warehouse_code, $alerts))));
         }
 
-        // Fixed text + time take ~115 characters; split what is left between device and place.
-        $room = SmsSender::MAX - mb_strlen(sprintf(self::DEVICE_TEMPLATE, '', '', '')) - mb_strlen($since);
-        $where = self::cut($where, min(self::VAR_MAX, max(10, $room - min(mb_strlen($what), self::VAR_MAX))));
-        $what = self::cut($what, min(self::VAR_MAX, $room - mb_strlen($where)));
-
-        return sprintf(self::DEVICE_TEMPLATE, $what, $where, $since);
+        return SmsSender::template($what, $where, $since);
     }
 
-    private static function cut(string $s, int $max): string
-    {
-        $s = trim(preg_replace('/\s+/', ' ', $s));
-
-        return mb_strlen($s) <= $max ? $s : rtrim(mb_substr($s, 0, max(1, $max - 2))) . '..';
-    }
 
     public function sendCameraAlert(CameraAlert $alert): void
     {
