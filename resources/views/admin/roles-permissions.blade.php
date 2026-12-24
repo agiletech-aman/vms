@@ -235,8 +235,8 @@
 .rp-role-fixed { cursor: default; opacity: .75; border-top: 1px dashed #e5e7eb; border-radius: 0; margin-top: 6px; padding-top: 14px; }
 .rp-role-fixed:hover { background: none; }
 
-.rp-modules { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
-.rp-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+.rp-modules { columns: 320px; column-gap: 16px; } /* masonry: each card only as tall as its list */
+.rp-card { break-inside: avoid; display: inline-block; width: 100%; margin-bottom: 16px; vertical-align: top; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
 .rp-card-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #f8fafc; border-bottom: 1px solid #eef2f7; }
 .rp-card-title { display: flex; align-items: center; gap: 8px; font-weight: 700; color: #0f172a; font-size: 14px; }
 .rp-card-title i { color: #2563eb; font-size: 17px; }

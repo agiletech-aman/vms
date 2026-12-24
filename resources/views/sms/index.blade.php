@@ -24,6 +24,14 @@
     .sms-pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 20px; }
     .sms-table { font-size: 12.5px; } .sms-table th { font-size: 11px; text-transform: uppercase; color: #64748b; white-space: nowrap; }
     .sms-scope-box { max-height: 180px; overflow: auto; border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px 10px; }
+.sms-box { border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; background: #fff; }
+.sms-box-head { font-weight: 700; font-size: 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+.sms-kv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; }
+.sms-kv-grid > div { display: flex; flex-direction: column; font-size: 12.5px; padding: 6px 10px; background: #f8fafc; border-radius: 8px; }
+.sms-kv-grid span { color: #64748b; font-size: 11px; }
+.sms-kv-grid b { font-weight: 600; color: #0f172a; }
+.sms-fmt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.sms-fmt-grid .sms-preview { margin: 0; font-size: 12.5px; max-width: none; }
 </style>
 
 <div class="container-fluid py-3">
@@ -70,80 +78,90 @@
 
     {{-- ── Test & Send ─────────────────────────────────────────── --}}
     @if ($tab === 'test')
-    <div class="row g-4">
-        <div class="col-lg-6">
-            <h6>API test</h6>
-            <p class="small text-muted mb-2">Sends one real SMS and shows exactly what the API answered. The text must match a DLT-approved template, or the operator may reject it.</p>
-            <form method="POST" action="{{ route('sms.test') }}">
-                @csrf
-                <div class="mb-2"><label class="form-label fw-semibold">Mobile number</label>
-                    <input type="text" name="phone" class="form-control" maxlength="10" placeholder="10-digit mobile" value="{{ old('phone', $testResult['phone'] ?? '') }}" required></div>
-                <div class="mb-2"><label class="form-label fw-semibold">Template (Content ID)</label>
-                    <select name="kind" class="form-select" id="smsKind">
-                        <option value="test" data-text="{{ $samples['test'] }}">Test — {{ $tpl('test') }}</option>
-                        <option value="camera_alert" data-text="{{ $samples['camera_alert'] }}">Fire / Smoke / Rodent — {{ $tpl('camera_alert') }}</option>
-                        <option value="device_offline" data-text="{{ $samples['device_offline'] }}">Device offline — {{ $tpl('device_offline') }}</option>
-                        <option value="unknown_face" data-text="{{ $samples['unknown_face'] }}">Unknown face — {{ $tpl('unknown_face') }}</option>
-                        <option value="frs_report" data-text="{{ $samples['frs_report'] }}">FRS summary — {{ $tpl('frs_report') }}</option>
-                    </select></div>
-                <div class="mb-1"><label class="form-label fw-semibold">Message</label>
-                    <textarea name="message" id="smsMsg" rows="4" class="form-control" maxlength="160" required>{{ old('message', $testResult['message'] ?? '') }}</textarea></div>
-                <div class="d-flex justify-content-between mb-2"><span class="small text-muted">Max 160 characters · 1 SMS</span><span class="sms-count" id="smsCount">0 / 160</span></div>
-                <button class="btn btn-primary" @disabled(!$configured)><i class="ri-send-plane-line"></i> Send test SMS</button>
-            </form>
+    <div class="row g-3 align-items-start">
+        {{-- Left: send forms --}}
+        <div class="col-xl-5 col-lg-6">
+            <div class="sms-box mb-3">
+                <div class="sms-box-head"><i class="ri-flask-line"></i> API test <span class="text-muted small fw-normal ms-1">· one real SMS, shows the API answer</span></div>
+                <form method="POST" action="{{ route('sms.test') }}">
+                    @csrf
+                    <div class="row g-2 mb-2">
+                        <div class="col-sm-5"><label class="form-label small fw-semibold mb-1">Mobile number</label>
+                            <input type="text" name="phone" class="form-control" maxlength="10" placeholder="10-digit mobile" value="{{ old('phone', $testResult['phone'] ?? '') }}" required></div>
+                        <div class="col-sm-7"><label class="form-label small fw-semibold mb-1">SMS type <span class="text-muted fw-normal">(fills a sample)</span></label>
+                            <select name="kind" class="form-select" id="smsKind">
+                                <option value="test" data-text="{{ $samples['test'] }}">Test</option>
+                                <option value="camera_alert" data-text="{{ $samples['camera_alert'] }}">Fire / Smoke / Rodent</option>
+                                <option value="device_offline" data-text="{{ $samples['device_offline'] }}">Device offline</option>
+                                <option value="unknown_face" data-text="{{ $samples['unknown_face'] }}">Unknown face</option>
+                                <option value="frs_report" data-text="{{ $samples['frs_report'] }}">FRS summary</option>
+                            </select></div>
+                    </div>
+                    <label class="form-label small fw-semibold mb-1">Message</label>
+                    <textarea name="message" id="smsMsg" rows="3" class="form-control" maxlength="160" required>{{ old('message', $testResult['message'] ?? '') }}</textarea>
+                    <div class="d-flex justify-content-between align-items-center mt-1 mb-2">
+                        <span class="small text-muted">Must match the approved template exactly</span><span class="sms-count" id="smsCount">0 / 160</span>
+                    </div>
+                    <button class="btn btn-primary btn-sm" @disabled(!$configured)><i class="ri-send-plane-line"></i> Send test SMS</button>
+                </form>
 
-            @if ($testResult)
-                <div class="mt-3 p-3 border rounded {{ $testResult['ok'] ? 'border-success' : 'border-danger' }}">
-                    <div class="fw-semibold mb-2">{{ $testResult['ok'] ? '✅ Sent' : '❌ Failed' }} · HTTP {{ $testResult['http_status'] ?? '—' }}</div>
-                    <div class="small text-muted">API response</div>
-                    <pre class="sms-raw">{{ $testResult['response'] ?: '(empty)' }}</pre>
-                    @if ($testResult['request'])
-                        <div class="small text-muted">Request sent (password hidden)</div>
-                        <pre class="sms-raw">{{ json_encode($testResult['request'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</pre>
-                    @endif
-                </div>
-            @endif
+                @if ($testResult)
+                    <div class="mt-3 p-2 border rounded {{ $testResult['ok'] ? 'border-success' : 'border-danger' }}">
+                        <div class="fw-semibold small mb-1">{{ $testResult['ok'] ? '✅ Sent' : '❌ Failed' }} · HTTP {{ $testResult['http_status'] ?? '—' }}</div>
+                        <div class="small text-muted">API response</div>
+                        <pre class="sms-raw">{{ $testResult['response'] ?: '(empty)' }}</pre>
+                        @if ($testResult['request'])
+                            <details><summary class="small text-muted">Request sent (password hidden)</summary>
+                                <pre class="sms-raw">{{ json_encode($testResult['request'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</pre></details>
+                        @endif
+                    </div>
+                @endif
+            </div>
+
+            <div class="sms-box">
+                <div class="sms-box-head"><i class="ri-group-line"></i> Send to several numbers</div>
+                <form method="POST" action="{{ route('sms.send') }}">
+                    @csrf
+                    <div class="sms-scope-box mb-2">
+                        @forelse ($recipients->where('active', true) as $r)
+                            <div class="form-check"><input class="form-check-input" type="checkbox" name="phones[]" value="{{ $r->phone }}" id="mp{{ $r->id }}">
+                                <label class="form-check-label small" for="mp{{ $r->id }}">{{ $r->name }} <span class="text-muted">· {{ $r->phone }}</span></label></div>
+                        @empty
+                            <div class="small text-muted">No active recipients yet — add them in the Recipients tab.</div>
+                        @endforelse
+                    </div>
+                    <textarea name="message" rows="2" class="form-control mb-2" maxlength="160" placeholder="Message (max 160)" required></textarea>
+                    <button class="btn btn-outline-primary btn-sm" @disabled(!$configured || $recipients->isEmpty())><i class="ri-send-plane-line"></i> Send</button>
+                </form>
+            </div>
         </div>
 
-        <div class="col-lg-6">
-            <h6>Settings in use</h6>
-            <table class="sms-kv mb-3">
-                <tr><td>API URL</td><td>{{ $cfg['url'] }}</td></tr>
-                <tr><td>Username</td><td>{{ $cfg['username'] ?: '—' }}</td></tr>
-                <tr><td>Password</td><td>{{ $configured ? '******** (set)' : '—' }}</td></tr>
-                <tr><td>Sender ID</td><td>{{ $cfg['senderid'] ?: '—' }}</td></tr>
-                <tr><td>PE ID (Entity)</td><td>{{ $cfg['peid'] ?: '—' }}</td></tr>
-                <tr><td>TM ID</td><td>{{ $cfg['tm_id'] ?: '—' }}</td></tr>
-                <tr><td>Template ID (all SMS)</td><td>{!! $cfg['contentid'] ? e($cfg['contentid']) : '<span class="text-danger">not set</span>' !!}</td></tr>
-            </table>
-            <h6>Message formats</h6>
-            <div class="small text-muted mb-1">Fire / Smoke / Rodent (instant)</div>
-            <div class="sms-preview mb-1">{{ $samples['camera_alert'] }}</div>
-            <div class="small text-muted mb-3">{{ mb_strlen($samples['camera_alert']) }} characters</div>
-            <div class="small text-muted mb-1">Device offline (instant)</div>
-            <div class="sms-preview mb-1">{{ $samples['device_offline'] }}</div>
-            <div class="small text-muted mb-3">{{ mb_strlen($samples['device_offline']) }} characters · several devices at once become one SMS with a count</div>
-            <div class="small text-muted mb-1">Unknown face (instant)</div>
-            <div class="sms-preview mb-1">{{ $samples['unknown_face'] }}</div>
-            <div class="small text-muted mb-3">{{ mb_strlen($samples['unknown_face']) }} characters</div>
-            <div class="small text-muted mb-1">FRS summary (scheduled)</div>
-            <div class="sms-preview mb-1">{{ $samples['frs_report'] }}</div>
-            <div class="small text-muted mb-3">{{ mb_strlen($samples['frs_report']) }} characters · long names are shortened so the SMS never passes 160</div>
-
-            <h6 class="mt-3">Send to several numbers</h6>
-            <form method="POST" action="{{ route('sms.send') }}">
-                @csrf
-                <div class="sms-scope-box mb-2">
-                    @forelse ($recipients->where('active', true) as $r)
-                        <div class="form-check"><input class="form-check-input" type="checkbox" name="phones[]" value="{{ $r->phone }}" id="mp{{ $r->id }}">
-                            <label class="form-check-label small" for="mp{{ $r->id }}">{{ $r->name }} <span class="text-muted">· {{ $r->phone }}</span></label></div>
-                    @empty
-                        <div class="small text-muted">Add recipients first.</div>
-                    @endforelse
+        {{-- Right: settings + formats --}}
+        <div class="col-xl-7 col-lg-6">
+            <div class="sms-box mb-3">
+                <div class="sms-box-head"><i class="ri-settings-3-line"></i> Settings in use</div>
+                <div class="sms-kv-grid">
+                    <div><span>API URL</span><b class="text-break">{{ $cfg['url'] }}</b></div>
+                    <div><span>Username</span><b>{{ $cfg['username'] ?: '—' }}</b></div>
+                    <div><span>Password</span><b>{{ $configured ? '******** (set)' : '—' }}</b></div>
+                    <div><span>Sender ID</span><b>{{ $cfg['senderid'] ?: '—' }}</b></div>
+                    <div><span>PE ID (Entity)</span><b>{{ $cfg['peid'] ?: '—' }}</b></div>
+                    <div><span>TM ID</span><b>{{ $cfg['tm_id'] ?: '—' }}</b></div>
+                    <div><span>Template ID (all SMS)</span><b>{!! $cfg['contentid'] ? e($cfg['contentid']) : '<span class="text-danger">not set</span>' !!}</b></div>
                 </div>
-                <textarea name="message" rows="2" class="form-control mb-2" maxlength="160" placeholder="Message (max 160)" required></textarea>
-                <button class="btn btn-outline-primary btn-sm" @disabled(!$configured || $recipients->isEmpty())><i class="ri-send-plane-line"></i> Send</button>
-            </form>
+            </div>
+
+            <div class="sms-box">
+                <div class="sms-box-head"><i class="ri-chat-3-line"></i> Message formats <span class="text-muted small fw-normal ms-1">· long names are shortened, an SMS never passes 160</span></div>
+                <div class="sms-fmt-grid">
+                    @foreach ([['camera_alert', 'Fire / Smoke / Rodent', 'instant'], ['device_offline', 'Device offline', 'instant · many devices = 1 SMS'], ['unknown_face', 'Unknown face', 'instant'], ['frs_report', 'FRS summary', 'scheduled']] as [$k, $l, $when])
+                        <div>
+                            <div class="d-flex justify-content-between small mb-1"><span class="fw-semibold">{{ $l }}</span><span class="text-muted">{{ $when }} · {{ mb_strlen($samples[$k]) }} ch</span></div>
+                            <div class="sms-preview">{{ $samples[$k] }}</div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
         </div>
     </div>
     @endif
