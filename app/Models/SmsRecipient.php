@@ -5,7 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * A warehouse / regional manager who gets FRS and unknown-face SMS.
+ * Who gets alert SMS. With no number of its own (Warehouse / Regional Manager type),
+ * the SMS goes to the mobile numbers on the matching manager user accounts.
  * Warehouse matching uses the same rules as Alert Mail recipients.
  */
 class SmsRecipient extends Model
@@ -112,8 +113,55 @@ class SmsRecipient extends Model
         return $this->scope === AlertMailRecipient::SCOPE_ALL ? 'All warehouses' : 'your warehouses';
     }
 
+    /** No own number: the SMS goes to the Warehouse / Regional Manager accounts of the selected places. */
+    public function isAuto(): bool
+    {
+        return trim((string) $this->phone) === '' && $this->scope !== AlertMailRecipient::SCOPE_ALL;
+    }
+
+    /** Manager user accounts (with a mobile number) behind an auto recipient. */
+    public function autoUsers(): \Illuminate\Support\Collection
+    {
+        if (!$this->isAuto()) {
+            return collect();
+        }
+        $q = User::whereNotNull('mobile')->where('mobile', '<>', '');
+        if ($this->scope === AlertMailRecipient::SCOPE_WAREHOUSE) {
+            $ids = array_map('intval', $this->warehouse_ids ?? []);
+            if ($ids === []) {
+                return collect();
+            }
+            $q->role('warehouse_officer')->whereIn('warehouse_id', $ids);
+        } else {
+            $norm = fn ($v) => preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $v));
+            $want = array_map($norm, $this->region_names ?? []);
+            $regionIds = \Illuminate\Support\Facades\DB::table('regions')->get(['id', 'name'])
+                ->filter(fn ($r) => in_array($norm($r->name), $want, true))->pluck('id')->all();
+            if ($regionIds === []) {
+                return collect();
+            }
+            $q->role('region_officer')->whereIn('region_id', $regionIds);
+        }
+
+        return $q->get(['id', 'name', 'mobile']);
+    }
+
+    /** @return string[] numbers this recipient sends to: its own number, or its managers' numbers */
+    public function phones(): array
+    {
+        if (!$this->isAuto()) {
+            return trim((string) $this->phone) === '' ? [] : [$this->phone];
+        }
+
+        return $this->autoUsers()->pluck('mobile')
+            ->map(fn ($m) => substr(preg_replace('/\D/', '', (string) $m), -10))
+            ->filter(fn ($m) => preg_match('/^[6-9]\d{9}$/', $m))->unique()->values()->all();
+    }
+
     public function maskedPhone(): string
     {
-        return substr($this->phone, 0, 2) . '******' . substr($this->phone, -2);
+        $p = (string) $this->phone;
+
+        return $p === '' ? 'auto' : substr($p, 0, 2) . '******' . substr($p, -2);
     }
 }

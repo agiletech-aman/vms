@@ -20,7 +20,6 @@ class SmsSetting extends Model
         'rodent'         => ['Rodent alert', true],
         'device_offline' => ['Device offline (NVR / BTS / Workstation / CO2 & PH3 sensor)', true],
         'unknown_face'   => ['Unknown face', true],
-        'frs_report'     => ['FRS summary (scheduled)', false],
     ];
 
     protected $guarded = ['id'];

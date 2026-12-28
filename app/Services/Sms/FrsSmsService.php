@@ -78,7 +78,10 @@ class FrsSmsService
             $mine = array_values(array_filter($logs, fn ($l) => $r->allowsWarehouse($l['warehouse'] ?? null)
                 && self::inUnknownFaceWindow(self::time($l['timestamp'] ?? null) ?? CarbonImmutable::now(self::TZ))));
             if ($mine !== []) {
-                $sent += $this->sms->send($r->phone, self::unknownFaceText($mine), 'unknown_face', $r->id)['ok'] ? 1 : 0;
+                $text = self::unknownFaceText($mine);
+                foreach ($r->phones() as $phone) {
+                    $sent += $this->sms->send($phone, $text, 'unknown_face', $r->id)['ok'] ? 1 : 0;
+                }
             }
         }
 

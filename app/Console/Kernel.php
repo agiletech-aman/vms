@@ -32,7 +32,6 @@ class Kernel extends ConsoleKernel
         // SMS to warehouse / regional managers (only when Automatic SMS is ON on the SMS page):
         // unknown face right away, FRS summary at each recipient's times.
         $schedule->command('sms:unknown-face')->everyMinute()->withoutOverlapping(10)->runInBackground();
-        $schedule->command('sms:frs-report')->everyMinute()->withoutOverlapping(10)->runInBackground();
         // API Monitor: keep the last 7 days.
         $schedule->call(function () {
             $before = now()->subDays((int) config('api-monitor.keep_days', 7));

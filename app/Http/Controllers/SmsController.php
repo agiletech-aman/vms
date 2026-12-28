@@ -121,14 +121,29 @@ class SmsController extends Controller
     /** Adds one entry per mobile number (several at once, like Alert Mail e-mails). */
     public function storeRecipient(Request $request)
     {
-        $phones = $this->phones($request);
         $data = $this->recipientData($request);
+        // Warehouse / Regional Manager with no number typed: one entry that uses the managers' own numbers.
+        if ($this->autoAllowed($request, $data)) {
+            $r = SmsRecipient::create(['phone' => null, 'name' => $data['name'] ?: SmsRecipient::SCOPES[$data['scope']] . 's (auto)'] + $data);
+            $n = count($r->phones());
+
+            return redirect()->route('sms.index', ['tab' => 'recipients'])
+                ->with('success', "Recipient added. SMS go to {$n} manager number(s) from user accounts." . ($n ? '' : ' Add mobile numbers on those users.'));
+        }
+        $phones = $this->phones($request);
         foreach ($phones as $phone) {
             SmsRecipient::create(['phone' => $phone, 'name' => $data['name'] ?: $phone] + $data);
         }
 
         return redirect()->route('sms.index', ['tab' => 'recipients'])
             ->with('success', count($phones) === 1 ? 'Recipient added.' : count($phones) . ' recipients added.');
+    }
+
+    /** No number typed and the type is Warehouse / Regional Manager. */
+    private function autoAllowed(Request $request, array $data): bool
+    {
+        return trim((string) $request->input('phones', $request->input('phone', ''))) === ''
+            && $data['scope'] !== \App\Models\AlertMailRecipient::SCOPE_ALL;
     }
 
     /** Activate / deactivate / delete the selected recipients. */
@@ -174,9 +189,9 @@ class SmsController extends Controller
 
             return back()->with('success', 'Updated.');
         }
-        $phone = $this->phones($request, true)[0];
         $data = $this->recipientData($request);
-        $recipient->update(['phone' => $phone, 'name' => $data['name'] ?: $phone] + $data);
+        $phone = $this->autoAllowed($request, $data) ? null : $this->phones($request, true)[0];
+        $recipient->update(['phone' => $phone, 'name' => $data['name'] ?: ($phone ?? SmsRecipient::SCOPES[$data['scope']] . 's (auto)')] + $data);
 
         return redirect()->route('sms.index', ['tab' => 'recipients'])->with('success', 'Recipient updated.');
     }
@@ -243,13 +258,10 @@ class SmsController extends Controller
             'days.*'          => 'integer|between:1,7',
             'sms_types'       => 'nullable|array',
             'sms_types.*'     => [Rule::in(array_keys(SmsSetting::TYPES))],
-            'times'           => 'nullable|array|max:6',
-            'times.*'         => 'nullable|date_format:H:i',
         ], [
             'warehouse_ids.required_if' => 'Select at least one warehouse.',
             'region_names.required_if'  => 'Select at least one region.',
         ]);
-        $times = AlertMailSetting::normalizeTimes(array_filter($data['times'] ?? []));
         $days = array_values(array_unique(array_map('intval', $data['days'] ?? [])));
 
         return [
@@ -260,9 +272,8 @@ class SmsController extends Controller
             'sms_types'     => array_values(array_unique($data['sms_types'] ?? [])),
             // kept in sync for older code paths: any instant type / the FRS summary
             'sms_instant'   => (bool) array_intersect($data['sms_types'] ?? [], ['fire', 'smoke', 'rodent', 'device_offline', 'unknown_face']),
-            'sms_report'    => in_array('frs_report', $data['sms_types'] ?? [], true),
+            'sms_report'    => false,
             'days'          => count($days) === 7 || $days === [] ? null : $days,
-            'report_times'  => $times ?: SmsRecipient::DEFAULT_TIMES,
             'active'        => true,
         ];
     }

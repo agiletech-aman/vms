@@ -9,7 +9,7 @@
     $canManage = auth()->user()->can('send_sms');
     $t12 = fn ($t) => \Carbon\Carbon::createFromFormat('H:i', $t)->format('h:i A');
     $types = \App\Models\SmsSetting::TYPES;
-    $short = ['fire' => 'Fire', 'smoke' => 'Smoke', 'rodent' => 'Rodent', 'device_offline' => 'Device offline', 'unknown_face' => 'Unknown face', 'frs_report' => 'FRS summary'];
+    $short = ['fire' => 'Fire', 'smoke' => 'Smoke', 'rodent' => 'Rodent', 'device_offline' => 'Device offline', 'unknown_face' => 'Unknown face'];
     $tpl = fn ($k) => $cfg['contentid'] ?: 'no id set';
 @endphp
 <style>
@@ -124,8 +124,10 @@
                     @csrf
                     <div class="sms-scope-box mb-2">
                         @forelse ($recipients->where('active', true) as $r)
-                            <div class="form-check"><input class="form-check-input" type="checkbox" name="phones[]" value="{{ $r->phone }}" id="mp{{ $r->id }}">
-                                <label class="form-check-label small" for="mp{{ $r->id }}">{{ $r->name }} <span class="text-muted">· {{ $r->phone }}</span></label></div>
+                            @foreach ($r->phones() as $i => $ph)
+                            <div class="form-check"><input class="form-check-input" type="checkbox" name="phones[]" value="{{ $ph }}" id="mp{{ $r->id }}-{{ $i }}">
+                                <label class="form-check-label small" for="mp{{ $r->id }}-{{ $i }}">{{ $r->name }} <span class="text-muted">· {{ $ph }}</span></label></div>
+                            @endforeach
                         @empty
                             <div class="small text-muted">No active recipients yet — add them in the Recipients tab.</div>
                         @endforelse
@@ -187,9 +189,11 @@
                              data-all="Gets SMS for every warehouse."></div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold">Mobile number(s)</label>
-                        <textarea name="phones" rows="2" class="form-control" placeholder="9876543210, 9123456789" required>{{ old('phones') }}</textarea>
-                        <div class="form-text" id="rcpPhoneHelp">10 digits each. Several at once: separate with comma or new line — each number becomes its own entry.</div>
+                        <label class="form-label small fw-semibold">Mobile number(s) <span class="text-muted fw-normal" id="rcpPhoneOpt">(optional)</span></label>
+                        <textarea name="phones" id="rcpPhones" rows="2" class="form-control" placeholder="Leave empty to use the managers' own numbers">{{ old('phones') }}</textarea>
+                        <div class="form-text" id="rcpPhoneHelp"
+                             data-auto="Leave empty: SMS go to the mobile numbers saved on the manager user accounts of the selected places. Or type numbers (comma / new line) to send to those instead."
+                             data-manual="Required for All warehouses. 10 digits each; separate with comma or new line — each number becomes its own entry."></div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Name <span class="text-muted fw-normal">(optional)</span></label>
@@ -197,15 +201,25 @@
                     </div>
                     <div class="mb-3" id="rcpWh">
                         <label class="form-label small fw-semibold">Warehouses</label>
-                        <input type="search" class="form-control form-control-sm mb-1" placeholder="Filter warehouses" oninput="filterSelect(this,'whSelect')">
+                        <div class="d-flex gap-2 mb-1">
+                            <input type="search" class="form-control form-control-sm" placeholder="Filter warehouses" oninput="filterSelect(this,'whSelect')">
+                            <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" onclick="selectAllOpts('whSelect', true)"><i class="ri-checkbox-multiple-line"></i> Select all</button>
+                            <button type="button" class="btn btn-sm btn-light text-nowrap" onclick="selectAllOpts('whSelect', false)">Clear</button>
+                        </div>
                         <select name="warehouse_ids[]" id="whSelect" class="form-select" multiple size="7">
                             @foreach ($warehouses as $w)<option value="{{ $w->id }}" @selected(in_array($w->id, old('warehouse_ids', [])))>{{ $w->warehouse }}</option>@endforeach
                         </select>
-                        <div class="form-text">Hold Ctrl to select more than one.</div>
+                        <div class="form-text"><span id="whCount">0</span> selected · hold Ctrl to pick more than one. "Select all" picks the ones shown by the filter.</div>
                     </div>
                     <div class="mb-3 d-none" id="rcpRg">
-                        <label class="form-label small fw-semibold">Regions</label>
-                        <select name="region_names[]" class="form-select" multiple size="7">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label small fw-semibold mb-0">Regions</label>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary" onclick="selectAllOpts('rgSelect', true)"><i class="ri-checkbox-multiple-line"></i> Select all</button>
+                                <button type="button" class="btn btn-sm btn-light" onclick="selectAllOpts('rgSelect', false)">Clear</button>
+                            </div>
+                        </div>
+                        <select name="region_names[]" id="rgSelect" class="form-select" multiple size="7">
                             @foreach ($regions as $rg)<option value="{{ $rg['region_name'] }}" @selected(in_array($rg['region_name'], old('region_names', [])))>{{ $rg['region_name'] }}</option>@endforeach
                         </select>
                         <div class="form-text">Hold Ctrl to select more than one.</div>
@@ -218,7 +232,7 @@
                         @foreach ($types as $k => [$label, $instant])
                             <div class="col"><div class="form-check form-switch mb-0">
                                 <input class="form-check-input rcp-type" type="checkbox" name="sms_types[]" value="{{ $k }}" id="ty{{ $k }}" @checked(in_array($k, old('sms_types', array_keys($types))))>
-                                <label class="form-check-label" for="ty{{ $k }}">{{ $short[$k] }} <span class="text-muted small">· {{ $instant ? $settings->windowText($k) : 'at send times' }}</span></label>
+                                <label class="form-check-label" for="ty{{ $k }}">{{ $short[$k] }} <span class="text-muted small">· {{ $settings->windowText($k) }}</span></label>
                             </div></div>
                         @endforeach
                     </div>
@@ -226,12 +240,7 @@
                     <div class="d-flex flex-wrap gap-2 mb-3">
                         @foreach (AMR::DAYS as $n => $d)<div class="form-check form-check-inline me-1"><input class="form-check-input rcp-day" type="checkbox" name="days[]" value="{{ $n }}" id="d{{ $n }}" @checked(in_array($n, array_map('intval', old('days', array_keys(AMR::DAYS)))))><label class="form-check-label small" for="d{{ $n }}">{{ $d }}</label></div>@endforeach
                     </div>
-                    <label class="form-label small fw-semibold">Send times <span class="text-muted fw-normal">(FRS summary, IST)</span></label>
-                    <div class="d-flex flex-wrap gap-2" id="rcpTimes">
-                        @foreach (old('times', \App\Models\SmsRecipient::DEFAULT_TIMES) as $t)<input type="time" name="times[]" class="form-control form-control-sm" style="width:120px" value="{{ $t }}">@endforeach
-                        <button type="button" class="btn btn-sm btn-light" onclick="addTime()">+ time</button>
-                    </div>
-                    <div class="form-text">Instant SMS go right away within their hours (Timings tab).</div>
+                    <div class="form-text">All SMS go instantly when the alert is raised (within the hours set in the Timings tab).</div>
                 </div>
             </div>
             <div class="d-flex justify-content-end gap-2 border-top pt-3 mt-3">
@@ -271,8 +280,15 @@
                     <td class="ps-3"><input type="checkbox" class="form-check-input js-rcheck" value="{{ $r->id }}"></td>
                     <td>
                         <div class="d-flex align-items-center gap-2">
-                            <div class="sms-avatar">{{ strtoupper(mb_substr($r->name ?: $r->phone, 0, 1)) }}</div>
-                            <div><div class="fw-semibold small">{{ $r->name }}</div><div class="small text-muted">{{ $r->phone }}</div></div>
+                            <div class="sms-avatar">{{ strtoupper(mb_substr($r->name ?: (string) $r->phone, 0, 1)) }}</div>
+                            @php $autoNums = $r->isAuto() ? $r->phones() : null; @endphp
+                            <div><div class="fw-semibold small">{{ $r->name }}</div>
+                                @if ($autoNums !== null)
+                                    <div class="small {{ $autoNums ? 'text-success' : 'text-danger' }}" title="{{ implode(', ', $autoNums) }}"><i class="ri-user-shared-line"></i> Auto · {{ count($autoNums) }} manager number{{ count($autoNums) === 1 ? '' : 's' }}{{ $autoNums ? '' : ' (add mobile on users)' }}</div>
+                                @else
+                                    <div class="small text-muted">{{ $r->phone }}</div>
+                                @endif
+                            </div>
                         </div>
                     </td>
                     <td class="small">
@@ -280,7 +296,7 @@
                         @elseif ($r->scope === 'region')<span class="badge bg-info-subtle text-info-emphasis">Regional Manager</span>
                         @else<span class="badge bg-warning-subtle text-warning-emphasis">Warehouse Manager</span>@endif
                         @if ($r->scope !== 'all')<div class="text-muted mt-1">{{ $r->scopeText() }}</div>@endif
-                        <div class="text-muted mt-1"><i class="ri-calendar-check-line"></i> {{ count($r->days()) === 7 ? 'Every day' : implode(', ', array_map(fn ($n) => AMR::DAYS[$n], $r->days())) }} · {{ implode(', ', array_map($t12, $r->reportTimes())) }}</div>
+                        <div class="text-muted mt-1"><i class="ri-calendar-check-line"></i> {{ count($r->days()) === 7 ? 'Every day' : implode(', ', array_map(fn ($n) => AMR::DAYS[$n], $r->days())) }}</div>
                     </td>
                     @foreach ($types as $k => $t)
                         <td class="text-center">
@@ -296,7 +312,7 @@
                     </td>
                     <td class="text-end pe-3 text-nowrap">
                         <button type="button" class="btn btn-sm btn-light js-edit" title="Edit" @disabled(!$canManage)
-                            data-r="{{ json_encode(['name' => $r->name, 'phone' => $r->phone, 'scope' => $r->scope, 'warehouse_ids' => $r->warehouse_ids ?? [], 'region_names' => $r->region_names ?? [], 'types' => $r->types(), 'times' => $r->reportTimes(), 'days' => $r->days(), 'url' => route('sms.recipients.update', $r)]) }}"><i class="ri-edit-line"></i></button>
+                            data-r="{{ json_encode(['name' => $r->name, 'phone' => $r->phone, 'scope' => $r->scope, 'warehouse_ids' => $r->warehouse_ids ?? [], 'region_names' => $r->region_names ?? [], 'types' => $r->types(), 'days' => $r->days(), 'url' => route('sms.recipients.update', $r)]) }}"><i class="ri-edit-line"></i></button>
                         <form method="POST" action="{{ route('sms.recipients.destroy', $r) }}" class="d-inline" onsubmit="return confirm('Remove {{ $r->name }}?')">@csrf @method('DELETE')
                             <button class="btn btn-sm btn-light text-danger" title="Remove" @disabled(!$canManage)><i class="ri-delete-bin-line"></i></button></form>
                     </td>
@@ -332,24 +348,6 @@
             </table>
         </div>
         <div class="small text-muted mb-3">Each person gets SMS only for their own warehouses / region. Change hours in <a href="{{ route('sms.index', ['tab' => 'settings']) }}">Timings</a>, and who gets what in <a href="{{ route('sms.index', ['tab' => 'recipients']) }}">Recipients</a>.</div>
-        <h6>FRS summary — next scheduled SMS (7 days)</h6>
-        <div class="table-responsive">
-            <table class="table table-sm sms-table align-middle">
-                <thead><tr><th>When</th><th>To</th><th>Data of</th><th>Covers</th></tr></thead>
-                <tbody>
-                @forelse ($upcoming as $u)
-                    <tr>
-                        <td class="text-nowrap fw-semibold">{{ $u['at']->isToday() ? 'Today' : ($u['at']->isTomorrow() ? 'Tomorrow' : $u['at']->format('D d M')) }}, {{ $u['at']->format('h:i A') }}</td>
-                        <td>{{ $u['r']->name }} <span class="text-muted">· {{ $u['r']->phone }}</span></td>
-                        <td class="small">{{ $u['r']->scopeText() }}</td>
-                        <td class="small">{{ $u['from']->format('d M h:i A') }} → {{ $u['to']->format('d M h:i A') }}</td>
-                    </tr>
-                @empty
-                    <tr><td colspan="4" class="text-center text-muted py-4">No scheduled SMS. Add a recipient with "Scheduled" on.</td></tr>
-                @endforelse
-                </tbody>
-            </table>
-        </div>
     @endif
 
     {{-- ── Timings ─────────────────────────────────────────────── --}}
@@ -424,12 +422,11 @@ function filterBox(inp, id) {
     const q = inp.value.toLowerCase();
     document.querySelectorAll('#' + id + ' .form-check').forEach(el => el.style.display = el.textContent.toLowerCase().includes(q) ? '' : 'none');
 }
-function addTime(value) {
-    const box = document.getElementById('rcpTimes');
-    if (box.querySelectorAll('input').length >= 6) return;
-    const i = Object.assign(document.createElement('input'), { type: 'time', name: 'times[]', className: 'form-control form-control-sm', value: value || '' });
-    i.style.width = '120px';
-    box.insertBefore(i, box.lastElementChild);
+/** Select / clear every option of a multi-select (only the ones the filter shows). */
+function selectAllOpts(id, on) {
+    const sel = document.getElementById(id);
+    [...sel.options].forEach(o => { if (!o.hidden) o.selected = on; });
+    sel.dispatchEvent(new Event('change'));
 }
 (function () {
     const msg = document.getElementById('smsMsg');
@@ -448,21 +445,28 @@ function addTime(value) {
             document.getElementById('rcpWh').classList.toggle('d-none', scope.value !== 'warehouse');
             document.getElementById('rcpRg').classList.toggle('d-none', scope.value !== 'region');
             help.textContent = help.dataset[scope.value] || '';
+            // Warehouse / Regional Manager: number optional (managers' own numbers); All warehouses: required.
+            const manual = scope.value === 'all', ph = document.getElementById('rcpPhoneHelp');
+            document.getElementById('rcpPhones').required = manual;
+            document.getElementById('rcpPhoneOpt').textContent = manual ? '' : '(optional)';
+            ph.textContent = manual ? ph.dataset.manual : ph.dataset.auto;
         };
         scope.addEventListener('change', sync); sync();
+        const wh = document.getElementById('whSelect'), whCount = document.getElementById('whCount');
+        const syncCount = () => whCount.textContent = [...wh.selectedOptions].length;
+        wh.addEventListener('change', syncCount); syncCount();
 
         document.querySelectorAll('.js-edit').forEach(btn => btn.addEventListener('click', () => {
             const r = JSON.parse(btn.dataset.r), f = document.getElementById('rcpForm');
             f.action = r.url;
-            f.phones.value = r.phone; f.name.value = r.name || ''; scope.value = r.scope; sync();
+            f.phones.value = r.phone || ''; f.name.value = r.name || ''; scope.value = r.scope; sync();
             [...f.querySelector('[name="warehouse_ids[]"]').options].forEach(o => o.selected = r.warehouse_ids.includes(+o.value));
             [...f.querySelector('[name="region_names[]"]').options].forEach(o => o.selected = r.region_names.includes(o.value));
             f.querySelectorAll('.rcp-type').forEach(c => c.checked = r.types.includes(c.value));
-            document.querySelectorAll('#rcpTimes input').forEach(i => i.remove());
-            r.times.forEach(t => addTime(t));
             f.querySelectorAll('.rcp-day').forEach(c => c.checked = r.days.includes(+c.value));
             document.getElementById('rcpFormTitle').textContent = 'Edit ' + (r.name || r.phone);
-            document.getElementById('rcpPhoneHelp').textContent = 'One 10-digit number.';
+            if (r.scope === 'all') document.getElementById('rcpPhoneHelp').textContent = 'One 10-digit number.';
+            syncCount();
             document.getElementById('rcpSave').textContent = 'Save changes';
             document.getElementById('rcpCancel').classList.remove('d-none');
             f.scrollIntoView({ behavior: 'smooth' });
