@@ -79,7 +79,9 @@ class AlertSmsService
             $text = self::cameraText($alert);
             foreach (SmsRecipient::for($alert->type) as $r) {
                 if ($r->allowsWarehouse($alert->warehouse_code, $alert->warehouse_name)) {
-                    $this->sms->send($r->phone, $text, 'camera_alert', $r->id);
+                    foreach ($r->phones() as $phone) {
+                        $this->sms->send($phone, $text, 'camera_alert', $r->id);
+                    }
                 }
             }
         } catch (\Throwable $e) {
@@ -97,7 +99,10 @@ class AlertSmsService
             foreach (SmsRecipient::for('device_offline') as $r) {
                 $mine = array_values(array_filter($alerts, fn (CameraAlert $a) => $r->allowsWarehouse($a->warehouse_code, $a->warehouse_name)));
                 if ($mine !== []) {
-                    $this->sms->send($r->phone, self::deviceText($mine), 'device_offline', $r->id);
+                    $text = self::deviceText($mine);
+                    foreach ($r->phones() as $phone) {
+                        $this->sms->send($phone, $text, 'device_offline', $r->id);
+                    }
                 }
             }
         } catch (\Throwable $e) {
