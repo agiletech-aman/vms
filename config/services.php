@@ -45,7 +45,12 @@ return [
     'password'   => env('LEEWAY_SMS_PASSWORD'),
     'senderid'   => env('LEEWAY_SMS_SENDERID'),
     'peid'       => env('LEEWAY_SMS_PEID'),
-    // The one approved DLT template (all SMS use it, see SmsSender::TEMPLATE).
+    // Approved DLT templates (text in SmsSender); the id is picked from the SMS text.
+    'template_ids' => [
+        'device'    => env('SMS_TEMPLATE_DEVICE') ?: '1777179802156197358',    // CWC Device Offline
+        'detection' => env('SMS_TEMPLATE_DETECTION') ?: '1777179811064875284', // CWC Detection Alert
+    ],
+    // Used only when a text matches neither template.
     'contentid'  => env('LEEWAY_SMS_CONTENTID') ?: '1777179802156197358',
     'tm_id'      => env('LEEWAY_SMS_TMID'),
     'max_length'     => 160,

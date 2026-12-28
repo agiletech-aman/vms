@@ -16,10 +16,42 @@ class SmsSender
     public const MAX = 160;
 
     /**
-     * The one approved DLT template (Template ID in LEEWAY_SMS_CONTENTID). Every SMS uses it,
-     * so the text must match it exactly: three variables, each at most 30 characters.
+     * Approved DLT templates. The SMS text must match one exactly; each variable is at most 30 characters.
+     * The template id sent with an SMS is picked from its text (templateIdFor), so test / manual SMS work too.
+     *  - device:    "CWC Device Offline"   (config services.leeway_sms.template_ids.device)
+     *  - detection: "CWC Detection Alert"  (config services.leeway_sms.template_ids.detection)
      */
     public const TEMPLATE = 'Dear User, %s at %s is offline since %s. Check power/network and update the reason on alerts page. CWCSMS';
+
+    public const DETECTION_TEMPLATE = 'Dear User, %s detected at %s. Please check the alert and update the reason on portal. CWCSMS';
+
+    /** Fills the detection template: "$what detected at $where"; the place may carry the time when it fits. */
+    public static function detection(string $what, string $where, ?string $at = null): string
+    {
+        $where = self::squash($where);
+        if ($at !== null && mb_strlen($where . ', ' . $at) <= self::VAR_MAX) {
+            $where .= ', ' . $at;
+        }
+        $room = self::MAX - mb_strlen(sprintf(self::DETECTION_TEMPLATE, '', ''));
+        $where = self::cut($where, self::VAR_MAX);
+        $what = self::cut($what, min(self::VAR_MAX, $room - mb_strlen($where)));
+
+        return sprintf(self::DETECTION_TEMPLATE, $what, $where);
+    }
+
+    /** DLT template id for this text: the template it matches, else the default content id. */
+    public static function templateIdFor(string $message): ?string
+    {
+        $ids = (array) config('services.leeway_sms.template_ids', []);
+        foreach (['detection' => self::DETECTION_TEMPLATE, 'device' => self::TEMPLATE] as $key => $tpl) {
+            $re = '/^' . str_replace('%s', '.{1,' . self::VAR_MAX . '}', preg_quote($tpl, '/')) . '$/u';
+            if (!empty($ids[$key]) && preg_match($re, $message)) {
+                return (string) $ids[$key];
+            }
+        }
+
+        return config('services.leeway_sms.contentid') ?: null;
+    }
 
     public const VAR_MAX = 30;
 
@@ -70,7 +102,7 @@ class SmsSender
                 'message'   => $message,
                 'senderid'  => $cfg['senderid'],
                 'peid'      => $cfg['peid'],
-                'contentid' => $cfg['contentid'], // one approved template for every SMS
+                'contentid' => self::templateIdFor($message), // id of the approved template the text matches
                 'tm_id'     => $cfg['tm_id'],
             ];
             // What the test section shows: everything except the password.

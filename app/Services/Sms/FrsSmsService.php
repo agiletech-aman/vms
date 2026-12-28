@@ -54,17 +54,17 @@ class FrsSmsService
         if (count($logs) === 1) {
             $camera = trim((string) ($logs[0]['camera_label'] ?? ''));
 
-            return SmsSender::template('Unknown face' . ($camera !== '' ? " ({$camera})" : ''), $places[0] ?? 'your warehouse', $since);
+            return SmsSender::detection('Unknown face' . ($camera !== '' ? " ({$camera})" : ''), $places[0] ?? 'your warehouse', $since);
         }
 
-        return SmsSender::template(count($logs) . ' unknown faces', implode(', ', $places) ?: 'your warehouses', $since);
+        return SmsSender::detection(count($logs) . ' unknown faces', implode(', ', $places) ?: 'your warehouses', $since);
     }
 
     /** "Dear User, FRS Known 12 Unknown 3 at SHAMLI is offline since 23 Dec 10:00 AM. ..." (the one approved template) */
     public static function reportText(string $place, CarbonImmutable $from, CarbonImmutable $to, int $known, int $unknown): string
     {
         // Template: "FRS Known 12 Unknown 3" at place ... since start of the window.
-        return SmsSender::template("FRS Known {$known} Unknown {$unknown}", $place, $from->format('d M h:i A'));
+        return SmsSender::detection("FRS Known {$known} Unknown {$unknown}", $place);
     }
 
     /** Sends the instant SMS for these new unknown-face logs. @return int SMS sent */
