@@ -265,6 +265,23 @@ class AlertManagementController extends Controller
         $code  = $request->query('warehouse_code');
         $codes = is_string($code) && trim($code) !== '' ? [strtoupper(trim($code))] : null;
 
+        // WH code -> CWC code (sensor master feed). Alerts store the WH code; an unmapped sensor device
+        // alert stores "CWC-<cwc code>", so its CWC code is read from the alert code itself.
+        $cwcMap = app(\App\Http\Controllers\Api\WarehouseApiController::class)->cwcCodeMap();
+        $cwcOf  = fn (?string $wh) => $cwcMap[strtoupper((string) $wh)]
+            ?? (str_starts_with(strtoupper((string) $wh), 'CWC-') ? substr((string) $wh, 4) : null);
+
+        // ?cwc_code= works like ?warehouse_code= (both given: alerts must match both).
+        $cwc = $request->query('cwc_code');
+        if (is_string($cwc) && trim($cwc) !== '') {
+            $cwc = strtoupper(trim($cwc));
+            $byCwc = array_merge(
+                array_keys(array_filter($cwcMap, fn ($c) => strtoupper($c) === $cwc)),
+                ['CWC-' . $cwc]
+            );
+            $codes = $codes === null ? $byCwc : array_values(array_intersect($codes, $byCwc));
+        }
+
         $camera = self::scoped(CameraAlert::query(), $codes)
             ->whereIn('type', ['fire', 'smoke', 'rodent', ...self::DEVICE_TYPES])
             ->groupBy('warehouse_code', 'type')
@@ -289,7 +306,7 @@ class AlertManagementController extends Controller
             $c = ['open' => (int) $row->open, 'closed' => (int) $row->closed];
             $c['total'] = $c['open'] + $c['closed'];
             $wh = &$warehouses[$row->warehouse_code];
-            $wh ??= ['warehouse_code' => $row->warehouse_code, 'warehouse_name' => null, 'total' => $zero(), 'types' => []];
+            $wh ??= ['warehouse_code' => $row->warehouse_code, 'cwc_code' => $cwcOf($row->warehouse_code), 'warehouse_name' => null, 'total' => $zero(), 'types' => []];
             $wh['warehouse_name'] ??= $row->warehouse_name;
             $wh['types'][$row->type] = $c;
             foreach ($c as $k => $v) {
@@ -311,7 +328,8 @@ class AlertManagementController extends Controller
 
         return response()->json([
             'status'         => true,
-            'warehouse_code' => $codes[0] ?? null,
+            'warehouse_code' => is_string($code) && trim($code) !== '' ? strtoupper(trim($code)) : null,
+            'cwc_code'       => is_string($cwc) && $cwc !== '' ? $cwc : null,
             'total'          => $total,
             'by_type'        => $byType,
             'warehouse_count' => $warehouses->count(),

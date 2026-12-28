@@ -413,6 +413,23 @@ class WarehouseApiController extends Controller
         };
     }
 
+    /**
+     * WH code (WH070) -> CWC code, from the sensor master feed (same cached feed as /api/sensor-devices).
+     * Empty array if the feed is not reachable, so callers can still answer.
+     */
+    public function cwcCodeMap(): array
+    {
+        try {
+            return collect($this->sensorFeed())
+                ->filter(fn ($s) => !empty($s['cwcCode']) && !empty($s['warehouseCode']))
+                ->mapWithKeys(fn ($s) => [strtoupper((string) $s['warehouseCode']) => (string) $s['cwcCode']])
+                ->all();
+        } catch (\Throwable $e) {
+            report($e);
+            return [];
+        }
+    }
+
     private function upstreamError(string $source, \Throwable $e): JsonResponse
     {
         report($e);
