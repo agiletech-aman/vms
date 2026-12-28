@@ -276,7 +276,7 @@
                     </a>
                     <ul class="sub-menu {{ $nmsActive ? 'mm-show' : '' }}">
                         <li class="{{ $currentRoute === 'nms.pages.dashboard' ? 'mm-active' : '' }}">
-                            <a href="{{ route('nms.pages.dashboard') }}"><i class="ri-dashboard-3-line"></i> Dashboard</a>
+                            <a href="{{ route('nms.pages.dashboard') }}"><i class="ri-dashboard-line"></i> Dashboard</a>
                         </li>
                         <li class="{{ str_starts_with($currentRoute, 'nms.pages.warehouse') || str_starts_with($currentRoute, 'nms.pages.region') ? 'mm-active' : '' }}">
                             <a href="{{ route('nms.pages.warehouses') }}"><i class="ri-building-2-line"></i> Warehouses</a>
@@ -362,8 +362,8 @@
                         <span>User Management</span>
                     </a>
                     <ul class="sub-menu">
-                        <li><a href="{{ route('users.index') }}">All Users</a></li>
-                        <li><a href="{{ route('users.create') }}">Create User</a></li>
+                        <li><a href="{{ route('users.index') }}"><i class="ri-group-line"></i> All Users</a></li>
+                        <li><a href="{{ route('users.create') }}"><i class="ri-user-add-line"></i> Create User</a></li>
                     </ul>
                 </li>
                 <li class="{{ $currentRoute === 'roles-permissions.index' ? 'sb-active' : '' }}">
