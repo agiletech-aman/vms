@@ -2,30 +2,25 @@
     $amActive = $currentRoute === 'alert.management';
     $amType   = $amActive ? request()->route('type') : null;
     $amItems  = [
-        'fire'   => ['Fire',   'ri-fire-line'],
-        'rodent' => ['Rodent', 'ri-bug-line'],
-        'smoke'  => ['Smoke',  'ri-mist-fill'],
-        'co2'    => ['CO2',    'ri-cloud-line'],
-        'ph3'    => ['PH3',    'ri-flask-line'],
-        'devices' => ['Devices', 'ri-router-line'],
+        'fire'    => ['Fire Alerts',    'ri-fire-line',   'text-danger'],
+        'rodent'  => ['Rodent Alerts',  'ri-bug-line',    'text-warning'],
+        'smoke'   => ['Smoke Alerts',   'ri-mist-fill',   'text-secondary'],
+        'co2'     => ['CO2 Alerts',     'ri-cloud-line',  'text-info'],
+        'ph3'     => ['PH3 Alerts',     'ri-flask-line',  'text-purple'],
+        'devices' => ['Device Alerts',  'ri-router-line', 'text-primary'],
     ];
     $amItems = array_filter($amItems, fn ($i, $type) => $type === 'devices'
         ? \App\Http\Controllers\AlertManagementController::allowedDeviceTypes() !== []
         : auth()->user()->can('view_am_' . $type), ARRAY_FILTER_USE_BOTH);
 @endphp
 @if($amItems && auth()->user()->can('view_alert_management'))
-
-<li class="{{ $amActive ? 'mm-active' : '' }}">
-    <a href="javascript:void(0);" class="has-arrow waves-effect {{ $amActive ? 'active' : '' }}">
-        <i class="ri-alarm-warning-line text-danger"></i>
-        <span>Alert Management</span>
+{{-- Alert Management modules listed directly (no dropdown) --}}
+@foreach($amItems as $type => [$label, $icon, $color])
+<li class="{{ $amType === $type ? 'sb-active mm-active' : '' }}">
+    <a href="{{ route('alert.management', $type) }}" class="waves-effect {{ $amType === $type ? 'active' : '' }}">
+        <i class="{{ $icon }} {{ $color }}"></i>
+        <span>{{ $label }}</span>
     </a>
-    <ul class="sub-menu {{ $amActive ? 'mm-show' : '' }}">
-        @foreach($amItems as $type => [$label, $icon])
-        <li class="{{ $amType === $type ? 'mm-active' : '' }}">
-            <a href="{{ route('alert.management', $type) }}"><i class="{{ $icon }}"></i> {{ $label }}</a>
-        </li>
-        @endforeach
-    </ul>
 </li>
+@endforeach
 @endif

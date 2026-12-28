@@ -19,7 +19,7 @@
 <li class="{{ $commRoute === 'alert-mails.info' ? 'sb-active' : '' }}">
     <a href="{{ route('alert-mails.info') }}" class="waves-effect">
         <i class="ri-mail-send-line text-warning"></i>
-        <span>Mail Schedule</span>
+        <span>Schedule</span>
     </a>
 </li>
 @endif
