@@ -68,11 +68,11 @@ class SmsController extends Controller
             'alertsInfo' => \App\Models\SmsSetting::query()->leftJoin('users', 'users.id', '=', 'sms_settings.alerts_changed_by')
                 ->first(['sms_settings.alerts_changed_at', 'users.name']),
             'configured' => !empty($cfg['username']) && !empty($cfg['password']) && !empty($cfg['senderid']),
-            'cfg'        => array_intersect_key($cfg, array_flip(['url', 'username', 'senderid', 'peid', 'contentid', 'tm_id'])),
+            'cfg'        => array_intersect_key($cfg, array_flip(['url', 'username', 'senderid', 'peid', 'contentid', 'tm_id', 'template_ids'])),
             'warehouses' => DB::table('warehouses')->orderBy('warehouse')->get(['id', 'warehouse']),
             'regions'    => app(\App\Services\RegionResolverService::class)->regions(),
             'samples'    => [
-                'test'         => \App\Services\Sms\SmsSender::template('Test SMS', 'CWC', $now->format('d M h:i A')),
+                'test'         => \App\Services\Sms\SmsSender::detection('Test SMS', 'CWC'),
                 'unknown_face' => FrsSmsService::unknownFaceText([['warehouse' => 'SHAMLI', 'camera_label' => 'G1 Gate Cam', 'timestamp' => $now->format('Y-m-d H:i:s')]]),
                 'frs_report'   => FrsSmsService::reportText('SHAMLI', $now->setTime(10, 0), $now->setTime(18, 0), 12, 3),
                 'camera_alert' => \App\Services\Sms\AlertSmsService::cameraText(new \App\Models\CameraAlert(['type' => 'fire', 'warehouse_name' => 'SHAMLI', 'device_label' => 'G1 Cam 3', 'first_seen_at' => $now])),

@@ -147,7 +147,8 @@
                     <div><span>Sender ID</span><b>{{ $cfg['senderid'] ?: '—' }}</b></div>
                     <div><span>PE ID (Entity)</span><b>{{ $cfg['peid'] ?: '—' }}</b></div>
                     <div><span>TM ID</span><b>{{ $cfg['tm_id'] ?: '—' }}</b></div>
-                    <div><span>Template ID (all SMS)</span><b>{!! $cfg['contentid'] ? e($cfg['contentid']) : '<span class="text-danger">not set</span>' !!}</b></div>
+                    <div><span>Template · Detection (fire / smoke / rodent / face / FRS)</span><b>{{ $cfg['template_ids']['detection'] ?? '—' }}</b></div>
+                    <div><span>Template · Device offline</span><b>{{ $cfg['template_ids']['device'] ?? '—' }}</b></div>
                 </div>
             </div>
 

@@ -37,7 +37,8 @@ class AlertSmsService
         $at = CarbonImmutable::parse($alert->first_seen_at ?? now())->setTimezone(SmsSetting::TZ);
         $cam = trim((string) $alert->device_label);
 
-        return SmsSender::template(ucfirst($alert->type) . ' alert' . ($cam !== '' ? " ({$cam})" : ''),
+        // Detection template: "Fire (G1 Cam 3) detected at SHAMLI, 24 Dec 04:06 PM"
+        return SmsSender::detection(ucfirst($alert->type) . ($cam !== '' ? " ({$cam})" : ''),
             $alert->warehouse_name ?: $alert->warehouse_code, $at->format('d M h:i A'));
     }
 
