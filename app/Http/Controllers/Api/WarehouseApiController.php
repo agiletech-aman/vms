@@ -414,20 +414,46 @@ class WarehouseApiController extends Controller
     }
 
     /**
-     * WH code (WH070) -> CWC code, from the sensor master feed (same cached feed as /api/sensor-devices).
-     * Empty array if the feed is not reachable, so callers can still answer.
+     * CWC code lookups for alerts: ['wh' => [WH070 => cwc], 'name' => [NORMALISED NAME => cwc]].
+     * Sources: sensor master feed (WH code <-> CWC code), then NMS warehouses (warehouse_code there is
+     * the CWC code) joined to warehouse_id_maps (nms_id -> location_id -> WH code), and NMS names as the
+     * last fallback. Any source that is down is skipped, so callers can still answer.
      */
     public function cwcCodeMap(): array
     {
+        $byWh = [];
         try {
-            return collect($this->sensorFeed())
-                ->filter(fn ($s) => !empty($s['cwcCode']) && !empty($s['warehouseCode']))
-                ->mapWithKeys(fn ($s) => [strtoupper((string) $s['warehouseCode']) => (string) $s['cwcCode']])
-                ->all();
+            foreach ($this->sensorFeed() as $s) {
+                if (!empty($s['cwcCode']) && !empty($s['warehouseCode'])) {
+                    $byWh[strtoupper((string) $s['warehouseCode'])] = (string) $s['cwcCode'];
+                }
+            }
         } catch (\Throwable $e) {
             report($e);
-            return [];
         }
+
+        $byName = [];
+        $nms = collect(app(\App\Services\NmsService::class)->getWarehouses())
+            ->filter(fn ($w) => is_array($w) && !empty($w['warehouse_code']));
+        if ($nms->isNotEmpty()) {
+            $loc = DB::table('warehouse_id_maps')->whereNotNull('location_id')->pluck('location_id', 'nms_id');
+            foreach ($nms as $w) {
+                $cwc = (string) $w['warehouse_code'];
+                if (isset($loc[$w['warehouse_id'] ?? null])) {
+                    $byWh['WH' . str_pad((string) $loc[$w['warehouse_id']], 3, '0', STR_PAD_LEFT)] ??= $cwc;
+                }
+                if (!empty($w['warehouse_name'])) {
+                    $byName[self::normName($w['warehouse_name'])] = $cwc;
+                }
+            }
+        }
+
+        return ['wh' => $byWh, 'name' => $byName];
+    }
+
+    public static function normName(?string $name): string
+    {
+        return preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $name));
     }
 
     private function upstreamError(string $source, \Throwable $e): JsonResponse
