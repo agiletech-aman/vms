@@ -258,12 +258,11 @@ class AlertManagementController extends Controller
     /**
      * JSON: alert counts warehouse-wise (open / closed per type), like the Alert Management pages.
      * Open = not closed yet (camera / device: Pending; CO2 / PH3: open or action taken). No "acknowledged".
-     * API (routes/api.php, no login): every warehouse, or ?warehouse_code=WH070 for one.
+     * API (routes/api.php, no login): every warehouse, or ?cwc_code=1721 for one.
      */
     public function counts(Request $request): JsonResponse
     {
-        $code  = $request->query('warehouse_code');
-        $codes = is_string($code) && trim($code) !== '' ? [strtoupper(trim($code))] : null;
+        $codes = null;
 
         // WH code -> CWC code (sensor master feed). Alerts store the WH code; an unmapped sensor device
         // alert stores "CWC-<cwc code>", so its CWC code is read from the alert code itself.
@@ -271,7 +270,7 @@ class AlertManagementController extends Controller
         $cwcOf  = fn (?string $wh) => $cwcMap[strtoupper((string) $wh)]
             ?? (str_starts_with(strtoupper((string) $wh), 'CWC-') ? substr((string) $wh, 4) : null);
 
-        // ?cwc_code= works like ?warehouse_code= (both given: alerts must match both).
+        // ?cwc_code= picks one warehouse (all its WH codes + unmapped "CWC-<code>" alerts).
         $cwc = $request->query('cwc_code');
         if (is_string($cwc) && trim($cwc) !== '') {
             $cwc = strtoupper(trim($cwc));
@@ -279,7 +278,7 @@ class AlertManagementController extends Controller
                 array_keys(array_filter($cwcMap, fn ($c) => strtoupper($c) === $cwc)),
                 ['CWC-' . $cwc]
             );
-            $codes = $codes === null ? $byCwc : array_values(array_intersect($codes, $byCwc));
+            $codes = $byCwc;
         }
 
         $camera = self::scoped(CameraAlert::query(), $codes)
@@ -306,7 +305,7 @@ class AlertManagementController extends Controller
             $c = ['open' => (int) $row->open, 'closed' => (int) $row->closed];
             $c['total'] = $c['open'] + $c['closed'];
             $wh = &$warehouses[$row->warehouse_code];
-            $wh ??= ['warehouse_code' => $row->warehouse_code, 'cwc_code' => $cwcOf($row->warehouse_code), 'warehouse_name' => null, 'total' => $zero(), 'types' => []];
+            $wh ??= ['cwc_code' => $cwcOf($row->warehouse_code), 'warehouse_name' => null, 'total' => $zero(), 'types' => []];
             $wh['warehouse_name'] ??= $row->warehouse_name;
             $wh['types'][$row->type] = $c;
             foreach ($c as $k => $v) {
@@ -323,12 +322,11 @@ class AlertManagementController extends Controller
                 $w['types'] = array_intersect_key(array_merge(array_flip($types), $w['types']), $w['types']);
                 return $w;
             })
-            ->sortBy(fn ($w) => strtolower($w['warehouse_name'] ?? $w['warehouse_code']))
+            ->sortBy(fn ($w) => strtolower($w['warehouse_name'] ?? (string) $w['cwc_code']))
             ->values();
 
         return response()->json([
             'status'         => true,
-            'warehouse_code' => is_string($code) && trim($code) !== '' ? strtoupper(trim($code)) : null,
             'cwc_code'       => is_string($cwc) && $cwc !== '' ? $cwc : null,
             'total'          => $total,
             'by_type'        => $byType,
