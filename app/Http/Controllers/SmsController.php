@@ -118,11 +118,46 @@ class SmsController extends Controller
             ->with($ok === count($phones) ? 'success' : 'error', "{$ok} of " . count($phones) . ' SMS sent.');
     }
 
+    /** Adds one entry per mobile number (several at once, like Alert Mail e-mails). */
     public function storeRecipient(Request $request)
     {
-        SmsRecipient::create($this->recipientData($request));
+        $phones = $this->phones($request);
+        $data = $this->recipientData($request);
+        foreach ($phones as $phone) {
+            SmsRecipient::create(['phone' => $phone, 'name' => $data['name'] ?: $phone] + $data);
+        }
 
-        return redirect()->route('sms.index', ['tab' => 'recipients'])->with('success', 'Recipient added.');
+        return redirect()->route('sms.index', ['tab' => 'recipients'])
+            ->with('success', count($phones) === 1 ? 'Recipient added.' : count($phones) . ' recipients added.');
+    }
+
+    /** Activate / deactivate / delete the selected recipients. */
+    public function bulkRecipients(Request $request)
+    {
+        $data = $request->validate([
+            'action' => ['required', Rule::in(['activate', 'deactivate', 'delete'])],
+            'ids'    => 'required|array|max:1000',
+            'ids.*'  => 'integer',
+        ]);
+        $q = SmsRecipient::whereIn('id', $data['ids']);
+        $n = $data['action'] === 'delete' ? $q->delete() : $q->update(['active' => $data['action'] === 'activate']);
+
+        return redirect()->route('sms.index', ['tab' => 'recipients'])->with('success', "{$n} recipient(s) " . ($data['action'] === 'delete' ? 'removed.' : $data['action'] . 'd.'));
+    }
+
+    /** @return string[] 10-digit numbers from the "phones" field (comma / space / new line separated) */
+    private function phones(Request $request, bool $single = false): array
+    {
+        $raw = preg_split('/[\s,;]+/', (string) $request->input('phones', $request->input('phone', '')), -1, PREG_SPLIT_NO_EMPTY);
+        $phones = array_values(array_unique(array_map(fn ($p) => substr(preg_replace('/\D/', '', $p), -10), $raw)));
+        $bad = array_filter($phones, fn ($p) => !preg_match('/^[6-9]\d{9}$/', $p));
+        if ($phones === [] || $bad || ($single && count($phones) !== 1)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['phones' => $single
+                ? 'Enter one valid 10-digit mobile number.'
+                : 'Enter valid 10-digit mobile numbers' . ($bad ? ' (wrong: ' . implode(', ', $bad) . ')' : '') . '.']);
+        }
+
+        return $phones;
     }
 
     public function updateRecipient(Request $request, SmsRecipient $recipient)
@@ -139,7 +174,9 @@ class SmsController extends Controller
 
             return back()->with('success', 'Updated.');
         }
-        $recipient->update($this->recipientData($request));
+        $phone = $this->phones($request, true)[0];
+        $data = $this->recipientData($request);
+        $recipient->update(['phone' => $phone, 'name' => $data['name'] ?: $phone] + $data);
 
         return redirect()->route('sms.index', ['tab' => 'recipients'])->with('success', 'Recipient updated.');
     }
@@ -196,8 +233,7 @@ class SmsController extends Controller
     private function recipientData(Request $request): array
     {
         $data = $request->validate([
-            'name'            => 'required|string|max:255',
-            'phone'           => ['required', 'regex:/^[6-9]\d{9}$/'],
+            'name'            => 'nullable|string|max:255',
             'scope'           => ['required', Rule::in(array_keys(SmsRecipient::SCOPES))],
             'warehouse_ids'   => 'required_if:scope,warehouse|array',
             'warehouse_ids.*' => 'integer|exists:warehouses,id',
@@ -210,7 +246,6 @@ class SmsController extends Controller
             'times'           => 'nullable|array|max:6',
             'times.*'         => 'nullable|date_format:H:i',
         ], [
-            'phone.regex' => 'Enter a valid 10-digit mobile number.',
             'warehouse_ids.required_if' => 'Select at least one warehouse.',
             'region_names.required_if'  => 'Select at least one region.',
         ]);
@@ -218,8 +253,7 @@ class SmsController extends Controller
         $days = array_values(array_unique(array_map('intval', $data['days'] ?? [])));
 
         return [
-            'name'          => $data['name'],
-            'phone'         => $data['phone'],
+            'name'          => trim((string) ($data['name'] ?? '')),
             'scope'         => $data['scope'],
             'warehouse_ids' => $data['scope'] === AlertMailRecipient::SCOPE_WAREHOUSE ? array_map('intval', $data['warehouse_ids'] ?? []) : null,
             'region_names'  => $data['scope'] === AlertMailRecipient::SCOPE_REGION ? array_values($data['region_names'] ?? []) : null,

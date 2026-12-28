@@ -294,6 +294,7 @@ Route::middleware(['auth'])->prefix('sms')->name('sms.')->group(function () {
     Route::post('/alerts-toggle', [\App\Http\Controllers\SmsController::class, 'toggleAlerts'])->middleware('permission:send_sms')->name('alerts.toggle');
     Route::post('/test', [\App\Http\Controllers\SmsController::class, 'test'])->middleware('permission:send_sms')->name('test');
     Route::post('/recipients', [\App\Http\Controllers\SmsController::class, 'storeRecipient'])->middleware('permission:send_sms')->name('recipients.store');
+    Route::post('/recipients/bulk', [\App\Http\Controllers\SmsController::class, 'bulkRecipients'])->middleware('permission:send_sms')->name('recipients.bulk');
     Route::post('/recipients/{recipient}', [\App\Http\Controllers\SmsController::class, 'updateRecipient'])->middleware('permission:send_sms')->name('recipients.update');
     Route::delete('/recipients/{recipient}', [\App\Http\Controllers\SmsController::class, 'destroyRecipient'])->middleware('permission:send_sms')->name('recipients.destroy');
     Route::post('/recipients/{recipient}/report-now', [\App\Http\Controllers\SmsController::class, 'sendReportNow'])->middleware('permission:send_sms')->name('recipients.report-now');

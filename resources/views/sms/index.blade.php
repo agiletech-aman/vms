@@ -32,6 +32,7 @@
 .sms-kv-grid b { font-weight: 600; color: #0f172a; }
 .sms-fmt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
 .sms-fmt-grid .sms-preview { margin: 0; font-size: 12.5px; max-width: none; }
+.sms-avatar { width: 32px; height: 32px; border-radius: 50%; background: #e0e7ff; color: #3730a3; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex-shrink: 0; }
 </style>
 
 <div class="container-fluid py-3">
@@ -94,7 +95,6 @@
                                 <option value="camera_alert" data-text="{{ $samples['camera_alert'] }}">Fire / Smoke / Rodent</option>
                                 <option value="device_offline" data-text="{{ $samples['device_offline'] }}">Device offline</option>
                                 <option value="unknown_face" data-text="{{ $samples['unknown_face'] }}">Unknown face</option>
-                                <option value="frs_report" data-text="{{ $samples['frs_report'] }}">FRS summary</option>
                             </select></div>
                     </div>
                     <label class="form-label small fw-semibold mb-1">Message</label>
@@ -155,7 +155,7 @@
             <div class="sms-box">
                 <div class="sms-box-head"><i class="ri-chat-3-line"></i> Message formats <span class="text-muted small fw-normal ms-1">· long names are shortened, an SMS never passes 160</span></div>
                 <div class="sms-fmt-grid">
-                    @foreach ([['camera_alert', 'Fire / Smoke / Rodent', 'instant'], ['device_offline', 'Device offline', 'instant · many devices = 1 SMS'], ['unknown_face', 'Unknown face', 'instant'], ['frs_report', 'FRS summary', 'scheduled']] as [$k, $l, $when])
+                    @foreach ([['camera_alert', 'Fire / Smoke / Rodent', 'instant'], ['device_offline', 'Device offline', 'instant · many devices = 1 SMS'], ['unknown_face', 'Unknown face', 'instant']] as [$k, $l, $when])
                         <div>
                             <div class="d-flex justify-content-between small mb-1"><span class="fw-semibold">{{ $l }}</span><span class="text-muted">{{ $when }} · {{ mb_strlen($samples[$k]) }} ch</span></div>
                             <div class="sms-preview">{{ $samples[$k] }}</div>
@@ -167,89 +167,146 @@
     </div>
     @endif
 
-    {{-- ── Recipients ──────────────────────────────────────────── --}}
+    {{-- ── Recipients (same layout as Alert Mail recipients) ───── --}}
     @if ($tab === 'recipients')
-    <div class="row g-4">
-        <div class="col-xl-4">
-            <h6 id="rcpFormTitle">Add recipient</h6>
-            <form method="POST" action="{{ route('sms.recipients.store') }}" id="rcpForm">
-                @csrf
-                <input type="hidden" name="_method" value="POST" id="rcpMethod">
-                <div class="mb-2"><label class="form-label fw-semibold">Name</label><input type="text" name="name" class="form-control" value="{{ old('name') }}" required></div>
-                <div class="mb-2"><label class="form-label fw-semibold">Mobile</label><input type="text" name="phone" class="form-control" maxlength="10" value="{{ old('phone') }}" required></div>
-                <div class="mb-2"><label class="form-label fw-semibold">Type</label>
-                    <select name="scope" class="form-select" id="rcpScope">
-                        @foreach (\App\Models\SmsRecipient::SCOPES as $k => $l)<option value="{{ $k }}" @selected(old('scope', 'warehouse') === $k)>{{ $l }}</option>@endforeach
-                    </select></div>
-                <div class="mb-2" id="rcpWh"><label class="form-label fw-semibold">Warehouses</label>
-                    <input type="search" class="form-control form-control-sm mb-1" placeholder="Search…" oninput="filterBox(this,'whBox')">
-                    <div class="sms-scope-box" id="whBox">
-                        @foreach ($warehouses as $w)
-                            <div class="form-check"><input class="form-check-input" type="checkbox" name="warehouse_ids[]" value="{{ $w->id }}" id="wh{{ $w->id }}" @checked(in_array($w->id, old('warehouse_ids', [])))><label class="form-check-label small" for="wh{{ $w->id }}">{{ $w->warehouse }}</label></div>
-                        @endforeach
-                    </div></div>
-                <div class="mb-2 d-none" id="rcpRg"><label class="form-label fw-semibold">Regions</label>
-                    <div class="sms-scope-box">
-                        @foreach ($regions as $rg)
-                            <div class="form-check"><input class="form-check-input" type="checkbox" name="region_names[]" value="{{ $rg['region_name'] }}" id="rg{{ $loop->index }}" @checked(in_array($rg['region_name'], old('region_names', [])))><label class="form-check-label small" for="rg{{ $loop->index }}">{{ $rg['region_name'] }}</label></div>
-                        @endforeach
-                    </div></div>
-                <div class="mb-2">
-                    <label class="form-label fw-semibold">SMS to send</label>
-                    @foreach ($types as $k => [$label, $instant])
-                        <div class="form-check"><input class="form-check-input rcp-type" type="checkbox" name="sms_types[]" value="{{ $k }}" id="ty{{ $k }}" @checked(in_array($k, old('sms_types', array_keys($types))))>
-                            <label class="form-check-label small" for="ty{{ $k }}">{{ $label }} <span class="text-muted">· {{ $instant ? $settings->windowText($k) : 'at the times below' }}</span></label></div>
-                    @endforeach
+    <div class="sms-box mb-3">
+        <div class="sms-box-head"><i class="ri-user-add-line text-primary"></i> <span id="rcpFormTitle">Add recipients</span></div>
+        <form method="POST" action="{{ route('sms.recipients.store') }}" id="rcpForm">
+            @csrf
+            <div class="row g-4">
+                {{-- Left: who --}}
+                <div class="col-lg-6">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Recipient Type</label>
+                        <select name="scope" class="form-select" id="rcpScope">
+                            @foreach (\App\Models\SmsRecipient::SCOPES as $k => $l)<option value="{{ $k }}" @selected(old('scope', 'warehouse') === $k)>{{ $l }}</option>@endforeach
+                        </select>
+                        <div class="form-text" id="rcpScopeHelp"
+                             data-warehouse="Gets SMS only for the selected warehouses."
+                             data-region="Gets SMS for every warehouse in the selected regions."
+                             data-all="Gets SMS for every warehouse."></div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Mobile number(s)</label>
+                        <textarea name="phones" rows="2" class="form-control" placeholder="9876543210, 9123456789" required>{{ old('phones') }}</textarea>
+                        <div class="form-text" id="rcpPhoneHelp">10 digits each. Several at once: separate with comma or new line — each number becomes its own entry.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Name <span class="text-muted fw-normal">(optional)</span></label>
+                        <input type="text" name="name" class="form-control" value="{{ old('name') }}">
+                    </div>
+                    <div class="mb-3" id="rcpWh">
+                        <label class="form-label small fw-semibold">Warehouses</label>
+                        <input type="search" class="form-control form-control-sm mb-1" placeholder="Filter warehouses" oninput="filterSelect(this,'whSelect')">
+                        <select name="warehouse_ids[]" id="whSelect" class="form-select" multiple size="7">
+                            @foreach ($warehouses as $w)<option value="{{ $w->id }}" @selected(in_array($w->id, old('warehouse_ids', [])))>{{ $w->warehouse }}</option>@endforeach
+                        </select>
+                        <div class="form-text">Hold Ctrl to select more than one.</div>
+                    </div>
+                    <div class="mb-3 d-none" id="rcpRg">
+                        <label class="form-label small fw-semibold">Regions</label>
+                        <select name="region_names[]" class="form-select" multiple size="7">
+                            @foreach ($regions as $rg)<option value="{{ $rg['region_name'] }}" @selected(in_array($rg['region_name'], old('region_names', [])))>{{ $rg['region_name'] }}</option>@endforeach
+                        </select>
+                        <div class="form-text">Hold Ctrl to select more than one.</div>
+                    </div>
                 </div>
-                <div class="mb-2"><label class="form-label fw-semibold">Send times (IST)</label>
+                {{-- Right: what and when --}}
+                <div class="col-lg-6">
+                    <label class="form-label small fw-semibold">Receives</label>
+                    <div class="row row-cols-1 row-cols-sm-2 g-2 mb-3">
+                        @foreach ($types as $k => [$label, $instant])
+                            <div class="col"><div class="form-check form-switch mb-0">
+                                <input class="form-check-input rcp-type" type="checkbox" name="sms_types[]" value="{{ $k }}" id="ty{{ $k }}" @checked(in_array($k, old('sms_types', array_keys($types))))>
+                                <label class="form-check-label" for="ty{{ $k }}">{{ $short[$k] }} <span class="text-muted small">· {{ $instant ? $settings->windowText($k) : 'at send times' }}</span></label>
+                            </div></div>
+                        @endforeach
+                    </div>
+                    <label class="form-label small fw-semibold">Days</label>
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        @foreach (AMR::DAYS as $n => $d)<div class="form-check form-check-inline me-1"><input class="form-check-input rcp-day" type="checkbox" name="days[]" value="{{ $n }}" id="d{{ $n }}" @checked(in_array($n, array_map('intval', old('days', array_keys(AMR::DAYS)))))><label class="form-check-label small" for="d{{ $n }}">{{ $d }}</label></div>@endforeach
+                    </div>
+                    <label class="form-label small fw-semibold">Send times <span class="text-muted fw-normal">(FRS summary, IST)</span></label>
                     <div class="d-flex flex-wrap gap-2" id="rcpTimes">
                         @foreach (old('times', \App\Models\SmsRecipient::DEFAULT_TIMES) as $t)<input type="time" name="times[]" class="form-control form-control-sm" style="width:120px" value="{{ $t }}">@endforeach
                         <button type="button" class="btn btn-sm btn-light" onclick="addTime()">+ time</button>
                     </div>
-                    <div class="small text-muted mt-1">Each SMS covers the time since the previous send time.</div></div>
-                <div class="mb-3"><label class="form-label fw-semibold">Days</label>
-                    <div class="d-flex flex-wrap gap-2">
-                        @foreach (AMR::DAYS as $n => $d)<div class="form-check form-check-inline m-0"><input class="form-check-input rcp-day" type="checkbox" name="days[]" value="{{ $n }}" id="d{{ $n }}" checked><label class="form-check-label small" for="d{{ $n }}">{{ $d }}</label></div>@endforeach
-                    </div></div>
-                <button class="btn btn-primary" @disabled(!$canManage)><i class="ri-save-line"></i> <span id="rcpSave">Add recipient</span></button>
-                <button type="button" class="btn btn-light d-none" id="rcpCancel" onclick="location.href='{{ route('sms.index', ['tab' => 'recipients']) }}'">Cancel</button>
-            </form>
-        </div>
-        <div class="col-xl-8">
-            <div class="table-responsive">
-                <table class="table table-sm sms-table align-middle">
-                    <thead><tr><th>Name</th><th>Mobile</th><th>Gets data of</th><th>SMS (click to switch)</th><th>Summary times / days</th><th>Active</th><th></th></tr></thead>
-                    <tbody>
-                    @forelse ($recipients as $r)
-                        <tr class="{{ $r->active ? '' : 'opacity-50' }}">
-                            <td class="fw-semibold">{{ $r->name }}<div class="text-muted small">{{ \App\Models\SmsRecipient::SCOPES[$r->scope] ?? $r->scope }}</div></td>
-                            <td>{{ $r->phone }}</td>
-                            <td class="small">{{ $r->scopeText() }}</td>
-                            <td style="min-width:220px">
-                                @foreach ($types as $k => $t)
-                                    <form method="POST" action="{{ route('sms.recipients.update', $r) }}" class="d-inline">@csrf<input type="hidden" name="toggle" value="{{ $k }}">
-                                        <button class="btn btn-sm p-0 border-0 mb-1" @disabled(!$canManage) title="{{ $t[0] }}"><span class="sms-pill {{ in_array($k, $r->types(), true) ? 'bg-success text-white' : 'bg-light text-muted border' }}">{{ $short[$k] }}</span></button></form>
-                                @endforeach
-                            </td>
-                            <td class="small">{{ implode(', ', array_map($t12, $r->reportTimes())) }}<div class="text-muted">{{ count($r->days()) === 7 ? 'Every day' : implode(', ', array_map(fn ($n) => AMR::DAYS[$n], $r->days())) }}</div></td>
-                            <td><form method="POST" action="{{ route('sms.recipients.update', $r) }}">@csrf<input type="hidden" name="toggle" value="active">
-                                <button class="btn btn-sm p-0 border-0" @disabled(!$canManage) title="Click to switch"><span class="sms-pill {{ $r->active ? 'bg-success text-white' : 'bg-light text-muted border' }}">{{ $r->active ? 'ON' : 'OFF' }}</span></button></form></td>
-                            <td class="text-nowrap">
-                                <button type="button" class="btn btn-sm btn-light js-edit" title="Edit" @disabled(!$canManage)
-                                    data-r="{{ json_encode(['id' => $r->id, 'name' => $r->name, 'phone' => $r->phone, 'scope' => $r->scope, 'warehouse_ids' => $r->warehouse_ids ?? [], 'region_names' => $r->region_names ?? [], 'types' => $r->types(), 'times' => $r->reportTimes(), 'days' => $r->days(), 'url' => route('sms.recipients.update', $r)]) }}"><i class="ri-edit-line"></i></button>
-                                <form method="POST" action="{{ route('sms.recipients.report-now', $r) }}" class="d-inline" onsubmit="return confirm('Send the FRS summary SMS to {{ $r->name }} now?')">@csrf
-                                    <button class="btn btn-sm btn-light" title="Send FRS summary now" @disabled(!$canManage || !$configured)><i class="ri-send-plane-line"></i></button></form>
-                                <form method="POST" action="{{ route('sms.recipients.destroy', $r) }}" class="d-inline" onsubmit="return confirm('Remove {{ $r->name }}?')">@csrf @method('DELETE')
-                                    <button class="btn btn-sm btn-light text-danger" title="Remove" @disabled(!$canManage)><i class="ri-delete-bin-line"></i></button></form>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="8" class="text-center text-muted py-4">No recipients yet. Add warehouse / regional managers on the left.</td></tr>
-                    @endforelse
-                    </tbody>
-                </table>
+                    <div class="form-text">Instant SMS go right away within their hours (Timings tab).</div>
+                </div>
             </div>
+            <div class="d-flex justify-content-end gap-2 border-top pt-3 mt-3">
+                <button type="button" class="btn btn-light d-none" id="rcpCancel" onclick="location.href='{{ route('sms.index', ['tab' => 'recipients']) }}'">Cancel</button>
+                <button class="btn btn-primary px-5" @disabled(!$canManage)><i class="ri-add-line"></i> <span id="rcpSave">Add</span></button>
+            </div>
+        </form>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h6 class="mb-0">Recipients <span class="text-muted fw-normal small">· {{ $recipients->where('active', true)->count() }} / {{ $recipients->count() }} active · changes save instantly</span></h6>
+        <div class="input-group input-group-sm" style="max-width:240px">
+            <span class="input-group-text bg-transparent"><i class="ri-search-line"></i></span>
+            <input type="search" class="form-control" id="rcpSearch" placeholder="Search name, mobile, place">
         </div>
+    </div>
+    <form id="rcpBulkForm" action="{{ route('sms.recipients.bulk') }}" method="POST" class="d-none">@csrf<input type="hidden" name="action"></form>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="small text-muted"><span id="rcpBulkCount">0</span> selected</span>
+        <button type="button" class="btn btn-sm btn-outline-success js-rbulk" data-action="activate" disabled><i class="ri-checkbox-circle-line"></i> Activate</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary js-rbulk" data-action="deactivate" disabled><i class="ri-forbid-line"></i> Deactivate</button>
+        <button type="button" class="btn btn-sm btn-outline-danger js-rbulk" data-action="delete" disabled><i class="ri-delete-bin-line"></i> Delete</button>
+    </div>
+    <div class="table-responsive border rounded">
+        <table class="table sms-table align-middle mb-0">
+            <thead class="table-light"><tr>
+                <th class="ps-3" style="width:1%"><input type="checkbox" class="form-check-input" id="rcpCheckAll" title="Select all"></th>
+                <th style="min-width:200px">Recipient</th>
+                <th style="min-width:200px">Type</th>
+                @foreach ($types as $k => $t)<th class="text-center">{{ $short[$k] }}</th>@endforeach
+                <th class="text-center">Active</th>
+                <th></th>
+            </tr></thead>
+            <tbody>
+            @forelse ($recipients as $r)
+                <tr class="{{ $r->active ? '' : 'opacity-50' }}" data-search="{{ strtolower($r->name . ' ' . $r->phone . ' ' . $r->scopeText()) }}">
+                    <td class="ps-3"><input type="checkbox" class="form-check-input js-rcheck" value="{{ $r->id }}"></td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="sms-avatar">{{ strtoupper(mb_substr($r->name ?: $r->phone, 0, 1)) }}</div>
+                            <div><div class="fw-semibold small">{{ $r->name }}</div><div class="small text-muted">{{ $r->phone }}</div></div>
+                        </div>
+                    </td>
+                    <td class="small">
+                        @if ($r->scope === 'all')<span class="badge bg-primary-subtle text-primary">All warehouses</span>
+                        @elseif ($r->scope === 'region')<span class="badge bg-info-subtle text-info-emphasis">Regional Manager</span>
+                        @else<span class="badge bg-warning-subtle text-warning-emphasis">Warehouse Manager</span>@endif
+                        @if ($r->scope !== 'all')<div class="text-muted mt-1">{{ $r->scopeText() }}</div>@endif
+                        <div class="text-muted mt-1"><i class="ri-calendar-check-line"></i> {{ count($r->days()) === 7 ? 'Every day' : implode(', ', array_map(fn ($n) => AMR::DAYS[$n], $r->days())) }} · {{ implode(', ', array_map($t12, $r->reportTimes())) }}</div>
+                    </td>
+                    @foreach ($types as $k => $t)
+                        <td class="text-center">
+                            <form method="POST" action="{{ route('sms.recipients.update', $r) }}" class="m-0">@csrf<input type="hidden" name="toggle" value="{{ $k }}">
+                                <div class="form-check form-switch d-inline-block m-0"><input type="checkbox" class="form-check-input" title="{{ $t[0] }}" @checked(in_array($k, $r->types(), true)) @disabled(!$canManage) onchange="this.form.submit()"></div>
+                            </form>
+                        </td>
+                    @endforeach
+                    <td class="text-center">
+                        <form method="POST" action="{{ route('sms.recipients.update', $r) }}" class="m-0">@csrf<input type="hidden" name="toggle" value="active">
+                            <div class="form-check form-switch d-inline-block m-0"><input type="checkbox" class="form-check-input" title="Active" @checked($r->active) @disabled(!$canManage) onchange="this.form.submit()"></div>
+                        </form>
+                    </td>
+                    <td class="text-end pe-3 text-nowrap">
+                        <button type="button" class="btn btn-sm btn-light js-edit" title="Edit" @disabled(!$canManage)
+                            data-r="{{ json_encode(['name' => $r->name, 'phone' => $r->phone, 'scope' => $r->scope, 'warehouse_ids' => $r->warehouse_ids ?? [], 'region_names' => $r->region_names ?? [], 'types' => $r->types(), 'times' => $r->reportTimes(), 'days' => $r->days(), 'url' => route('sms.recipients.update', $r)]) }}"><i class="ri-edit-line"></i></button>
+                        <form method="POST" action="{{ route('sms.recipients.destroy', $r) }}" class="d-inline" onsubmit="return confirm('Remove {{ $r->name }}?')">@csrf @method('DELETE')
+                            <button class="btn btn-sm btn-light text-danger" title="Remove" @disabled(!$canManage)><i class="ri-delete-bin-line"></i></button></form>
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="{{ count($types) + 5 }}" class="text-center text-muted py-5"><i class="ri-user-add-line fs-2 d-block mb-2"></i>No recipients yet. Add the first one above.</td></tr>
+            @endforelse
+            <tr id="rcpNoMatch" hidden><td colspan="{{ count($types) + 5 }}" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
+            </tbody>
+        </table>
     </div>
     @endif
 
@@ -359,6 +416,10 @@
 
 @push('scripts')
 <script>
+function filterSelect(inp, id) {
+    const q = inp.value.toLowerCase();
+    [...document.getElementById(id).options].forEach(o => o.hidden = !o.text.toLowerCase().includes(q));
+}
 function filterBox(inp, id) {
     const q = inp.value.toLowerCase();
     document.querySelectorAll('#' + id + ' .form-check').forEach(el => el.style.display = el.textContent.toLowerCase().includes(q) ? '' : 'none');
@@ -382,26 +443,57 @@ function addTime(value) {
     }
     const scope = document.getElementById('rcpScope');
     if (scope) {
+        const help = document.getElementById('rcpScopeHelp');
         const sync = () => {
             document.getElementById('rcpWh').classList.toggle('d-none', scope.value !== 'warehouse');
             document.getElementById('rcpRg').classList.toggle('d-none', scope.value !== 'region');
+            help.textContent = help.dataset[scope.value] || '';
         };
         scope.addEventListener('change', sync); sync();
 
         document.querySelectorAll('.js-edit').forEach(btn => btn.addEventListener('click', () => {
             const r = JSON.parse(btn.dataset.r), f = document.getElementById('rcpForm');
-            f.action = r.url; document.getElementById('rcpMethod').value = 'POST';
-            f.name.value = r.name; f.phone.value = r.phone; scope.value = r.scope; sync();
-            f.querySelectorAll('[name="warehouse_ids[]"]').forEach(c => c.checked = r.warehouse_ids.includes(+c.value));
-            f.querySelectorAll('[name="region_names[]"]').forEach(c => c.checked = r.region_names.includes(c.value));
+            f.action = r.url;
+            f.phones.value = r.phone; f.name.value = r.name || ''; scope.value = r.scope; sync();
+            [...f.querySelector('[name="warehouse_ids[]"]').options].forEach(o => o.selected = r.warehouse_ids.includes(+o.value));
+            [...f.querySelector('[name="region_names[]"]').options].forEach(o => o.selected = r.region_names.includes(o.value));
             f.querySelectorAll('.rcp-type').forEach(c => c.checked = r.types.includes(c.value));
             document.querySelectorAll('#rcpTimes input').forEach(i => i.remove());
             r.times.forEach(t => addTime(t));
             f.querySelectorAll('.rcp-day').forEach(c => c.checked = r.days.includes(+c.value));
-            document.getElementById('rcpFormTitle').textContent = 'Edit ' + r.name;
+            document.getElementById('rcpFormTitle').textContent = 'Edit ' + (r.name || r.phone);
+            document.getElementById('rcpPhoneHelp').textContent = 'One 10-digit number.';
             document.getElementById('rcpSave').textContent = 'Save changes';
             document.getElementById('rcpCancel').classList.remove('d-none');
             f.scrollIntoView({ behavior: 'smooth' });
+        }));
+
+        // search + bulk select (rows hidden by the search are unselected)
+        const rows = [...document.querySelectorAll('tr[data-search]')];
+        const checks = () => [...document.querySelectorAll('.js-rcheck')];
+        const syncBulk = () => {
+            const n = checks().filter(c => c.checked).length;
+            document.getElementById('rcpBulkCount').textContent = n;
+            document.querySelectorAll('.js-rbulk').forEach(b => b.disabled = !n);
+        };
+        document.getElementById('rcpSearch').addEventListener('input', function () {
+            const q = this.value.toLowerCase(); let shown = 0;
+            rows.forEach(tr => { const ok = tr.dataset.search.includes(q); tr.hidden = !ok; if (!ok) tr.querySelector('.js-rcheck').checked = false; shown += ok; });
+            document.getElementById('rcpNoMatch').hidden = shown > 0 || !rows.length;
+            syncBulk();
+        });
+        document.getElementById('rcpCheckAll').addEventListener('change', function () {
+            rows.forEach(tr => { if (!tr.hidden) tr.querySelector('.js-rcheck').checked = this.checked; }); syncBulk();
+        });
+        checks().forEach(c => c.addEventListener('change', syncBulk));
+        document.querySelectorAll('.js-rbulk').forEach(b => b.addEventListener('click', () => {
+            const ids = checks().filter(c => c.checked).map(c => c.value);
+            if (!ids.length || !confirm(b.dataset.action[0].toUpperCase() + b.dataset.action.slice(1) + ' ' + ids.length + ' recipient(s)?')) return;
+            const f = document.getElementById('rcpBulkForm');
+            f.action.value = b.dataset.action;
+            f.querySelectorAll('[name="ids[]"]').forEach(i => i.remove());
+            ids.forEach(id => f.appendChild(Object.assign(document.createElement('input'), { type: 'hidden', name: 'ids[]', value: id })));
+            f.submit();
         }));
     }
 })();
