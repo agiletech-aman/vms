@@ -256,55 +256,67 @@ class AlertManagementController extends Controller
     }
 
     /**
-     * JSON: open / acknowledged / closed counts per alert type, scoped to the user's warehouses.
-     * Camera (fire/smoke/rodent): Pending = open, Acknowledged (remarked) = acknowledged, Closed = closed.
-     * Sensor (co2/ph3): open = open, action_taken = acknowledged, closed = closed.
-     * API (routes/api.php, no login): all warehouses, or ?warehouse_code=WH-CODE for one.
+     * JSON: alert counts warehouse-wise (open / closed per type), like the Alert Management pages.
+     * Open = not closed yet (camera / device: Pending; CO2 / PH3: open or action taken). No "acknowledged".
+     * API (routes/api.php, no login): every warehouse, or ?warehouse_code=WH070 for one.
      */
     public function counts(Request $request): JsonResponse
     {
         $code  = $request->query('warehouse_code');
-        $codes = is_string($code) && $code !== '' ? [$code] : null;
+        $codes = is_string($code) && trim($code) !== '' ? [strtoupper(trim($code))] : null;
 
         $camera = self::scoped(CameraAlert::query(), $codes)
             ->whereIn('type', ['fire', 'smoke', 'rodent', ...self::DEVICE_TYPES])
-            ->groupBy('type')
-            ->selectRaw('type,
-                sum(status = ?) as open,
-                sum(status = ?) as acknowledged,
-                sum(status = ?) as closed', [
-                CameraAlert::STATUS_PENDING, CameraAlert::STATUS_ACKNOWLEDGED, CameraAlert::STATUS_CLOSED,
-            ])
-            ->get()->keyBy('type');
+            ->groupBy('warehouse_code', 'type')
+            ->selectRaw('warehouse_code, max(warehouse_name) as warehouse_name, type,
+                sum(status <> ?) as open, sum(status = ?) as closed', [CameraAlert::STATUS_CLOSED, CameraAlert::STATUS_CLOSED])
+            ->get();
 
         $sensor = self::scoped(SensorAlert::query(), $codes)
             ->whereIn('device_type', [SensorAlert::TYPE_CO2, SensorAlert::TYPE_PH3])
-            ->groupBy('device_type')
-            ->selectRaw('device_type as type,
-                sum(status = ?) as open,
-                sum(status = ?) as acknowledged,
-                sum(status = ?) as closed', [
-                SensorAlert::STATUS_OPEN, SensorAlert::STATUS_ACTION_TAKEN, SensorAlert::STATUS_CLOSED,
-            ])
-            ->get()->keyBy('type');
+            ->groupBy('warehouse_code', 'device_type')
+            ->selectRaw('warehouse_code, max(warehouse_name) as warehouse_name, device_type as type,
+                sum(status <> ?) as open, sum(status = ?) as closed', [SensorAlert::STATUS_CLOSED, SensorAlert::STATUS_CLOSED])
+            ->get();
 
-        $data = [];
-        $totals = ['open' => 0, 'acknowledged' => 0, 'closed' => 0, 'total' => 0];
-        foreach (array_diff(array_keys(self::TYPES), [self::DEVICE_PAGE]) as $type) {
-            $row = $camera[$type] ?? $sensor[$type] ?? null;
-            $c = [
-                'open'        => (int) ($row->open ?? 0),
-                'acknowledged' => (int) ($row->acknowledged ?? 0),
-                'closed'      => (int) ($row->closed ?? 0),
-            ];
-            $c['total'] = array_sum($c);
+        $zero = fn () => ['open' => 0, 'closed' => 0, 'total' => 0];
+        $types = array_values(array_diff(array_keys(self::TYPES), [self::DEVICE_PAGE]));
+        $byType = array_fill_keys($types, $zero());
+        $total = $zero();
+        $warehouses = [];
+
+        foreach ($camera->concat($sensor) as $row) {
+            $c = ['open' => (int) $row->open, 'closed' => (int) $row->closed];
+            $c['total'] = $c['open'] + $c['closed'];
+            $wh = &$warehouses[$row->warehouse_code];
+            $wh ??= ['warehouse_code' => $row->warehouse_code, 'warehouse_name' => null, 'total' => $zero(), 'types' => []];
+            $wh['warehouse_name'] ??= $row->warehouse_name;
+            $wh['types'][$row->type] = $c;
             foreach ($c as $k => $v) {
-                $totals[$k] += $v;
+                $wh['total'][$k] += $v;
+                $byType[$row->type][$k] += $v;
+                $total[$k] += $v;
             }
-            $data[$type] = $c;
+            unset($wh);
         }
 
-        return response()->json(['status' => true, 'data' => $data, 'total' => $totals]);
+        $warehouses = collect($warehouses)
+            ->map(function ($w) use ($types) {
+                // same type order as the pages; only types that have alerts
+                $w['types'] = array_intersect_key(array_merge(array_flip($types), $w['types']), $w['types']);
+                return $w;
+            })
+            ->sortBy(fn ($w) => strtolower($w['warehouse_name'] ?? $w['warehouse_code']))
+            ->values();
+
+        return response()->json([
+            'status'         => true,
+            'warehouse_code' => $codes[0] ?? null,
+            'total'          => $total,
+            'by_type'        => $byType,
+            'warehouse_count' => $warehouses->count(),
+            'warehouses'     => $warehouses,
+        ]);
     }
 
     public function show(Request $request, string $type)
