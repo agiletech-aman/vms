@@ -42,7 +42,8 @@ class SmsSender
     /** DLT template id for this text: the template it matches, else the default content id. */
     public static function templateIdFor(string $message): ?string
     {
-        $ids = (array) config('services.leeway_sms.template_ids', []);
+        $cfg = \App\Models\SmsSetting::senderConfig();
+        $ids = (array) ($cfg['template_ids'] ?? []);
         foreach (['detection' => self::DETECTION_TEMPLATE, 'device' => self::TEMPLATE] as $key => $tpl) {
             $re = '/^' . str_replace('%s', '.{1,' . self::VAR_MAX . '}', preg_quote($tpl, '/')) . '$/u';
             if (!empty($ids[$key]) && preg_match($re, $message)) {
@@ -50,7 +51,7 @@ class SmsSender
             }
         }
 
-        return config('services.leeway_sms.contentid') ?: null;
+        return ($cfg['contentid'] ?? null) ?: null;
     }
 
     public const VAR_MAX = 30;
@@ -84,7 +85,7 @@ class SmsSender
      */
     public function send(string $phone, string $message, string $kind, ?int $recipientId = null): array
     {
-        $cfg = config('services.leeway_sms');
+        $cfg = \App\Models\SmsSetting::senderConfig();
         $message = trim(preg_replace('/\s+/u', ' ', $message));
         $result = ['ok' => false, 'http_status' => null, 'response' => '', 'request' => []];
 
