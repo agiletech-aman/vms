@@ -23,6 +23,7 @@ class Kernel extends ConsoleKernel
         Commands\CreateApiToken::class,
         Commands\SmsUnknownFaces::class,
         Commands\SmsFrsReport::class,
+        Commands\SyncFrsAlerts::class,
     ];
     
     protected function schedule(Schedule $schedule): void
