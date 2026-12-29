@@ -964,7 +964,7 @@ class AlertManagementController extends Controller
      * Hides alerts whose last activity is before config('alerts.show_from') (IST date).
      * Last activity, not start: an older gas alert that is still active must stay visible.
      */
-    private static function sinceStartDate($query)
+    public static function sinceStartDate($query)
     {
         $from = config('alerts.show_from');
         if (!$from) {

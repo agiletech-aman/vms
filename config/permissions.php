@@ -22,6 +22,7 @@ return [
         'permissions' => [
             'view_dashboard'         => ['View dashboard', $staff],
             'view_dashboard_stats'   => ['View dashboard stats / NMS strip', $all],
+            'view_my_dashboard'      => ['My Dashboard (modules as per permissions)', []],
         ],
     ],
 

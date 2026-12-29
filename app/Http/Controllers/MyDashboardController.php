@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\CameraAlert;
+use App\Models\SensorAlert;
+use Illuminate\Support\Facades\Route;
+
+/**
+ * "My Dashboard" (permission view_my_dashboard): builds itself from the user's permissions.
+ * Every card is a module the user may open; alert counts come from the Alert Management
+ * tables (two grouped queries), scoped to the user's warehouses like the alert pages.
+ */
+class MyDashboardController extends Controller
+{
+    /** Alert Management types: permission view_am_<type> => [label, icon, colour]. */
+    private const ALERT_TYPES = [
+        'fire'        => ['Fire',        'ri-fire-line',          '#dc2626'],
+        'smoke'       => ['Smoke',       'ri-mist-line',          '#475569'],
+        'rodent'      => ['Rodent',      'ri-bug-line',           '#d97706'],
+        'frs'         => ['FRS (Unknown face)', 'ri-user-unfollow-line', '#0f766e'],
+        'co2'         => ['CO2',         'ri-cloud-line',         '#0891b2'],
+        'ph3'         => ['PH3',         'ri-flask-line',         '#7c3aed'],
+        'nvr'         => ['NVR offline', 'ri-hard-drive-2-line',  '#2563eb'],
+        'bts'         => ['BTS offline', 'ri-base-station-line',  '#059669'],
+        'workstation' => ['Workstation offline', 'ri-computer-line', '#9333ea'],
+        'co2_sensor'  => ['CO2 sensor offline', 'ri-sensor-line', '#0e7490'],
+        'ph3_sensor'  => ['PH3 sensor offline', 'ri-sensor-line', '#6d28d9'],
+    ];
+
+    /** Other modules: [permission(s), label, icon, colour, route name, route params]. */
+    private const MODULES = [
+        [['view_nms'],                         'NMS Dashboard',       'ri-dashboard-line',     '#2563eb', 'nms.pages.dashboard', []],
+        [['view_nms_map'],                     'NMS Map',             'ri-map-pin-line',       '#0891b2', 'nms.pages.map', []],
+        [['view_iot_sensors'],                 'CO2 Sensors',         'ri-cloud-line',         '#0891b2', 'gas.alerts.index', ['deviceTypeId' => 30000]],
+        [['view_iot_sensors'],                 'PH3 Sensors',         'ri-flask-line',         '#7c3aed', 'gas.alerts.index', ['deviceTypeId' => 30001]],
+        [['view_frs'],                         'FRS Logs',            'ri-user-search-line',   '#0f766e', 'frs.logs', []],
+        [['view_sack'],                        'Sack Counting',       'ri-stack-line',         '#b45309', 'sack.count', []],
+        [['view_sms'],                         'SMS',                 'ri-message-2-line',     '#16a34a', 'sms.index', []],
+        [['view_alert_mail'],                  'Mail',                'ri-mail-line',          '#dc2626', 'alert-mail.index', []],
+        [['view_alert_mail_schedule'],         'Mail Schedule',       'ri-calendar-schedule-line', '#9333ea', 'alert-mails.info', []],
+        [['view_users', 'manage_users'],       'Users',               'ri-group-line',         '#475569', 'users.index', []],
+        [['manage_permissions', 'manage_roles'], 'Roles & Permissions', 'ri-shield-keyhole-line', '#1d4ed8', 'roles-permissions.index', []],
+    ];
+
+    public function index()
+    {
+        $user  = auth()->user();
+        $types = array_values(array_filter(array_keys(self::ALERT_TYPES),
+            fn ($t) => $user->can('view_alert_management') && $user->can('view_am_' . $t)));
+
+        $codes = $types ? AlertManagementController::visibleWarehouseCodes() : [];
+        $scope = function ($query) use ($codes) {
+            AlertManagementController::sinceStartDate($query);
+            return $codes === null ? $query : $query->whereIn('warehouse_code', $codes);
+        };
+        $today = now('Asia/Kolkata')->startOfDay()->utc();
+
+        $camTypes = array_values(array_diff($types, ['co2', 'ph3']));
+        $senTypes = array_values(array_intersect($types, ['co2', 'ph3']));
+        $counts = [];
+
+        if ($camTypes && $codes !== []) {
+            $scope(CameraAlert::query())->whereIn('type', $camTypes)->groupBy('type')
+                ->selectRaw('type, sum(status <> ?) as open, sum(status = ?) as closed, sum(created_at >= ?) as today',
+                    [CameraAlert::STATUS_CLOSED, CameraAlert::STATUS_CLOSED, $today])
+                ->get()->each(function ($r) use (&$counts) { $counts[$r->type] = $r->only(['open', 'closed', 'today']); });
+        }
+        if ($senTypes && $codes !== []) {
+            $scope(SensorAlert::query())->whereIn('device_type', $senTypes)->groupBy('device_type')
+                ->selectRaw('device_type as type, sum(status <> ?) as open, sum(status = ?) as closed, sum(created_at >= ?) as today',
+                    [SensorAlert::STATUS_CLOSED, SensorAlert::STATUS_CLOSED, $today])
+                ->get()->each(function ($r) use (&$counts) { $counts[$r->type] = $r->only(['open', 'closed', 'today']); });
+        }
+
+        $deviceTypes = AlertManagementController::DEVICE_TYPES;
+        $alerts = [];
+        foreach ($types as $t) {
+            [$label, $icon, $color] = self::ALERT_TYPES[$t];
+            $c = $counts[$t] ?? [];
+            $alerts[] = [
+                'type' => $t, 'label' => $label, 'icon' => $icon, 'color' => $color,
+                'open' => (int) ($c['open'] ?? 0), 'closed' => (int) ($c['closed'] ?? 0), 'today' => (int) ($c['today'] ?? 0),
+                'url'  => in_array($t, $deviceTypes, true)
+                    ? route('alert.management', [AlertManagementController::DEVICE_PAGE, 'device' => $t])
+                    : route('alert.management', $t),
+            ];
+        }
+
+        $latest = $camTypes && $codes !== []
+            ? $scope(CameraAlert::query())->whereIn('type', $camTypes)->latest('id')->limit(10)
+                ->get(['id', 'type', 'warehouse_name', 'warehouse_code', 'device_label', 'status', 'first_seen_at'])
+            : collect();
+
+        $modules = [];
+        foreach (self::MODULES as [$perms, $label, $icon, $color, $route, $params]) {
+            if ($user->canAny($perms) && Route::has($route)) {
+                $modules[] = compact('label', 'icon', 'color') + ['url' => route($route, $params)];
+            }
+        }
+
+        $summary = [
+            'open'   => array_sum(array_column($alerts, 'open')),
+            'today'  => array_sum(array_column($alerts, 'today')),
+            'closed' => array_sum(array_column($alerts, 'closed')),
+        ];
+
+        return view('my-dashboard.index', [
+            'alerts'  => $alerts,
+            'latest'  => $latest,
+            'modules' => $modules,
+            'summary' => $summary,
+            'labels'  => array_map(fn ($v) => $v[0], self::ALERT_TYPES),
+            'noScope' => $types && $codes === [],
+        ]);
+    }
+}

@@ -97,6 +97,15 @@
         <div id="sidebar-menu">
             <ul class="metismenu list-unstyled" id="side-menu">
 
+                @can('view_my_dashboard')
+                <li class="{{ $isActive('my-dashboard') ? 'sb-active' : '' }}">
+                    <a href="{{ route('my-dashboard') }}" class="waves-effect">
+                        <i class="ri-layout-grid-line text-primary"></i>
+                        <span>My Dashboard</span>
+                    </a>
+                </li>
+                @endcan
+
                 @if($isWarehouseOfficer)
                 {{-- ══ WO MENU ══ --}}
                 <li class="menu-title">My Warehouse</li>
