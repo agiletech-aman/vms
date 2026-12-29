@@ -3,7 +3,7 @@
 @section('title', 'My Dashboard')
 
 @section('content')
-@include('alert-management._styles')
+@include('alert-management._styles', ['config' => ['color' => '#2563eb']])
 <style>
 .md-wrap { padding: 4px 0 24px; }
 .md-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
