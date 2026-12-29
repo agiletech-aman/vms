@@ -77,10 +77,10 @@
             </select>
             @endif
             <select name="remark" class="am-filter" onchange="this.form.submit()" aria-label="Remark">
-                <option value="">All remarks</option>
-                <option value="wo" @selected($filters['remark'] === 'wo')>WM remarked</option>
-                <option value="ro" @selected($filters['remark'] === 'ro')>RM remarked</option>
-                <option value="none" @selected($filters['remark'] === 'none')>No remark</option>
+                <option value="">Remarks</option>
+                <option value="wo" @selected($filters['remark'] === 'wo')>WM Remarks</option>
+                <option value="ro" @selected($filters['remark'] === 'ro')>RM Remarks</option>
+                <option value="none" @selected($filters['remark'] === 'none')>No Remarks</option>
             </select>
             <label class="am-filter-label">From <input type="date" name="from" class="am-filter" value="{{ $filters['from'] }}" onchange="this.form.submit()"></label>
             <label class="am-filter-label">To <input type="date" name="to" class="am-filter" value="{{ $filters['to'] }}" onchange="this.form.submit()"></label>
@@ -102,7 +102,6 @@
                         <th>{{ $config['source'] }}</th>
                         @if($hasSnap = $config['source'] === 'Camera')<th>Snapshot</th>@endif
                         <th>Status</th>
-                        <th>Remark By</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -142,11 +141,6 @@
                         </td>
                         @endif
                         <td><span class="am-badge am-st-{{ $alert['status'] }} js-status">{{ $alert['status'] }}</span></td>
-                        <td class="js-ro-cell am-by-cell">
-                            @if($alert['remark'])<div><span class="am-by-tag">WM</span> {{ $alert['remark']['by'] }}</div>@endif
-                            @if($alert['ro_remark'])<div><span class="am-by-tag am-by-ro">RM</span> {{ $alert['ro_remark']['by'] }}</div>@endif
-                            @if(!$alert['remark'] && !$alert['ro_remark'])<span class="am-sub">—</span>@endif
-                        </td>
                         <td>
                             @php $hasRemark = $alert['remark'] || $alert['ro_remark']; @endphp
                             <div class="am-actions">
@@ -174,7 +168,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="{{ 7 + ($hasSnap ? 1 : 0) + ($canBulk ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    <tr><td colspan="{{ 6 + ($hasSnap ? 1 : 0) + ($canBulk ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -545,12 +539,6 @@ document.addEventListener('DOMContentLoaded', function () {
         st.textContent = newStatus;
         st.className = `am-badge am-st-${newStatus} js-status`;
         if (newStatus === 'Closed') ackEl.textContent = parseInt(ackEl.textContent) + 1;
-        const byCell = activeRow.querySelector('.js-ro-cell');
-        byCell.querySelector('.am-sub')?.remove();
-        const by = document.createElement('div');
-        by.innerHTML = '<span class="am-by-tag">WM</span> ';
-        by.append(remark.by);
-        byCell.prepend(by);
         const btn = activeRow.querySelector('.js-remark-btn');
         if (activeRow.querySelector('.js-view-btn')) {
             btn.remove();

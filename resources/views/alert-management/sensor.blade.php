@@ -103,10 +103,10 @@
             </select>
             @endif
             <select name="remark" class="am-filter" onchange="this.form.submit()" aria-label="Remark">
-                <option value="">All remarks</option>
-                <option value="wo" @selected($filters['remark'] === 'wo')>WM remarked</option>
-                <option value="ro" @selected($filters['remark'] === 'ro')>RM remarked</option>
-                <option value="none" @selected($filters['remark'] === 'none')>No remark</option>
+                <option value="">Remarks</option>
+                <option value="wo" @selected($filters['remark'] === 'wo')>WM Remarks</option>
+                <option value="ro" @selected($filters['remark'] === 'ro')>RM Remarks</option>
+                <option value="none" @selected($filters['remark'] === 'none')>No Remarks</option>
             </select>
             <label class="am-filter-label">From <input type="date" name="from" class="am-filter" value="{{ $filters['from'] }}" onchange="this.form.submit()"></label>
             <label class="am-filter-label">To <input type="date" name="to" class="am-filter" value="{{ $filters['to'] }}" onchange="this.form.submit()"></label>
@@ -130,7 +130,6 @@
                         <th>Last Reading</th>
                         <th>Status</th>
                         <th>Latest Action</th>
-                        <th>Remark By</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -181,11 +180,6 @@
                                 <span class="am-sub">—</span>
                             @endif
                         </td>
-                        <td class="js-ro-cell am-by-cell">
-                            @if($alert['latest_action'])<div><span class="am-by-tag">WM</span> {{ $alert['latest_action']['by'] }}</div>@endif
-                            @if($alert['ro_remark'])<div><span class="am-by-tag am-by-ro">RM</span> {{ $alert['ro_remark']['by'] }}</div>@endif
-                            @if(!$alert['latest_action'] && !$alert['ro_remark'])<span class="am-sub">—</span>@endif
-                        </td>
                         <td>
                             <div class="am-actions">
                                 @if($canRoRemark && !$alert['ro_remark'])
@@ -216,7 +210,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="{{ 10 + ($canBulk ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
+                    <tr><td colspan="{{ 9 + ($canBulk ? 1 : 0) }}" class="am-empty">No alerts yet. New alerts will appear here as they are detected.</td></tr>
                     @endforelse
                 </tbody>
             </table>
