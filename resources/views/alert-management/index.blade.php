@@ -127,7 +127,7 @@
                             @endif
                         </td>
                         <td>{{ $alert['warehouse'] }}</td>
-                        @if(!empty($deviceOptions))<td title="{{ $alert['device'] }}">{{ \App\Http\Controllers\AlertManagementController::DEVICE_LABELS[$alert['type']] ?? strtoupper($alert['type']) }}</td>@else<td class="am-mono am-wrap-cell">{{ $alert['device'] }}</td>@endif
+                        @if(!empty($deviceOptions))<td title="{{ $alert['device'] }}">{{ \App\Http\Controllers\AlertManagementController::DEVICE_LABELS[$alert['type']] ?? strtoupper($alert['type']) }}@if(in_array($alert['type'], ['co2_sensor', 'ph3_sensor'], true) && $alert['device'])<div class="am-sub">{{ $alert['device'] }}</div>@endif</td>@else<td class="am-mono am-wrap-cell">{{ $alert['device'] }}</td>@endif
                         @if($hasSnap)
                         <td>
                             @if($alert['snapshot'])
