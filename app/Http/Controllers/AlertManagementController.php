@@ -46,6 +46,13 @@ class AlertManagementController extends Controller
             'Entry Points Sealed / Preventive Action Taken',
             self::REMARK_OTHER,
         ],
+        'frs' => [
+            'FCI Officials',
+            'DWT Party',
+            'Visitor',
+            'Labourer',
+            self::REMARK_OTHER,
+        ],
         'nvr' => self::DEVICE_REMARKS,
         'bts' => self::DEVICE_REMARKS,
         'workstation' => self::DEVICE_REMARKS,
@@ -129,6 +136,14 @@ class AlertManagementController extends Controller
             'title'  => 'Smoke Alerts',
             'icon'   => 'ri-mist-fill',
             'color'  => '#475569',
+            'source' => 'Camera',
+            'metric' => 'Confidence',
+            'unit'   => '%',
+        ],
+        'frs' => [
+            'title'  => 'FRS Alerts',
+            'icon'   => 'ri-user-unfollow-fill',
+            'color'  => '#0f766e',
             'source' => 'Camera',
             'metric' => 'Confidence',
             'unit'   => '%',
@@ -277,7 +292,7 @@ class AlertManagementController extends Controller
         $cwc = is_string($cwc) && trim($cwc) !== '' ? strtoupper(trim($cwc)) : null;
 
         $camera = self::scoped(CameraAlert::query(), $codes)
-            ->whereIn('type', ['fire', 'smoke', 'rodent', ...self::DEVICE_TYPES])
+            ->whereIn('type', ['fire', 'smoke', 'rodent', 'frs', ...self::DEVICE_TYPES])
             ->groupBy('warehouse_code', 'type')
             ->selectRaw('warehouse_code, max(warehouse_name) as warehouse_name, type,
                 sum(status <> ?) as open, sum(status = ?) as closed', [CameraAlert::STATUS_CLOSED, CameraAlert::STATUS_CLOSED])

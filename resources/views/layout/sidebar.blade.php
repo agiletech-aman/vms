@@ -340,10 +340,8 @@
                     </a>
                 </li>
 
-                @if($isSuperAdmin || $user->hasRole('admin'))
-                <li class="menu-title">Alert Management</li>
+                @can('view_alert_management')<li class="menu-title">Alert Management</li>@endcan
                 @include('layout.sidebar-alert-management')
-                @endif
                 @include('layout.sidebar-communication')
 
                 <li class="menu-title">CCTV</li>
@@ -354,18 +352,27 @@
                     </a>
                 </li>
 
-                @if($isSuperAdmin)
+                @php
+                    $sbUsers    = $user->canAny(['view_users', 'manage_users']);
+                    $sbAddUser  = $user->canAny(['create_users', 'manage_users']);
+                    $sbRoles    = $user->canAny(['manage_permissions', 'manage_roles']);
+                @endphp
+                @if($sbUsers || $sbAddUser || $sbRoles)
                 <li class="menu-title">Admin</li>
+                @endif
+                @if($sbUsers || $sbAddUser)
                 <li>
                     <a href="javascript:void(0);" class="has-arrow waves-effect">
                         <i class="ri-user-settings-line text-purple"></i>
                         <span>User Management</span>
                     </a>
                     <ul class="sub-menu">
-                        <li><a href="{{ route('users.index') }}"><i class="ri-group-line"></i> All Users</a></li>
-                        <li><a href="{{ route('users.create') }}"><i class="ri-user-add-line"></i> Create User</a></li>
+                        @if($sbUsers)<li><a href="{{ route('users.index') }}"><i class="ri-group-line"></i> All Users</a></li>@endif
+                        @if($sbAddUser)<li><a href="{{ route('users.create') }}"><i class="ri-user-add-line"></i> Create User</a></li>@endif
                     </ul>
                 </li>
+                @endif
+                @if($sbRoles)
                 <li class="{{ $currentRoute === 'roles-permissions.index' ? 'sb-active' : '' }}">
                     <a href="{{ route('roles-permissions.index') }}" class="waves-effect">
                         <i class="ri-shield-keyhole-line text-primary"></i>

@@ -238,9 +238,7 @@ class UserManagementController extends Controller
 
     private function authorizeSuperAdmin()
     {
-        if (!auth()->user()->hasRole('superadmin')) {
-            abort(403, 'Only SuperAdmin can access this section.');
-        }
+        // Access is checked by the route's permission middleware (Roles & Permissions module).
     }
 
     /**

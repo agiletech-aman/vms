@@ -17,3 +17,14 @@ yarn-error.log
 /.fleet
 /.idea
 /.vscode
+
+# Backups / reports (keep out of the repo)
+.env.bak
+*.bak
+*.bak[0-9]*
+*.bak.*
+*.bak_*
+/*.pdf
+/*.pptx
+/*.docx
+/*.zip
