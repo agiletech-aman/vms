@@ -116,7 +116,8 @@ class CameraAlertController extends Controller
             return $data;
         }
 
-        if ($user->hasRole('region_officer')) {
+        if ($user->isRegionOfficer()) {
+            $user->ensureRegionSession();
             $roRegionName = session('ro_region_name');
             if (!$roRegionName) return $data;
 

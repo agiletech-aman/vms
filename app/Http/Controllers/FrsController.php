@@ -14,7 +14,8 @@ class FrsController extends Controller
     {
         $user         = auth()->user();
         $isWO         = $user->hasRole('warehouse_officer');
-        $isRO         = $user->hasRole('region_officer');
+        $isRO         = $user->isRegionOfficer();
+        if ($isRO) { $user->ensureRegionSession(); }
         $isSuperAdmin = $user->hasRole('superadmin') || $user->hasRole('admin');
 
         $regionId    = $request->region_id;

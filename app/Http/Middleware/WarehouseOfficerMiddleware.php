@@ -178,6 +178,17 @@ class WarehouseOfficerMiddleware
             return $next($request);
         }
 
+        // ── OTHER REGION-LEVEL ROLES (RO Technical / Business / Engineer) ──
+        // Only their region is set for the pages to filter on; their menu comes from permissions.
+        if (!$user->hasRole('region_officer') && $user->isRegionOfficer()) {
+            $user->ensureRegionSession();
+            if (in_array($currentRoute, ['frs.logs', 'sack.count']) && !$request->get('warehouse_id') && session('ro_frs_region_id')) {
+                $request->merge(['region_id' => session('ro_frs_region_id')]);
+            }
+
+            return $next($request);
+        }
+
         // ── REGION OFFICER ───────────────────────────────────
         if ($user->hasRole('region_officer')) {
             // Resolve region ID
