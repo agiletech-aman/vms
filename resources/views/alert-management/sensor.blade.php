@@ -61,7 +61,8 @@
         @endphp
         @foreach($cards as [$label, $count, $color, $query])
             @php $isActive = $status === $query['status'] && ($query['level'] ?? $level) === $level; @endphp
-            <a href="{{ $isActive ? url()->current() : url()->current() . '?' . http_build_query($query) }}"
+            @php $keep = request()->except(['status', 'level', 'page']); $q = http_build_query($isActive ? $keep : $keep + $query); @endphp
+            <a href="{{ url()->current() . ($q ? '?' . $q : '') }}"
                class="am-stat am-stat-link {{ $isActive ? 'is-active' : '' }}">
                 <div class="label">{{ $label }}</div><div class="value {{ $color }}">{{ $count }}</div>
             </a>
@@ -71,25 +72,51 @@
     <div class="am-table-card">
         <div class="am-table-card-header">
             <h5><i class="{{ $config['icon'] }}"></i> {{ $config['title'] }} List</h5>
-            <div class="am-tools">
-                <form method="GET">
-                    @if($status)<input type="hidden" name="status" value="{{ $status }}">@endif
-                    <label class="am-filter-label">Show
-                        <select name="per_page" class="am-filter" onchange="this.form.submit()">
-                            @foreach(\App\Http\Controllers\AlertManagementController::PER_PAGE_OPTIONS as $n)
-                                <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
-                            @endforeach
-                        </select> entries
-                    </label>
-                    <select name="level" class="am-filter" aria-label="Filter by severity" onchange="this.form.submit()">
-                        <option value="">All severities</option>
-                        <option value="severe" @selected($level === 'severe')>Severe</option>
-                        <option value="critical" @selected($level === 'critical')>Critical</option>
-                    </select>
-                </form>
-                <input type="text" class="am-search" id="amSearch" placeholder="Search this page…">
-            </div>
+            <input type="text" class="am-search" id="amSearch" placeholder="Search this page…">
         </div>
+        <form method="GET" class="am-filter-bar">
+            <label class="am-filter-label">Show
+                <select name="per_page" class="am-filter" onchange="this.form.submit()">
+                    @foreach(\App\Http\Controllers\AlertManagementController::PER_PAGE_OPTIONS as $n)
+                        <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
+                    @endforeach
+                </select> entries
+            </label>
+            <select name="status" class="am-filter" onchange="this.form.submit()" aria-label="Status">
+                <option value="">All status</option>
+                <option value="open" @selected($status === 'open')>Open</option>
+                <option value="action_taken" @selected($status === 'action_taken')>Action taken</option>
+                <option value="closed" @selected($status === 'closed')>Closed</option>
+                <option value="active" @selected($status === 'active')>Active now</option>
+            </select>
+            <select name="level" class="am-filter" aria-label="Filter by severity" onchange="this.form.submit()">
+                <option value="">All severities</option>
+                <option value="severe" @selected($level === 'severe')>Severe</option>
+                <option value="critical" @selected($level === 'critical')>Critical</option>
+            </select>
+            @if($warehouses->count() > 1)
+            <select name="warehouse" class="am-filter" onchange="this.form.submit()" aria-label="Warehouse">
+                <option value="">All warehouses</option>
+                @foreach($warehouses as $code => $name)
+                    <option value="{{ $code }}" @selected($filters['warehouse'] === $code)>{{ $name ?: $code }}</option>
+                @endforeach
+            </select>
+            @endif
+            <select name="remark" class="am-filter" onchange="this.form.submit()" aria-label="Remark">
+                <option value="">All remarks</option>
+                <option value="wo" @selected($filters['remark'] === 'wo')>WM remarked</option>
+                <option value="ro" @selected($filters['remark'] === 'ro')>RM remarked</option>
+                <option value="none" @selected($filters['remark'] === 'none')>No remark</option>
+            </select>
+            <label class="am-filter-label">From <input type="date" name="from" class="am-filter" value="{{ $filters['from'] }}" onchange="this.form.submit()"></label>
+            <label class="am-filter-label">To <input type="date" name="to" class="am-filter" value="{{ $filters['to'] }}" onchange="this.form.submit()"></label>
+            @if(array_filter($filters) || $status || $level)
+                <a href="{{ url()->current() }}?per_page={{ $perPage }}" class="btn btn-sm btn-light"><i class="ri-refresh-line"></i> Reset</a>
+            @endif
+            <span class="am-sub ms-auto">
+                @if($alerts->total())Showing {{ $alerts->firstItem() }}–{{ $alerts->lastItem() }} of {{ $alerts->total() }}@else No matching alerts @endif
+            </span>
+        </form>
         <div class="table-responsive">
             <table class="am-table" id="amTable">
                 <thead>
