@@ -109,7 +109,8 @@ return [
             'manage_alert_recipients'  => ['Add / edit / delete recipients', []],
             'send_alert_mail_now'      => ['Send report now / test mail', []],
             'view_alert_mail_logs'     => ['View mail logs', []],
-            'view_alert_mail_schedule' => ['View Alert Mail Schedule page', ['admin']],
+            'view_alert_mail_schedule' => ['View Schedule page', ['admin']],
+            'manage_schedule_plan'     => ['Edit the planned schedule (Schedule page)', []],
         ],
     ],
 

@@ -456,7 +456,8 @@ class AlertMailController extends Controller
             return back()->with('success', "{$recipient->email} updated.");
         }
 
-        $data = ['active' => $request->boolean('active')] + AlertMailRecipient::flagsFrom($request);
+        // The list's Active switch only; what they get is set on the Schedule page.
+        $data = ['active' => $request->boolean('active')];
         $recipient->update($data);
 
         return back()->with('success', "{$recipient->email} updated.");
@@ -467,7 +468,7 @@ class AlertMailController extends Controller
      * All days ticked / blank times are stored as null = the default schedule.
      * @return array{days: ?array, report_times: ?array, offline_times: null, report_days: null, report_period: ?string, report_from: ?string, report_to: ?string}|string the values, or an error message
      */
-    private static function scheduleFrom(Request $request): array|string
+    public static function scheduleFrom(Request $request): array|string
     {
         $raw = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\s,;]+/', (string) $request->input('send_times'))))));
         if (count($raw) !== count(array_filter($raw, fn ($t) => AlertMailSetting::normalizeTimes([$t]) !== []))) {

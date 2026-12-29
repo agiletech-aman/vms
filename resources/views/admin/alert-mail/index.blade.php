@@ -83,13 +83,15 @@
     .am-sticky-save { position: sticky; bottom: 0; background: #fff; border-top: 1px solid rgba(0,0,0,.08); margin: 18px -20px -20px; padding: 12px 20px; border-radius: 0 0 .5rem .5rem; z-index: 2; }
 </style>
 
+@include('partials.comm-style')
+<div class="cm-page">
 {{-- Header --}}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="cm-head mail">
     <div>
-        <h4 class="mb-1">Alert Mail</h4>
-        <div class="text-muted small">Who gets alert e-mails, when they go out and which account sends them. All times are IST.</div>
+        <h4><span class="ic"><i class="ri-mail-send-line"></i></span> Mail</h4>
+        <p>Test, recipients, sender account and logs. What each recipient gets is set on the Schedule page. All times are IST.</p>
     </div>
-    <span class="am-pill {{ $isOn ? 'on' : 'off' }}" title="{{ $isOn ? 'Mails are being sent' : ($settings->isConfigured() ? 'Turn on in Sender tab' : 'Set up SMTP in Sender tab') }}">
+    <span class="cm-state {{ $isOn ? 'on' : 'off' }}" title="{{ $isOn ? 'Mails are being sent' : ($settings->isConfigured() ? 'Turn on in Sender' : 'Set up SMTP in Sender') }}">
         <span class="dot"></span> {{ $isOn ? 'Sending ON' : 'Sending OFF' }}
     </span>
 </div>
@@ -120,18 +122,16 @@
 @endif
 
 {{-- Summary --}}
-<div class="row g-3 mb-3">
+<div class="cm-kpis">
     @foreach ([
         ['ri-group-line', 'primary', $activeCount . ' / ' . $recipients->count(), 'Active recipients'],
         ['ri-time-line', 'success', count($timeline), 'Send times in use'],
         ['ri-calendar-check-line', 'warning', $recipients->filter->hasOwnSchedule()->count(), 'Own schedules'],
         ['ri-user-star-line', 'info', $recipients->reject->seesAll()->count(), 'Warehouse / regional managers'],
     ] as [$icon, $color, $val, $label])
-        <div class="col-6 col-xl-3">
-            <div class="am-stat d-flex align-items-center gap-3">
-                <div class="ic bg-{{ $color }}-subtle text-{{ $color }}"><i class="{{ $icon }}"></i></div>
-                <div><div class="val">{{ $val }}</div><div class="lbl">{{ $label }}</div></div>
-            </div>
+        <div class="cm-kpi">
+            <div class="ic bg-{{ $color }}-subtle text-{{ $color }}"><i class="{{ $icon }}"></i></div>
+            <div><div class="n">{{ $val }}</div><div class="l">{{ $label }}</div></div>
         </div>
     @endforeach
 </div>
@@ -143,18 +143,44 @@
 <div class="card mb-0 am-main">
     <div class="card-body tab-content p-3 p-md-4">
 
+        {{-- ============ TEST ============ --}}
+        <div class="tab-pane fade" id="tab-test">
+            <div class="row"><div class="col-xl-6">
+                    <div class="am-block">
+                        <h6 class="mb-1"><i class="ri-mail-check-line text-primary"></i> Send a test mail</h6>
+                        <div class="small text-muted mb-3">Uses the saved settings. Save first if you changed anything.</div>
+                        <form action="{{ route('alert-mail.test') }}" method="POST">
+                            @csrf
+                            <div class="input-group">
+                                <input type="email" name="test_email" class="form-control" placeholder="you@example.com" value="{{ old('test_email') }}" required>
+                                <button type="submit" class="btn btn-primary"><i class="ri-send-plane-line"></i> Send</button>
+                            </div>
+                        </form>
+                        <hr>
+                        <div class="small text-muted">
+                            <div class="fw-semibold text-body mb-1">Gmail tip</div>
+                            Host <code>smtp.gmail.com</code>, port <code>587</code>, TLS, and an <b>App password</b> (not your normal password).
+                        </div>
+                    </div>
+            </div></div>
+        </div>
+
+        {{-- ============ WHAT WILL GO (live, same rows as the Schedule page) ============ --}}
+        <div class="tab-pane fade" id="tab-actual">
+            @unless ($isOn)<div class="alert alert-warning py-2 small">Mail sending is <b>OFF</b>: nothing below goes out until it is turned on in Sender.</div>@endunless
+            @include('mail-report._actual', ['channel' => 'mail', 'rows' => array_values(array_filter(app(\App\Http\Controllers\ScheduleController::class)->actualRows(), fn ($r) => $r['channel'] === 'mail'))])
+        </div>
+
         {{-- ============ RECIPIENTS ============ --}}
         <div class="tab-pane fade show active" id="tab-recipients">
             <div class="row g-4">
                 <div class="col-12">
                     <div class="am-block">
-                        <h6 class="mb-3"><i class="ri-user-add-line text-primary"></i> Add recipients</h6>
-                        <form action="{{ route('alert-mail.recipients.store') }}" method="POST">
+                        <div class="cm-form-head"><span class="ic"><i class="ri-user-add-line"></i></span><div><h6 class="mb-0">Add recipients</h6><div class="small text-muted">Who should get the alert mails</div></div></div>
+                        <form action="{{ route('alert-mail.recipients.store') }}" method="POST" class="cm-form">
                             @csrf
-                            <div class="row g-4">
-                            {{-- Left: who --}}
-                            <div class="col-lg-6">
-                            <div class="mb-3">
+                            <div class="row g-3">
+                            <div class="col-md-6">
                                 <label class="form-label small fw-semibold">Recipient Type</label>
                                 <select name="scope" class="form-select js-scope">
                                     @foreach ($scopes as $key => $label)
@@ -163,16 +189,16 @@
                                 </select>
                                 <div class="form-text js-scope-help" data-all="Gets every warehouse's data." data-warehouse="No e-mail needed: each selected warehouse's manager (manager e-mail from NMS) is added and gets only that warehouse's data." data-region="No e-mail needed: each selected region's manager (manager e-mail from NMS, same as the Regional Manager login) is added and gets the data of every warehouse in that region."></div>
                             </div>
-                            <div class="mb-3 js-email-box">
+                            <div class="col-md-6 js-email-box">
+                                <label class="form-label small fw-semibold">Name <span class="text-muted fw-normal">(optional)</span></label>
+                                <input type="text" name="name" class="form-control" value="{{ old('name') }}" placeholder="e.g. HQ Operations">
+                            </div>
+                            <div class="col-12 js-email-box">
                                 <label class="form-label small fw-semibold">E-mail(s)</label>
                                 <textarea name="emails" rows="3" class="form-control" placeholder="a@x.com, b@x.com" required>{{ old('emails') }}</textarea>
                                 <div class="form-text">Several at once: separate with comma or new line. An e-mail already in the list is added again as a separate entry, with its own schedule.</div>
                             </div>
-                            <div class="mb-3 js-email-box">
-                                <label class="form-label small fw-semibold">Name <span class="text-muted fw-normal">(optional)</span></label>
-                                <input type="text" name="name" class="form-control" value="{{ old('name') }}">
-                            </div>
-                            <div class="mb-3 js-warehouse-box">
+                            <div class="col-12 js-warehouse-box">
                                 <label class="form-label small fw-semibold">Warehouses</label>
                                 <div class="form-check mb-1">
                                     <input class="form-check-input js-all-wh" type="checkbox" name="all_warehouses" value="1" id="allWh" @checked(old('all_warehouses'))>
@@ -187,7 +213,7 @@
                                 <div class="form-text">Hold Ctrl to select more than one.</div>
                                 @error('warehouse_ids')<div class="text-danger small">{{ $message }}</div>@enderror
                             </div>
-                            <div class="mb-3 js-region-box">
+                            <div class="col-12 js-region-box">
                                 <label class="form-label small fw-semibold">Regions</label>
                                 <div class="form-check mb-1">
                                     <input class="form-check-input js-all-rg" type="checkbox" name="all_regions" value="1" id="allRg" @checked(old('all_regions'))>
@@ -201,36 +227,10 @@
                                 <div class="form-text">Hold Ctrl to select more than one.</div>
                                 @error('region_names')<div class="text-danger small">{{ $message }}</div>@enderror
                             </div>
-                            </div>
-                            {{-- Right: what and when --}}
-                            <div class="col-lg-6">
-                            <label class="form-label small fw-semibold">Receives</label>
-                            <div class="row row-cols-1 row-cols-sm-2 g-2 mb-3">
-                                @foreach ($groups as $key => $label)
-                                    <div class="col"><div class="form-check form-switch mb-0">
-                                        <input class="form-check-input" type="checkbox" name="{{ $key }}" value="1" id="new_{{ $key }}" checked>
-                                        <label class="form-check-label" for="new_{{ $key }}">{{ $label }}</label>
-                                    </div></div>
-                                @endforeach
-                            </div>
-                            <label class="form-label small fw-semibold">Days</label>
-                            <div class="d-flex flex-wrap gap-2 mb-2">
-                                @foreach (\App\Models\AlertMailRecipient::DAYS as $num => $day)
-                                    <div class="form-check form-check-inline me-1">
-                                        <input class="form-check-input" type="checkbox" name="days[]" value="{{ $num }}" id="newDay{{ $num }}" @checked(in_array($num, array_map('intval', old('days', array_keys(\App\Models\AlertMailRecipient::DAYS)))))>
-                                        <label class="form-check-label small" for="newDay{{ $num }}">{{ $day }}</label>
-                                    </div>
-                                @endforeach
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label small fw-semibold">Send times</label>
-                                <input type="text" name="send_times" class="form-control" value="{{ old('send_times') }}" placeholder="Default: {{ implode(', ', $defaultTimes) ?: 'none' }}">
-                                <div class="form-text">24 hour HH:MM, comma separated, e.g. 09:30, 17:00. Blank = default. At each time the recipient gets the mails switched on above.</div>
-                            </div>
-                            <div class="mb-3">
-                                @include('admin.alert-mail._period-field', ['value' => old('report_period'), 'from' => old('report_from'), 'to' => old('report_to')])
-                            </div>
-                            </div>
+                            {{-- New recipients start with everything on at the default times --}}
+                            @foreach ($groups as $key => $label)<input type="hidden" name="{{ $key }}" value="1">@endforeach
+                            @foreach (array_keys(\App\Models\AlertMailRecipient::DAYS) as $num)<input type="hidden" name="days[]" value="{{ $num }}">@endforeach
+                            <input type="hidden" name="report_period" value="">
                             </div>
                             <div class="d-flex justify-content-end border-top pt-3 mt-1">
                                 <button type="submit" class="btn btn-primary px-5"><i class="ri-add-line"></i> Add</button>
@@ -246,7 +246,7 @@
         {{-- ============ SENDER ============ --}}
         <div class="tab-pane fade" id="tab-sender">
             <div class="row g-4">
-                <div class="col-xl-7">
+                <div class="col-xl-8">
                     <form action="{{ route('alert-mail.settings') }}" method="POST">
                         @csrf
                         <div class="am-block mb-3 d-flex align-items-center justify-content-between">
@@ -300,40 +300,6 @@
                     </form>
                 </div>
 
-                <div class="col-xl-5">
-                    <div class="am-block mb-3">
-                        <h6 class="mb-1"><i class="ri-alarm-warning-line text-danger"></i> Instant alert mails</h6>
-                        <div class="small text-muted mb-3">Switch each instant alert mail on or off. Reports are not affected.</div>
-                        <form action="{{ route('alert-mail.instant') }}" method="POST">
-                            @csrf
-                            @foreach (\App\Models\AlertMailSetting::INSTANT_MAILS as $key => $label)
-                                <div class="d-flex align-items-center justify-content-between py-1 border-bottom">
-                                    <label class="small fw-semibold mb-0" for="instant_{{ $key }}">{{ $label }}</label>
-                                    <div class="form-check form-switch mb-0">
-                                        <input class="form-check-input" type="checkbox" name="{{ $key }}" value="1" id="instant_{{ $key }}"
-                                               onchange="this.form.submit()" @checked($settings->instantEnabled($key))>
-                                    </div>
-                                </div>
-                            @endforeach
-                        </form>
-                    </div>
-                    <div class="am-block">
-                        <h6 class="mb-1"><i class="ri-mail-check-line text-primary"></i> Send a test mail</h6>
-                        <div class="small text-muted mb-3">Uses the saved settings. Save first if you changed anything.</div>
-                        <form action="{{ route('alert-mail.test') }}" method="POST">
-                            @csrf
-                            <div class="input-group">
-                                <input type="email" name="test_email" class="form-control" placeholder="you@example.com" value="{{ old('test_email') }}" required>
-                                <button type="submit" class="btn btn-primary"><i class="ri-send-plane-line"></i> Send</button>
-                            </div>
-                        </form>
-                        <hr>
-                        <div class="small text-muted">
-                            <div class="fw-semibold text-body mb-1">Gmail tip</div>
-                            Host <code>smtp.gmail.com</code>, port <code>587</code>, TLS, and an <b>App password</b> (not your normal password).
-                        </div>
-                    </div>
-                </div>
             </div>
         </div>
 
@@ -360,9 +326,6 @@
                                     <th class="ps-3" style="width:1%"><input type="checkbox" class="form-check-input js-check-all" title="Select all"></th>
                                     <th style="min-width:220px">Recipient</th>
                                     <th>Type</th>
-                                    @foreach ($groups as $label)
-                                        <th class="text-center">{{ $label }}</th>
-                                    @endforeach
                                     <th class="text-center">Active</th>
                                     <th></th>
                                 </tr>
@@ -397,25 +360,7 @@
                                                 data-email="{{ $r->email }}" data-scope="{{ $r->scope ?? 'all' }}"
                                                 data-warehouses='@json($r->warehouse_ids ?? [])'
                                                 data-regions='@json($r->region_names ?? [])'>Edit</button>
-                                        <div class="mt-1 text-muted">
-                                            <i class="ri-calendar-check-line"></i>
-                                            {{ $r->scheduleSummary() }}
-                                            @unless ($r->hasOwnSchedule())<span class="fst-italic">(default)</span>@endunless
-                                        </div>
-                                        <button type="button" class="btn btn-link btn-sm p-0 js-edit-schedule"
-                                                data-action="{{ route('alert-mail.recipients.update', $r) }}"
-                                                data-email="{{ $r->email }}"
-                                                data-days='@json($r->days())'
-                                                data-times="{{ implode(', ', $r->report_times ?? []) }}"
-                                                data-period="{{ $r->report_period }}" data-from="{{ $r->report_from }}" data-to="{{ $r->report_to }}">Schedule</button>
                                     </td>
-                                    @foreach ($groups as $key => $label)
-                                        <td class="text-center">
-                                            <div class="form-check form-switch">
-                                                <input form="r{{ $r->id }}" type="checkbox" class="form-check-input" name="{{ $key }}" value="1" @checked($r->$key) onchange="this.form.submit()" title="{{ $label }}">
-                                            </div>
-                                        </td>
-                                    @endforeach
                                     <td class="text-center">
                                         <div class="form-check form-switch">
                                             <input form="r{{ $r->id }}" type="checkbox" class="form-check-input" name="active" value="1" @checked($r->active) onchange="this.form.submit()" title="Active">
@@ -429,7 +374,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="{{ count($groups) + 5 }}" class="text-center text-muted py-5">
+                                <tr><td colspan="5" class="text-center text-muted py-5">
                                     <i class="ri-mail-add-line fs-2 d-block mb-2"></i>No recipients yet. Add the first one under Add Recipient.
                                 </td></tr>
                             @endforelse
@@ -527,6 +472,7 @@
     </div>
 </div>
 
+</div>{{-- /cm-page --}}
 @endsection
 
 @push('scripts')

@@ -1,208 +1,428 @@
 @extends('layout.master')
 
-@section('title', 'Alert Mail Schedule')
+@section('title', 'Schedule')
 
 @section('content')
 @php
-    $people = [
-        'WM' => ['Warehouse Manager', '#34c38f'],
-        'RM' => ['Regional Manager (Regional Office)', '#f1b44c'],
-        'CO' => ['Corporate Office',  '#f46a6a'],
-    ];
-
-    $modules = [
-        [
-            'name' => 'Device & Sensor Connectivity', 'icon' => 'ri-wifi-off-line', 'color' => '#74788d',
-            'levels' => [['Device / sensor offline', '#74788d']],
-            'dashboard' => 'Real time',
-            'mail' => 'Instantly when a device or sensor goes offline + daily summary at 10:00 AM & 3:00 PM',
-            'to' => ['WM'],
-            'escalate' => 'To RM at 10 AM if open after 24 hours',
-            'why' => 'WM knows right away when a device or sensor drops, and gets a daily list of everything still offline.',
-        ],
-        [
-            'name' => 'Phosphine (PH3)', 'icon' => 'ri-flask-line', 'color' => '#6f42c1',
-            'levels' => [['Severe 0.3 – 0.75 ppm', '#f1b44c'], ['Critical 0.75+ ppm', '#f46a6a']],
-            'dashboard' => 'Every 5 minutes',
-            'mail' => 'One combined mail at 10:00 AM & 3:00 PM (2 mails / day)',
-            'to' => ['WM'],
-            'escalate' => 'To RM at 10 AM if open after 24 hours',
-            'why' => 'All severe and critical readings in one mail, instead of a mail every 5 minutes.',
-        ],
-        [
-            'name' => 'Carbon Dioxide (CO2)', 'icon' => 'ri-cloud-line', 'color' => '#50a5f1',
-            'levels' => [['Severe 800 – 1700 ppm', '#f1b44c'], ['Critical 1700+ ppm', '#f46a6a']],
-            'dashboard' => 'Every 5 minutes',
-            'mail' => 'One combined mail at 10:00 AM & 3:00 PM (2 mails / day)',
-            'to' => ['WM'],
-            'escalate' => 'To RM at 10 AM if open after 24 hours',
-            'why' => 'All severe and critical readings in one mail. Ranges raised from 601 – 1500 / 1500+.',
-        ],
-        [
-            'name' => 'Rodent', 'icon' => 'ri-bug-line', 'color' => '#f1b44c',
-            'levels' => [['Rodent instance', '#f1b44c']],
-            'dashboard' => 'Instant',
-            'mail' => 'Instantly, 1 mail per detection',
-            'to' => ['WM'],
-            'escalate' => 'To RM at 10 AM if open after 24 hours',
-            'why' => 'Rodents damage stock, so the WM is told right away and closes it from the dashboard.',
-        ],
-        [
-            'name' => 'Fire & Smoke', 'icon' => 'ri-fire-line', 'color' => '#f46a6a',
-            'levels' => [['Fire & smoke instance', '#f46a6a']],
-            'dashboard' => 'Instant',
-            'mail' => 'Instantly, 1 mail per detection',
-            'to' => ['WM'],
-            'escalate' => 'To RM if open after 30 minutes',
-            'why' => 'Most urgent: WM is told right away; escalated to the RM after just 30 minutes if still open.',
-            'urgent' => true,
-        ],
-    ];
+    $canMail = auth()->user()->can('view_alert_mail');
+    $canSms  = auth()->user()->can('view_sms');
+    $isPlan  = $mode === 'plan';
+    $canPlan = $isPlan && auth()->user()->can('manage_schedule_plan');
+    $canAct  = !$isPlan && (($editMail ?? false) || ($editSms ?? false)); // actual page: rows saved on the real recipients
+    $canEdit = $canPlan || $canAct;
 @endphp
-
 <style>
-    .am-head { background: linear-gradient(135deg, #556ee6 0%, #34c38f 100%); color: #fff; border-radius: 14px; padding: 22px 24px; margin-bottom: 20px; }
-    .am-head h4 { color: #fff; margin: 0 0 4px; }
-    .am-head p { margin: 0; opacity: .9; font-size: 14px; }
+    .sc { font-family: 'DM Sans', -apple-system, sans-serif; }
+    .sc-head { background: linear-gradient(135deg, #556ee6 0%, #34c38f 100%); color: #fff; border-radius: 14px; padding: 20px 24px; margin-bottom: 18px;
+        display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .sc-head h4 { color: #fff; margin: 0 0 4px; font-weight: 700; }
+    .sc-head p { margin: 0; opacity: .9; font-size: 14px; }
+    .sc-edit .btn { background: #fff; color: #3b4fd8; font-weight: 700; border: 0; border-radius: 10px; padding: 8px 16px; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
+    .sc-edit .dropdown-item { font-weight: 600; padding: 9px 16px; }
+    .sc-edit .dropdown-item i { width: 20px; }
+
+    .sc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .sc-kpi { background: #fff; border: 1px solid #e8edf3; border-radius: 14px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; }
+    .sc-kpi .ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 21px; }
+    .sc-kpi .n { font-size: 22px; font-weight: 800; line-height: 1; }
+    .sc-kpi .l { font-size: 12px; color: #74788d; font-weight: 600; margin-top: 4px; }
+    .sc-on { font-size: 11px; font-weight: 700; border-radius: 20px; padding: 2px 8px; }
+    .sc-on.y { background: #e7f8f0; color: #1f9d63; } .sc-on.n { background: #fdecec; color: #d63939; }
+
+    .sc-bar { background: #fff; border: 1px solid #e8edf3; border-radius: 14px; padding: 10px 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .sc-chip { border: 1.5px solid #e3e8ef; background: #fff; border-radius: 20px; padding: 5px 14px; font-size: 13px; font-weight: 600; color: #475569; cursor: pointer; }
+    .sc-chip.active { background: #556ee6; border-color: #556ee6; color: #fff; }
+    .sc-search { margin-left: auto; height: 36px; border: 1.5px solid #e3e8ef; border-radius: 10px; padding: 0 12px; font-size: 13px; min-width: 220px; }
+
+    .sc-table { background: #fff; border: 1px solid #e8edf3; border-radius: 14px; overflow: hidden; margin-bottom: 24px; }
+    .sc-table table { margin: 0; font-size: 13px; }
+    .sc-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: #74788d; background: #f8fafc; padding: 12px 14px; white-space: nowrap; border-bottom: 1px solid #e8edf3; }
+    .sc-table th i { margin-right: 4px; color: #556ee6; }
+    .sc-table td { padding: 12px 14px; vertical-align: top; border-color: #f1f4f8; }
+    .sc-who b { display: block; font-size: 14px; color: #0f172a; }
+    .sc-who small { color: #74788d; display: block; }
+    .sc-role { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 7px; background: #eef2ff; color: #4338ca; }
+    .sc-kind { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 8px; margin-bottom: 4px; }
+    .sc-kind.Instant { background: #fff4e5; color: #c2410c; } .sc-kind.Scheduled { background: #e0f2fe; color: #0369a1; }
+    .sc-time { font-weight: 700; color: #0f172a; }
+    .sc-data div { padding-left: 14px; position: relative; margin-bottom: 2px; }
+    .sc-data div:before { content: ''; position: absolute; left: 2px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: #34c38f; }
+    .sc-period { font-size: 12px; color: #74788d; margin-top: 4px; }
+    .sc-ch { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; font-size: 12px; border-radius: 20px; padding: 4px 10px; white-space: nowrap; }
+    .sc-ch.mail { background: #eef1fd; color: #3b4fd8; } .sc-ch.sms { background: #e7f8f0; color: #1f9d63; }
+    .sc-empty { padding: 36px; text-align: center; color: #74788d; }
 
     .am-section { font-size: 15px; font-weight: 700; margin: 6px 0 12px; display: flex; align-items: center; gap: 8px; }
     .am-section i { color: #556ee6; }
-
-    .am-person { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid rgba(0,0,0,.07); border-radius: 12px; padding: 12px 14px; height: 100%; }
-    .am-avatar { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 13px; flex-shrink: 0; }
-    .am-person .nm { font-weight: 700; font-size: 14px; }
-    .am-person .ds { font-size: 12px; color: #74788d; }
-
-    .am-card { background: #fff; border: 1px solid rgba(0,0,0,.07); border-radius: 14px; height: 100%; overflow: hidden; transition: box-shadow .15s, transform .15s; }
-    .am-card:hover { box-shadow: 0 6px 18px rgba(0,0,0,.08); transform: translateY(-2px); }
-    .am-card .top { display: flex; align-items: center; gap: 12px; padding: 16px 16px 12px; border-top: 4px solid; }
-    .am-card .ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; }
-    .am-card .ttl { font-weight: 700; font-size: 15px; }
-    .am-tag { display: inline-block; font-size: 11.5px; font-weight: 600; border-radius: 50px; padding: 2px 9px; margin: 3px 4px 0 0; }
-    .am-card .body { padding: 0 16px 16px; }
-    .am-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px dashed rgba(0,0,0,.08); font-size: 13px; }
-    .am-row i { font-size: 17px; color: #74788d; width: 20px; text-align: center; }
-    .am-row .k { color: #74788d; width: 70px; flex-shrink: 0; }
-    .am-row .v { font-weight: 600; }
-
     .am-flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; }
     .am-step { flex: 1 1 180px; background: #fff; border: 1px solid rgba(0,0,0,.07); border-radius: 12px; padding: 14px; text-align: center; }
     .am-step .t { font-weight: 700; font-size: 14px; margin-top: 6px; }
     .am-step .s { font-size: 12.5px; color: #74788d; }
     .am-arrow { display: grid; place-items: center; font-size: 22px; color: #adb5bd; padding: 0 6px; }
-    .am-report { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid rgba(0,0,0,.07); border-radius: 12px; padding: 14px; height: 100%; }
-    .am-report .ic { width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; font-size: 20px; background: #f3f6ff; color: #556ee6; }
-    @media (max-width: 767px) { .am-arrow { width: 100%; transform: rotate(90deg); padding: 4px 0; } }
+    @media (max-width: 767px) { .am-arrow { width: 100%; transform: rotate(90deg); padding: 4px 0; } .sc-search { margin-left: 0; width: 100%; } }
 </style>
 
-{{-- Header --}}
-<div class="am-head">
-    <h4><i class="ri-mail-send-line"></i> Alert Mail Schedule</h4>
-    <p>Which alert e-mails go out, when, how many, and who receives them.</p>
-</div>
-
-{{-- Who gets mails --}}
-<div class="am-section"><i class="ri-team-line"></i> Who receives mails</div>
-<div class="row g-3 mb-4">
-    @foreach ([
-        ['WM', 'Instant: offline devices & sensors, fire, smoke, rodent · Daily: 10 AM & 3 PM · Closes alerts within 24 h'],
-        ['RM', 'Open alerts after 24 h at 10 AM · Fire & Smoke after 30 min · Regional report: Wed 12 PM'],
-        ['CO', 'Corporate report: every Wednesday 12 PM'],
-    ] as [$code, $desc])
-        <div class="col-md-4">
-            <div class="am-person">
-                <div class="am-avatar" style="background: {{ $people[$code][1] }}">{{ $code }}</div>
-                <div><div class="nm">{{ $people[$code][0] }}</div><div class="ds">@foreach (explode(' · ', $desc) as $line)<div>{{ $line }}</div>@endforeach</div></div>
-            </div>
-        </div>
-    @endforeach
-</div>
-
-{{-- Module cards --}}
-<div class="am-section"><i class="ri-mail-line"></i> Mails by module</div>
-<div class="row g-3 mb-4">
-    @foreach ($modules as $m)
-        <div class="col-md-6 col-xl-4">
-            <div class="am-card">
-                <div class="top" style="border-top-color: {{ $m['color'] }}">
-                    <div class="ic" style="background: {{ $m['color'] }}1a; color: {{ $m['color'] }}"><i class="{{ $m['icon'] }}"></i></div>
-                    <div>
-                        <div class="ttl">{{ $m['name'] }}</div>
-                        @foreach ($m['levels'] as [$label, $c])
-                            <span class="am-tag" style="background: {{ $c }}1f; color: {{ $c }}">{{ $label }}</span>
-                        @endforeach
-                    </div>
-                </div>
-                <div class="body">
-                    <div class="am-row"><i class="ri-dashboard-line"></i><span class="k">Dashboard</span><span class="v">{{ $m['dashboard'] }}</span></div>
-                    <div class="am-row"><i class="ri-mail-line"></i><span class="k">Mail</span><span class="v">{{ $m['mail'] }}</span></div>
-                    <div class="am-row"><i class="ri-arrow-up-circle-line"></i><span class="k">Not closed</span>
-                        <span class="v {{ !empty($m['urgent']) ? 'text-danger' : '' }}">{{ $m['escalate'] }}</span></div>
-                    <div class="am-row"><i class="ri-user-received-2-line"></i><span class="k">Sent to</span>
-                        <span class="v">
-                            @foreach ($m['to'] as $t)
-                                <span class="am-tag" style="background: {{ $people[$t][1] }}; color:#fff">{{ $t }}</span> {{ $people[$t][0] }}
-                            @endforeach
-                        </span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    @endforeach
-</div>
-
-{{-- If not closed --}}
-<div class="am-section"><i class="ri-arrow-up-circle-line"></i> If an alert is not closed</div>
-<div class="am-flow mb-4">
-    <div class="am-step">
-        <i class="ri-notification-3-line fs-3 text-danger"></i>
-        <div class="t">Alert raised</div>
-        <div class="s">Shows on the dashboard<br>Instant mail to WM for offline devices &amp; sensors, fire, smoke &amp; rodent</div>
+<div class="sc">
+<div class="sc-head">
+    <div>
+        <h4><i class="ri-calendar-schedule-line"></i> {{ $isPlan ? 'Schedule' : 'Schedule · What actually goes' }}</h4>
+        <p>{{ $isPlan ? 'Planned: who should get which message, when, at what time, which data, and by Mail or SMS.' : 'Live from the Mail and SMS settings: what goes out right now.' }}</p>
     </div>
-    <div class="am-arrow"><i class="ri-arrow-right-line"></i></div>
-    <div class="am-step">
-        <i class="ri-user-star-line fs-3 text-success"></i>
-        <div class="t">Warehouse Manager</div>
-        <div class="s">Closes the alert within 24 hours</div>
+    @if($canEdit)
+    <div class="d-flex gap-2 sc-edit">
+        <button type="button" class="btn" id="scEditToggle"><i class="ri-edit-2-line me-1"></i> <span>Edit</span></button>
     </div>
-    <div class="am-arrow"><i class="ri-arrow-right-line"></i></div>
-    <div class="am-step">
-        <i class="ri-user-shared-line fs-3 text-warning"></i>
-        <div class="t">Regional Manager</div>
-        <div class="s">Gets a mail at <b>10 AM</b> if still open after <b>24 hours</b><br>Fire &amp; Smoke: after <b>30 minutes</b></div>
-    </div>
+    @endif
 </div>
 
-{{-- Summary reports --}}
-<div class="am-section"><i class="ri-file-chart-line"></i> Summary reports</div>
-<div class="row g-3 mb-4">
-    @foreach ([
-        ['Regional Report',  'ri-map-pin-2-line',  'Every Wednesday · 12:00 PM', 'Last 7 days (own region)', ['RM']],
-        ['Corporate Report', 'ri-government-line', 'Every Wednesday · 12:00 PM', 'Last 7 days (all regions)', ['CO']],
-    ] as [$title, $icon, $freq, $covers, $toList])
-        @php $c = $people[$toList[0]][1]; @endphp
-        <div class="col-md-6">
-            <div class="am-card">
-                <div class="top" style="border-top-color: {{ $c }}">
-                    <div class="ic" style="background: {{ $c }}1a; color: {{ $c }}"><i class="{{ $icon }}"></i></div>
-                    <div>
-                        <div class="ttl">{{ $title }}</div>
-                        <span class="am-tag" style="background: {{ $c }}1f; color: {{ $c }}">{{ $freq }}</span>
-                    </div>
-                </div>
-                <div class="body">
-                    <div class="am-row"><i class="ri-user-received-2-line"></i><span class="k">Sent to</span>
-                        <span class="v">
-                            @foreach ($toList as $to)
-                                <span class="am-tag" style="background: {{ $people[$to][1] }}; color:#fff">{{ $to }}</span> {{ $people[$to][0] }}@if (!$loop->last)<span class="mx-1"></span>@endif
-                            @endforeach
-                        </span></div>
-                    <div class="am-row"><i class="ri-time-line"></i><span class="k">When</span><span class="v">Every Wednesday at 12:00 PM</span></div>
-                    <div class="am-row"><i class="ri-calendar-event-line"></i><span class="k">Covers</span><span class="v">{{ $covers }}</span></div>
-                    <div class="am-row"><i class="ri-file-list-3-line"></i><span class="k">Contains</span><span class="v">All alerts raised, closed and escalated</span></div>
-                </div>
-            </div>
-        </div>
-    @endforeach
+<div class="sc-kpis">
+    <div class="sc-kpi"><div class="ic" style="background:#eef1fd;color:#3b4fd8"><i class="ri-mail-line"></i></div>
+        <div><div class="n">{{ $stats['mail'] }}</div><div class="l">Mail recipients <span class="sc-on {{ $status['mail'] ? 'y' : 'n' }}">{{ $status['mail'] ? 'ON' : 'OFF' }}</span></div></div></div>
+    <div class="sc-kpi"><div class="ic" style="background:#e7f8f0;color:#1f9d63"><i class="ri-message-2-line"></i></div>
+        <div><div class="n">{{ $stats['sms'] }}</div><div class="l">SMS recipients <span class="sc-on {{ $status['sms'] ? 'y' : 'n' }}">{{ $status['sms'] ? 'ON' : 'OFF' }}</span></div></div></div>
+    <div class="sc-kpi"><div class="ic" style="background:#fff4e5;color:#c2410c"><i class="ri-flashlight-line"></i></div>
+        <div><div class="n">{{ $stats['instant'] }}</div><div class="l">Instant (as alert comes)</div></div></div>
+    <div class="sc-kpi"><div class="ic" style="background:#e0f2fe;color:#0369a1"><i class="ri-time-line"></i></div>
+        <div><div class="n">{{ $stats['scheduled'] }}</div><div class="l">Scheduled reports</div></div></div>
 </div>
+
+@if(session('success'))<div class="alert alert-success py-2">{{ session('success') }}</div>@endif
+@if(session('error'))<div class="alert alert-danger py-2">{{ session('error') }}</div>@endif
+@if($errors->any())<div class="alert alert-danger py-2">{{ $errors->first() }}</div>@endif
+
+@if($canEdit)
+<div class="sc-editbar d-none mb-3" id="scEditBar">
+    <button type="button" class="btn btn-primary btn-sm" onclick="{{ $canPlan ? 'scOpen()' : 'waOpen()' }}"><i class="ri-add-line"></i> Add row</button>
+    @if($canPlan && !$rows)
+    <form method="POST" action="{{ route('schedule-plan.copy') }}" class="d-inline">@csrf
+        <button class="btn btn-outline-secondary btn-sm"><i class="ri-file-copy-line"></i> Fill from what actually goes</button>
+    </form>
+    @endif
+    <span class="text-muted small ms-2">Click <i class="ri-pencil-line"></i> on a row to change it.</span>
+</div>
+@endif
+
+<div class="sc-bar">
+    <span class="sc-chip active" data-f="all">All</span>
+    <span class="sc-chip" data-f="mail"><i class="ri-mail-line"></i> Mail</span>
+    <span class="sc-chip" data-f="sms"><i class="ri-message-2-line"></i> SMS</span>
+    <span class="sc-chip" data-f="Instant">Instant</span>
+    <span class="sc-chip" data-f="Scheduled">Scheduled</span>
+    <input type="search" class="sc-search" id="scSearch" placeholder="Search name, warehouse, data...">
+</div>
+
+<div class="sc-table table-responsive">
+    <table class="table table-hover">
+        <thead><tr>
+            <th><i class="ri-user-line"></i>Who gets it</th>
+            <th><i class="ri-calendar-line"></i>When</th>
+            <th><i class="ri-time-line"></i>What time</th>
+            <th><i class="ri-file-list-3-line"></i>Which data</th>
+            <th><i class="ri-send-plane-line"></i>By</th>
+            @if($canEdit)<th class="sc-ed d-none"></th>@endif
+        </tr></thead>
+        <tbody id="scRows">
+        @forelse($rows as $r)
+            <tr data-ch="{{ $r['channel'] }}" data-kind="{{ $r['kind'] }}">
+                <td class="sc-who">
+                    <b>{{ $r['who'] }}</b>@if($r['contact'] !== '')<small>{{ $r['contact'] }}</small>@endif
+                    @if($r['role'] !== '')<span class="sc-role">{{ $r['role'] }}</span>@endif
+                    @if($r['where'] !== '')<small class="mt-1">{{ $r['where'] }}</small>@endif
+                </td>
+                <td><span class="sc-kind {{ $r['kind'] }}">{{ $r['kind'] }}</span><div>{{ $r['when'] }}</div></td>
+                <td class="sc-time">{{ $r['time'] !== '' ? $r['time'] : ($r['kind'] === 'Instant' ? 'Any time' : '—') }}</td>
+                <td class="sc-data">@foreach($r['data'] as $d)<div>{{ $d }}</div>@endforeach<div class="sc-period ps-0">Data: {{ $r['period'] }}</div></td>
+                <td>
+                    @if(in_array($r['channel'], ['mail', 'both'], true))<span class="sc-ch mail mb-1"><i class="ri-mail-line"></i>Mail</span>@endif
+                    @if(in_array($r['channel'], ['sms', 'both'], true))<span class="sc-ch sms"><i class="ri-message-2-line"></i>SMS</span>@endif
+                </td>
+                @if($canAct)
+                <td class="sc-ed d-none text-nowrap">
+                    @if(($r['channel'] === 'mail' && $editMail) || ($r['channel'] === 'sms' && $editSms))
+                    <button type="button" class="btn btn-sm btn-light" title="Edit" onclick='waOpen(@json($r['edit']))'><i class="ri-pencil-line"></i></button>
+                    <form method="POST" action="{{ route('alert-mails.actual.clear') }}" class="d-inline" onsubmit="return confirm('Stop sending this to {{ addslashes($r['who']) }}?')">@csrf
+                        <input type="hidden" name="target" value="{{ $r['edit']['target'] }}"><input type="hidden" name="kind" value="{{ $r['edit']['kind'] }}">
+                        <button class="btn btn-sm btn-light text-danger" title="Delete"><i class="ri-delete-bin-line"></i></button></form>
+                    @endif
+                </td>
+                @endif
+                @if($canPlan)
+                <td class="sc-ed d-none text-nowrap">
+                    <button type="button" class="btn btn-sm btn-light" title="Edit" onclick='scOpen({{ $r['id'] }}, @json($r['raw']))'><i class="ri-pencil-line"></i></button>
+                    <form method="POST" action="{{ route('schedule-plan.destroy', $r['id']) }}" class="d-inline" onsubmit="return confirm('Delete this row?')">@csrf @method('DELETE')
+                        <button class="btn btn-sm btn-light text-danger" title="Delete"><i class="ri-delete-bin-line"></i></button></form>
+                </td>
+                @endif
+            </tr>
+        @empty
+            <tr><td colspan="6" class="sc-empty"><i class="ri-inbox-line fs-2 d-block"></i>
+                @if($isPlan) Nothing planned yet.@if($canPlan) Click <b>Edit</b>, then <b>Add row</b> or <b>Fill from what actually goes</b>.@endif
+                @else Nothing goes out yet.@if($canAct) Click <b>Edit</b>, then <b>Add row</b>.@endif @endif</td></tr>
+        @endforelse
+        <tr id="scNone" class="d-none"><td colspan="6" class="sc-empty">Nothing matches this filter.</td></tr>
+        </tbody>
+    </table>
+</div>
+
+
+
+</div>
+
+@if($canPlan)
+<div class="modal fade" id="scModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <form method="POST" class="modal-content" id="scForm" data-store="{{ route('schedule-plan.store') }}" data-update="{{ url('/alert-mails/plan') }}">
+      @csrf
+      <div class="modal-header"><h5 class="modal-title" id="scModalTitle">Add row</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-md-8"><label class="form-label fw-semibold">Who gets it *</label><select name="who" class="form-select" required>
+                <option value="">Select role</option>
+                @foreach($roleOptions ?? [] as $ro)<option value="{{ $ro }}">{{ $ro }}</option>@endforeach
+            </select></div>
+          <div class="col-md-4"><label class="form-label fw-semibold">Type *</label>
+            <select name="kind" class="form-select" id="scKind">@foreach(\App\Models\SchedulePlan::KINDS as $k)<option>{{ $k }}</option>@endforeach</select></div>
+          <div class="col-md-6 sc-sched"><label class="form-label fw-semibold">When</label><input name="when_text" class="form-control" maxlength="150" placeholder="Every day / As soon as the alert comes"></div>
+          <div class="col-md-6 sc-sched"><label class="form-label fw-semibold">What time</label><input name="time_text" class="form-control" maxlength="150" placeholder="10:00 AM, 06:00 PM"></div>
+          <div class="col-md-8"><label class="form-label fw-semibold">Which data *</label>
+            @foreach(\App\Models\SchedulePlan::DATA as $kind => $items)
+            <div class="sc-items border rounded p-2" data-kind="{{ $kind }}">
+                @foreach($items as $item => $fixed)
+                <label class="d-flex align-items-start gap-2 py-1 mb-0" style="cursor:pointer">
+                    <input type="checkbox" class="form-check-input mt-1 sc-item" name="items[]" value="{{ $item }}" data-fixed="{{ $fixed }}">
+                    <span>{{ $item }}@if($fixed !== 'That alert only')<small class="text-muted d-block">{{ $fixed ?? 'Period: you choose' }}</small>@endif</span>
+                </label>
+                @endforeach
+            </div>
+            @endforeach
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Data period</label>
+            <select name="period" class="form-select mb-1 d-none" id="scPeriod">@foreach(\App\Models\SchedulePlan::REPORT_PERIODS as $p)<option>{{ $p }}</option>@endforeach</select>
+            <div class="row g-2 mb-1 d-none" id="scCustom">
+                <div class="col-6"><label class="small text-muted mb-0">From</label><input type="time" name="custom_from" class="form-control form-control-sm"></div>
+                <div class="col-6"><label class="small text-muted mb-0">To</label><input type="time" name="custom_to" class="form-control form-control-sm"></div>
+            </div>
+            <div class="form-control-plaintext small text-muted pt-0 mb-3" id="scPeriodText">Select data first</div>
+            <label class="form-label fw-semibold">By *</label>
+            <select name="channel" class="form-select">@foreach(\App\Models\SchedulePlan::CHANNELS as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary"><i class="ri-save-line"></i> Save</button></div>
+    </form>
+  </div>
+</div>
+@endif
+
+@if($canAct)
+@php
+    $waData = [
+        'mail' => ['Instant' => \App\Http\Controllers\ScheduleController::MAIL_INSTANT, 'Scheduled' => \App\Http\Controllers\ScheduleController::MAIL_REPORTS],
+        'sms'  => ['Instant' => \App\Http\Controllers\ScheduleController::SMS_DATA],
+    ];
+@endphp
+<div class="modal fade" id="waModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <form method="POST" action="{{ route('alert-mails.actual.save') }}" class="modal-content" id="waForm">
+      @csrf
+      <div class="modal-header"><h5 class="modal-title" id="waTitle">Add row</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-md-4"><label class="form-label fw-semibold">By *</label>
+            <select class="form-select" id="waBy">
+              @if($editMail)<option value="mail">Mail</option>@endif
+              @if($editSms)<option value="sms">SMS</option>@endif
+            </select></div>
+          <div class="col-md-8"><label class="form-label fw-semibold">Who gets it *</label>
+            <select name="target" class="form-select" id="waWho" required></select>
+            <div class="form-text">Recipients are added on the Mail / SMS pages.</div></div>
+          <div class="col-md-4"><label class="form-label fw-semibold">Type *</label>
+            <select name="kind" class="form-select" id="waKind"><option>Instant</option><option>Scheduled</option></select></div>
+          <div class="col-md-8 wa-sched"><label class="form-label fw-semibold">When (days) *</label>
+            <div class="d-flex flex-wrap gap-2 pt-1">
+              @foreach(\App\Models\AlertMailRecipient::DAYS as $n => $d)
+              <label class="form-check form-check-inline me-1 mb-0"><input class="form-check-input wa-day" type="checkbox" name="days[]" value="{{ $n }}"> <span class="small">{{ $d }}</span></label>
+              @endforeach
+            </div></div>
+          <div class="col-md-6 wa-sched"><label class="form-label fw-semibold">What time</label>
+            <input name="send_times" class="form-control" placeholder="09:30, 17:00 (blank = default)">
+            <div class="form-text">24 hour HH:MM, comma separated.</div></div>
+          <div class="col-md-6 wa-sched wa-period">
+            <label class="form-label fw-semibold">Data period <span class="text-muted fw-normal small">(Alert Report)</span></label>
+            <select name="report_period" class="form-select" id="waPeriod">@foreach($periods as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select>
+            <div class="row g-2 mt-1 d-none" id="waCustom">
+              <div class="col-6"><input type="time" name="report_from" class="form-control form-control-sm"></div>
+              <div class="col-6"><input type="time" name="report_to" class="form-control form-control-sm"></div>
+            </div></div>
+          <div class="col-12"><label class="form-label fw-semibold">Which data *</label>
+            @foreach($waData as $ch => $kinds)
+              @foreach($kinds as $kind => $items)
+              <div class="wa-items border rounded p-2" data-ch="{{ $ch }}" data-kind="{{ $kind }}">
+                @foreach($items as $key => $label)
+                <label class="d-flex align-items-start gap-2 py-1 mb-0" style="cursor:pointer">
+                  <input type="checkbox" class="form-check-input mt-1 wa-item" name="items[]" value="{{ $key }}"> <span>{{ $label }}</span>
+                </label>
+                @endforeach
+              </div>
+              @endforeach
+            @endforeach
+            <div class="form-text" id="waSmsNote">SMS go instantly, inside the send hours set on the SMS page (Sender).</div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary"><i class="ri-save-line"></i> Save</button></div>
+    </form>
+  </div>
+</div>
+@endif
+
+<script>
+@if($canAct)
+const WA_TARGETS = @json($targets);
+function waSync() {
+    const by = document.getElementById('waBy').value, kindSel = document.getElementById('waKind');
+    if (by === 'sms') kindSel.value = 'Instant';
+    [...kindSel.options].forEach(o => o.disabled = by === 'sms' && o.value === 'Scheduled');
+    const kind = kindSel.value;
+    document.querySelectorAll('.wa-sched').forEach(e => e.classList.toggle('d-none', kind !== 'Scheduled'));
+    document.querySelectorAll('.wa-sched input, .wa-sched select').forEach(e => e.disabled = kind !== 'Scheduled');
+    document.querySelectorAll('.wa-items').forEach(box => {
+        const on = box.dataset.ch === by && box.dataset.kind === kind;
+        box.classList.toggle('d-none', !on);
+        box.querySelectorAll('.wa-item').forEach(c => { c.disabled = !on; if (!on) c.checked = false; });
+    });
+    document.getElementById('waSmsNote').classList.toggle('d-none', by !== 'sms');
+    document.getElementById('waCustom').classList.toggle('d-none', document.getElementById('waPeriod').value !== 'custom');
+}
+function waFillWho(by, keep) {
+    const who = document.getElementById('waWho');
+    who.innerHTML = '<option value="">Select recipient</option>' + (WA_TARGETS[by] || []).map(t => `<option value="${t.id}"></option>`).join('');
+    [...who.options].slice(1).forEach((o, i) => o.textContent = WA_TARGETS[by][i].label);
+    if (keep) who.value = keep;
+}
+function waOpen(e) {
+    const f = document.getElementById('waForm');
+    f.reset();
+    document.getElementById('waTitle').textContent = e ? 'Edit row' : 'Add row';
+    const by = e ? e.target.split(':')[0] : document.getElementById('waBy').value;
+    document.getElementById('waBy').value = by;
+    document.getElementById('waBy').disabled = !!e;
+    waFillWho(by, e ? e.target : '');
+    document.getElementById('waWho').disabled = false;
+    document.getElementById('waKind').value = e ? e.kind : 'Instant';
+    waSync();
+    f.querySelectorAll('.wa-day').forEach(c => c.checked = e && e.days ? e.days.includes(+c.value) : true);
+    if (e) {
+        f.querySelectorAll('.wa-item').forEach(c => c.checked = (e.items || []).includes(c.value));
+        if (e.kind === 'Scheduled') {
+            f.elements.send_times.value = e.times || '';
+            f.elements.report_period.value = e.period || '';
+            f.elements.report_from.value = e.from || ''; f.elements.report_to.value = e.to || '';
+        }
+    }
+    waSync();
+    if (e) f.querySelectorAll('.wa-item').forEach(c => { if (!c.disabled) c.checked = (e.items || []).includes(c.value); });
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('waModal')).show();
+}
+document.getElementById('waBy').addEventListener('change', function () { waFillWho(this.value); waSync(); });
+document.getElementById('waKind').addEventListener('change', waSync);
+document.getElementById('waPeriod').addEventListener('change', waSync);
+document.getElementById('waForm').addEventListener('submit', function (ev) {
+    if (!this.querySelector('.wa-item:checked')) { ev.preventDefault(); alert('Select at least one data item.'); }
+});
+@endif
+@if($canEdit)
+(function () {
+    const t = document.getElementById('scEditToggle');
+    let on = {{ $errors->any() || session('success') || session('error') ? 'true' : 'false' }};
+    const set = () => {
+        document.getElementById('scEditBar').classList.toggle('d-none', !on);
+        document.querySelectorAll('.sc-ed').forEach(e => e.classList.toggle('d-none', !on));
+        t.querySelector('span').textContent = on ? 'Done' : 'Edit';
+    };
+    t.addEventListener('click', () => { on = !on; set(); });
+    set();
+})();
+@endif
+@if($canPlan)
+function scOpen(id, d) {
+    const f = document.getElementById('scForm');
+    f.reset();
+    f.action = id ? f.dataset.update + '/' + id : f.dataset.store;
+    document.getElementById('scModalTitle').textContent = id ? 'Edit row' : 'Add row';
+    f.querySelectorAll('.sc-item').forEach(c => c.checked = false);
+    if (d) {
+        const lines = String(d.data || '').split(/\r?\n/);
+        f.querySelectorAll('.sc-item').forEach(c => c.checked = lines.includes(c.value));
+        const p = document.getElementById('scPeriod');
+        const per = String(d.period || '');
+        const m = per.match(/Custom: (\d\d):(\d\d) (AM|PM) to (\d\d):(\d\d) (AM|PM)/);
+        const h24 = (h, mi, ap) => String((+h % 12) + (ap === 'PM' ? 12 : 0)).padStart(2, '0') + ':' + mi;
+        if (m) {
+            p.value = 'Custom';
+            f.elements.custom_from.value = h24(m[1], m[2], m[3]);
+            f.elements.custom_to.value = h24(m[4], m[5], m[6]);
+        } else {
+            const hit = [...p.options].find(o => o.value !== 'Custom' && per.includes(o.value));
+            if (hit) p.value = hit.value;
+        }
+    }
+    if (d) Object.entries(d).filter(([k]) => !['data', 'period'].includes(k)).forEach(([k, v]) => {
+        const el = f.elements[k];
+        if (!el) return;
+        // an older value that is not a role any more stays selectable
+        if (el.tagName === 'SELECT' && v && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v));
+        el.value = v ?? '';
+    });
+    scKind();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('scModal')).show();
+}
+// Instant: goes as soon as the alert comes, so no When / What time.
+function scKind() {
+    const kind = document.getElementById('scKind').value;
+    document.querySelectorAll('.sc-sched').forEach(e => e.classList.toggle('d-none', kind === 'Instant'));
+    // only this type's data; the other type's ticks are cleared
+    document.querySelectorAll('.sc-items').forEach(box => {
+        const on = box.dataset.kind === kind;
+        box.classList.toggle('d-none', !on);
+        box.querySelectorAll('.sc-item').forEach(c => { c.disabled = !on; if (!on) c.checked = false; });
+    });
+    scPeriod();
+}
+// Which data decides the data period: fixed for most, a choice for the Alert Report.
+function scPeriod() {
+    const ticked = [...document.querySelectorAll('.sc-item:checked')];
+    const choose = ticked.some(c => !c.dataset.fixed);
+    const sel = document.getElementById('scPeriod');
+    sel.classList.toggle('d-none', !choose); sel.disabled = !choose;
+    const custom = choose && sel.value === 'Custom';
+    document.getElementById('scCustom').classList.toggle('d-none', !custom);
+    document.querySelectorAll('#scCustom input').forEach(i => { i.disabled = !custom; i.required = custom; });
+    const fixed = [...new Set(ticked.filter(c => c.dataset.fixed).map(c => c.dataset.fixed))];
+    document.getElementById('scPeriodText').textContent = ticked.length ? (fixed.join(' · ') || '') : 'Select data first';
+}
+document.getElementById('scKind').addEventListener('change', scKind);
+document.querySelectorAll('.sc-item').forEach(c => c.addEventListener('change', scPeriod));
+document.getElementById('scPeriod').addEventListener('change', scPeriod);
+@endif
+(function () {
+    let f = 'all';
+    const rows = [...document.querySelectorAll('#scRows tr[data-ch]')];
+    const q = document.getElementById('scSearch');
+    function apply() {
+        const t = q.value.trim().toLowerCase(); let shown = 0;
+        rows.forEach(r => {
+            const ok = (f === 'all' || r.dataset.ch === f || r.dataset.kind === f) && (!t || r.textContent.toLowerCase().includes(t));
+            r.classList.toggle('d-none', !ok); shown += ok ? 1 : 0;
+        });
+        document.getElementById('scNone').classList.toggle('d-none', shown > 0 || rows.length === 0);
+    }
+    document.querySelectorAll('.sc-chip').forEach(c => c.addEventListener('click', () => {
+        document.querySelectorAll('.sc-chip').forEach(x => x.classList.remove('active'));
+        c.classList.add('active'); f = c.dataset.f; apply();
+    }));
+    q.addEventListener('input', apply);
+})();
+</script>
 @endsection

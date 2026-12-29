@@ -104,9 +104,22 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
     });
 
     /* ALERT MAILS — read-only info page: admin + superadmin */
-    Route::view('/alert-mails', 'mail-report.index')
+    Route::get('/alert-mails', [\App\Http\Controllers\ScheduleController::class, 'index'])
         ->middleware('permission:view_alert_mail_schedule')
         ->name('alert-mails.info');
+    // What actually goes now (same page, not in the sidebar)
+    Route::get('/alert-mails/actual', [\App\Http\Controllers\ScheduleController::class, 'actual'])
+        ->middleware('permission:view_alert_mail_schedule')->name('alert-mails.actual');
+    Route::post('/alert-mails/actual/save', [\App\Http\Controllers\ScheduleController::class, 'saveActual'])
+        ->middleware('permission:view_alert_mail_schedule')->name('alert-mails.actual.save');
+    Route::post('/alert-mails/actual/clear', [\App\Http\Controllers\ScheduleController::class, 'clearActual'])
+        ->middleware('permission:view_alert_mail_schedule')->name('alert-mails.actual.clear');
+    Route::middleware('permission:manage_schedule_plan')->group(function () {
+        Route::post('/alert-mails/plan', [\App\Http\Controllers\ScheduleController::class, 'store'])->name('schedule-plan.store');
+        Route::post('/alert-mails/plan/copy-actual', [\App\Http\Controllers\ScheduleController::class, 'copyActual'])->name('schedule-plan.copy');
+        Route::post('/alert-mails/plan/{plan}', [\App\Http\Controllers\ScheduleController::class, 'update'])->whereNumber('plan')->name('schedule-plan.update');
+        Route::delete('/alert-mails/plan/{plan}', [\App\Http\Controllers\ScheduleController::class, 'destroy'])->whereNumber('plan')->name('schedule-plan.destroy');
+    });
 
     /* PROFILE */
     Route::get('/profile',    [ProfileController::class, 'edit'])->name('profile.edit');

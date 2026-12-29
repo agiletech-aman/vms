@@ -46,6 +46,10 @@ class MyDashboardController extends Controller
     public function index()
     {
         $user  = auth()->user();
+        // Main dashboard users use that one (super admin may open both).
+        if ($user->can('view_dashboard') && !$user->hasRole('superadmin')) {
+            return redirect()->route('dashboard');
+        }
         $types = array_values(array_filter(array_keys(self::ALERT_TYPES),
             fn ($t) => $user->can('view_alert_management') && $user->can('view_am_' . $t)));
 

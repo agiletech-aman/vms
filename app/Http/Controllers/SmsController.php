@@ -264,7 +264,7 @@ class SmsController extends Controller
         ]);
         $days = array_values(array_unique(array_map('intval', $data['days'] ?? [])));
 
-        return [
+        $out = [
             'name'          => trim((string) ($data['name'] ?? '')),
             'scope'         => $data['scope'],
             'warehouse_ids' => $data['scope'] === AlertMailRecipient::SCOPE_WAREHOUSE ? array_map('intval', $data['warehouse_ids'] ?? []) : null,
@@ -276,5 +276,14 @@ class SmsController extends Controller
             'days'          => count($days) === 7 || $days === [] ? null : $days,
             'active'        => true,
         ];
+        // What / when is set on the Schedule page: the recipient form no longer sends it, so keep it.
+        if (!$request->has('sms_types')) {
+            unset($out['sms_types'], $out['sms_instant']);
+        }
+        if (!$request->has('days')) {
+            unset($out['days']);
+        }
+
+        return $out;
     }
 }
