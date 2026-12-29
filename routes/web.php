@@ -312,6 +312,7 @@ Route::middleware(['auth'])->prefix('sms')->name('sms.')->group(function () {
     Route::get('/', [\App\Http\Controllers\SmsController::class, 'index'])->middleware('permission:view_sms')->name('index');
     Route::post('/send', [\App\Http\Controllers\SmsController::class, 'send'])->middleware('permission:send_sms')->name('send');
     Route::post('/clear', [\App\Http\Controllers\SmsController::class, 'clear'])->middleware('permission:clear_sms_history')->name('clear');
+    Route::post('/sender', [\App\Http\Controllers\SmsController::class, 'saveSender'])->middleware('permission:send_sms')->name('sender');
     Route::post('/settings', [\App\Http\Controllers\SmsController::class, 'saveSettings'])->middleware('permission:send_sms')->name('settings');
     Route::post('/alerts-toggle', [\App\Http\Controllers\SmsController::class, 'toggleAlerts'])->middleware('permission:send_sms')->name('alerts.toggle');
     Route::post('/test', [\App\Http\Controllers\SmsController::class, 'test'])->middleware('permission:send_sms')->name('test');

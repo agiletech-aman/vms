@@ -344,46 +344,38 @@
 
     {{-- ── Sender: gateway + send hours ───────────────────────── --}}
     @if ($tab === 'settings')
-        <div class="row g-3 mb-4">
-            <div class="col-md-4"><div class="sms-box h-100">
-                <div class="sms-box-head"><i class="ri-server-line"></i> Gateway</div>
-                <div class="fw-semibold">Leeway SMS API</div>
-                <div class="small">Sender ID: <code>{{ config('services.leeway_sms.senderid') ?: '-' }}</code></div>
-                <div class="small text-muted">Username / password are kept in <code>.env</code> only</div>
-                <span class="badge mt-2 {{ $configured ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }}">{{ $configured ? 'Configured' : 'Missing' }}</span>
-            </div></div>
-            <div class="col-md-4"><div class="sms-box h-100">
-                <div class="sms-box-head"><i class="ri-file-text-line"></i> DLT templates</div>
-                <div class="small">Device offline: <code>{{ config('services.leeway_sms.template_ids.device') ?: '-' }}</code></div>
-                <div class="small">Detection alert: <code>{{ config('services.leeway_sms.template_ids.detection') ?: '-' }}</code></div>
-            </div></div>
-            <div class="col-md-4"><div class="sms-box h-100">
-                <div class="sms-box-head"><i class="ri-toggle-line"></i> Automatic SMS</div>
-                <div class="fw-semibold {{ $alertsOn ? 'text-success' : 'text-secondary' }}">{{ $alertsOn ? 'ON' : 'OFF' }}</div>
-                <div class="small text-muted">Switch it from the card at the top</div>
-            </div></div>
+        @php
+            $env = (array) config('services.leeway_sms');
+            $envOf = ['senderid' => $env['senderid'] ?? '', 'peid' => $env['peid'] ?? '', 'tm_id' => $env['tm_id'] ?? '', 'contentid' => $env['contentid'] ?? '',
+                      'template_device' => $env['template_ids']['device'] ?? '', 'template_detection' => $env['template_ids']['detection'] ?? ''];
+            $nowOf = ['senderid' => $sender['senderid'] ?? '', 'peid' => $sender['peid'] ?? '', 'tm_id' => $sender['tm_id'] ?? '', 'contentid' => $sender['contentid'] ?? '',
+                      'template_device' => $sender['template_ids']['device'] ?? '', 'template_detection' => $sender['template_ids']['detection'] ?? ''];
+            $saved = (array) (\App\Models\SmsSetting::first()?->sender ?? []);
+        @endphp
+        <div class="sms-box">
+            <div class="cm-form-head"><span class="ic"><i class="ri-server-line"></i></span><div><h6 class="mb-0">SMS sender</h6><div class="small text-muted">Leeway SMS API · used for every SMS</div></div>
+                <span class="badge ms-auto {{ $configured ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }}">{{ $configured ? 'Configured' : 'Missing' }}</span></div>
+            <form method="POST" action="{{ route('sms.sender') }}" class="cm-form">
+                @csrf
+                <div class="row g-3">
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Gateway URL</label>
+                        <input class="form-control" value="{{ $env['url'] ?? '' }}" readonly></div>
+                    <div class="col-md-3"><label class="form-label small fw-semibold">Username</label>
+                        <input class="form-control" value="{{ !empty($env['username']) ? 'Set in .env' : 'Missing in .env' }}" readonly></div>
+                    <div class="col-md-3"><label class="form-label small fw-semibold">Password</label>
+                        <input class="form-control" value="{{ !empty($env['password']) ? '••••••••' : 'Missing in .env' }}" readonly></div>
+                    @foreach (\App\Models\SmsSetting::SENDER_FIELDS as $k => $label)
+                    <div class="col-md-4"><label class="form-label small fw-semibold">{{ $label }}</label>
+                        <input name="{{ $k }}" class="form-control" maxlength="40" value="{{ old($k, $saved[$k] ?? '') }}" placeholder="{{ $envOf[$k] ?: '-' }}" @disabled(!$canManage)>
+                        <div class="form-text">Now: <code>{{ $nowOf[$k] ?: '-' }}</code>{{ empty($saved[$k]) ? ' (from .env)' : '' }}</div></div>
+                    @endforeach
+                </div>
+                <div class="d-flex justify-content-between align-items-center border-top pt-3 mt-3">
+                    <span class="small text-muted">Leave a box empty to use the .env value. Username and password are changed in .env only.</span>
+                    <button class="btn btn-primary px-4" @disabled(!$canManage)><i class="ri-save-line"></i> Save</button>
+                </div>
+            </form>
         </div>
-        <h6>Send hours for instant SMS (IST)</h6>
-        <p class="small text-muted">An instant SMS goes out only inside its hours; alerts outside them are not sent later. The window may run overnight (07:00 PM to 09:00 AM). Same time in both boxes = all day. The FRS summary uses each recipient's own times (Recipients tab).</p>
-        <form method="POST" action="{{ route('sms.settings') }}" style="max-width:640px">
-            @csrf
-            <table class="table table-sm align-middle">
-                <thead><tr><th>SMS</th><th>From</th><th>To</th><th>Now</th></tr></thead>
-                <tbody>
-                @foreach ($types as $k => [$label, $instant])
-                    @continue(!$instant)
-                    @php [$wf, $wt] = $settings->window($k); @endphp
-                    <tr>
-                        <td class="small fw-semibold">{{ $label }}</td>
-                        <td><input type="time" name="windows[{{ $k }}][0]" value="{{ old("windows.$k.0", $wf) }}" class="form-control form-control-sm" required></td>
-                        <td><input type="time" name="windows[{{ $k }}][1]" value="{{ old("windows.$k.1", $wt) }}" class="form-control form-control-sm" required></td>
-                        <td class="small text-nowrap">{{ $settings->windowText($k) }}</td>
-                    </tr>
-                @endforeach
-                </tbody>
-            </table>
-            <button class="btn btn-primary" @disabled(!$canManage)><i class="ri-save-line"></i> Save timings</button>
-        </form>
     @endif
 
     {{-- ── Log ─────────────────────────────────────────────────── --}}

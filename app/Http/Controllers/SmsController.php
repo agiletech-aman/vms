@@ -57,9 +57,10 @@ class SmsController extends Controller
         $today = DB::table('sms_logs')->where('created_at', '>=', now()->startOfDay())
             ->selectRaw('sum(status = "sent") as sent, sum(status = "failed") as failed')->first();
 
-        $cfg = config('services.leeway_sms');
+        $cfg = SmsSetting::senderConfig();
 
         return view('sms.index', [
+            'sender'     => $cfg,
             'recipients' => $recipients,
             'upcoming'   => array_slice($upcoming, 0, 40),
             'logs'       => $logs,
@@ -211,6 +212,18 @@ class SmsController extends Controller
         $setting->save();
 
         return redirect()->route('sms.index', ['tab' => 'settings'])->with('success', 'SMS timings saved.');
+    }
+
+    /** Sender tab: Sender ID, PE ID, TM ID and DLT template ids (blank = the .env value). */
+    public function saveSender(Request $request)
+    {
+        $rules = array_fill_keys(array_keys(SmsSetting::SENDER_FIELDS), ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9_\-]*$/']);
+        $data = $request->validate($rules, ['*.regex' => 'Only letters, digits, - and _ are allowed.']);
+        $setting = SmsSetting::first() ?? new SmsSetting(['windows' => []]);
+        $setting->sender = array_filter(array_map(fn ($v) => trim((string) $v), $data), fn ($v) => $v !== '');
+        $setting->save();
+
+        return redirect()->route('sms.index', ['tab' => 'settings'])->with('success', 'Sender details saved.');
     }
 
     /** Automatic SMS on / off (replaces SMS_ALERTS_ENABLED in .env). */

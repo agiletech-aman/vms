@@ -24,7 +24,41 @@ class SmsSetting extends Model
 
     protected $guarded = ['id'];
 
-    protected $casts = ['windows' => 'array', 'alerts_enabled' => 'boolean', 'alerts_changed_at' => 'datetime'];
+    protected $casts = ['sender' => 'array', 'windows' => 'array', 'alerts_enabled' => 'boolean', 'alerts_changed_at' => 'datetime'];
+
+    /** Sender fields editable on the SMS page; username / password stay in .env only. */
+    public const SENDER_FIELDS = [
+        'senderid'           => 'Sender ID',
+        'peid'               => 'PE ID (DLT entity)',
+        'tm_id'              => 'TM ID',
+        'template_device'    => 'DLT template · Device offline',
+        'template_detection' => 'DLT template · Detection alert',
+        'contentid'          => 'Default content ID',
+    ];
+
+    /** config('services.leeway_sms') with the values saved on the SMS page put over it. */
+    public static function senderConfig(): array
+    {
+        $cfg = (array) config('services.leeway_sms');
+        try {
+            $v = static::query()->value('sender'); // cast: array (or a JSON string on older drivers)
+            $saved = is_array($v) ? $v : (array) json_decode((string) $v, true);
+        } catch (\Throwable $e) {
+            $saved = [];
+        }
+        foreach (['senderid', 'peid', 'tm_id', 'contentid'] as $k) {
+            if (!empty($saved[$k])) {
+                $cfg[$k] = $saved[$k];
+            }
+        }
+        foreach (['device', 'detection'] as $k) {
+            if (!empty($saved['template_' . $k])) {
+                $cfg['template_ids'][$k] = $saved['template_' . $k];
+            }
+        }
+
+        return $cfg;
+    }
 
     /** Automatic SMS (instant alerts, unknown face, FRS summary) on / off, switched on the SMS page. */
     public static function alertsOn(): bool
