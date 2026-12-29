@@ -158,8 +158,8 @@ class CameraAlertSyncService
             foreach ($payload['data'] ?? [] as $row) {
                 $detection = $this->normalize($row, $alert->type);
                 if (!$detection || !$this->sameCamera($detection, $alert)
-                    || $detection['at']->gt($alert->last_seen_at->copy()->addMinute())
-                    || $detection['at']->lt($alert->first_seen_at->copy()->subMinute())
+                    || $detection['at']->gt($alert->last_seen_at->copy()->addSeconds(5))
+                    || $detection['at']->lt($alert->first_seen_at->copy()->subSeconds(5))
                     || (!$detection['snapshot_base64'] && !$detection['snapshot_url'])) {
                     continue;
                 }
@@ -193,8 +193,10 @@ class CameraAlertSyncService
     {
         $from  = $alert->first_seen_at->copy()->timezone(AlertFeedReader::FEED_TZ)->toDateString();
         $to    = $alert->last_seen_at->copy()->timezone(AlertFeedReader::FEED_TZ)->toDateString();
-        $start = $alert->first_seen_at->copy()->subMinute();
-        $end   = $alert->last_seen_at->copy()->addMinute();
+        // Only this alert's own detections: every detection is now its own alert, so a wider window
+        // would pull in images of the neighbouring alerts of the same camera. Few seconds for clock rounding.
+        $start = $alert->first_seen_at->copy()->subSeconds(5);
+        $end   = $alert->last_seen_at->copy()->addSeconds(5);
         $items = [];
         $last  = $page;
 
