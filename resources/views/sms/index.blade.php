@@ -175,7 +175,8 @@
 
     {{-- ── Recipients (same layout as Alert Mail recipients) ───── --}}
     @if ($tab === 'recipients')
-    <div class="sms-box mb-3">
+    <div class="alert alert-light border small py-2"><i class="ri-information-line"></i> New recipients are added on <a href="{{ route('alert-mails.actual') }}">Schedule → What actually goes</a> (Add row: pick a role or Other).</div>
+    <div class="sms-box mb-3 d-none" id="rcpBox">
         <div class="cm-form-head"><span class="ic"><i class="ri-user-add-line"></i></span><div><h6 class="mb-0" id="rcpFormTitle">Add recipients</h6><div class="small text-muted">Who should get the alert SMS</div></div></div>
         <form method="POST" action="{{ route('sms.recipients.store') }}" id="rcpForm" class="cm-form">
             @csrf
@@ -446,6 +447,7 @@ function selectAllOpts(id, on) {
             syncCount();
             document.getElementById('rcpSave').textContent = 'Save changes';
             document.getElementById('rcpCancel').classList.remove('d-none');
+            document.getElementById('rcpBox').classList.remove('d-none');
             f.scrollIntoView({ behavior: 'smooth' });
         }));
 

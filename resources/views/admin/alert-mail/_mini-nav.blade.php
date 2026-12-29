@@ -15,13 +15,12 @@
     <div class="nav flex-column am-tabs p-2" role="tablist">
         @foreach ([
             'test'       => ['ri-flask-line', 'Test'],
-            'recipients' => ['ri-user-add-line', 'Add Recipient'],
             'view'       => ['ri-group-line', 'Recipients'],
             'sender'     => ['ri-mail-settings-line', 'Sender'],
             'actual'     => ['ri-eye-line', 'What will go'],
         ] as $tab => [$icon, $label])
             @if ($onIndex)
-                <button class="nav-link {{ $tab === 'recipients' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-{{ $tab }}" type="button" data-tab="{{ $tab }}">
+                <button class="nav-link {{ $tab === 'view' ? 'active' : '' }}" data-bs-toggle="tab" data-bs-target="#tab-{{ $tab }}" type="button" data-tab="{{ $tab }}">
             @else
                 <a class="nav-link" href="{{ route('alert-mail.index') }}#{{ $tab }}">
             @endif

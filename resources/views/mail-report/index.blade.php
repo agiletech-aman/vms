@@ -230,13 +230,33 @@
       <div class="modal-body">
         <div class="row g-3">
           <div class="col-md-4"><label class="form-label fw-semibold">By *</label>
-            <select class="form-select" id="waBy">
+            <select class="form-select" id="waBy" name="channel">
               @if($editMail)<option value="mail">Mail</option>@endif
               @if($editSms)<option value="sms">SMS</option>@endif
             </select></div>
           <div class="col-md-8"><label class="form-label fw-semibold">Who gets it *</label>
-            <select name="target" class="form-select" id="waWho" required></select>
-            <div class="form-text">Recipients are added on the Mail / SMS pages.</div></div>
+            <input type="hidden" name="target" id="waTarget">
+            <select name="who" class="form-select" id="waWho" required>
+              <option value="">Select role</option>
+              @foreach($roles as $rk => $rl)<option value="role:{{ $rk }}">{{ $rl }}</option>@endforeach
+              <option value="other">Other (type name, e-mail, phone)</option>
+            </select>
+            <div class="form-control bg-light d-none" id="waWhoFixed"></div>
+            <div class="form-text" id="waWhoHint">Role: goes to every user of that role, on the e-mail / mobile saved on their account.</div></div>
+          <div class="col-12 d-none" id="waUsersBox">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+              <label class="form-label fw-semibold mb-0">Users * <span class="text-muted fw-normal small" id="waUsersCount"></span></label>
+              <div class="d-flex gap-2">
+                <input type="search" class="form-control form-control-sm" id="waUsersFilter" placeholder="Search user" style="max-width:180px">
+                <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" onclick="waUsersAll(true)">Select all</button>
+                <button type="button" class="btn btn-sm btn-light" onclick="waUsersAll(false)">Clear</button>
+              </div>
+            </div>
+            <div class="border rounded p-2" id="waUsers" style="max-height:200px;overflow:auto"></div>
+          </div>
+          <div class="col-md-4 wa-other"><label class="form-label fw-semibold">Name</label><input name="name" class="form-control" placeholder="e.g. Shift supervisor"></div>
+          <div class="col-md-4 wa-other wa-other-mail"><label class="form-label fw-semibold">E-mail *</label><input type="email" name="email" class="form-control" placeholder="name@example.com"></div>
+          <div class="col-md-4 wa-other wa-other-sms"><label class="form-label fw-semibold">Phone *</label><input name="phone" class="form-control" placeholder="10 digit mobile" maxlength="14"></div>
           <div class="col-md-4"><label class="form-label fw-semibold">Type *</label>
             <select name="kind" class="form-select" id="waKind"><option>Instant</option><option>Scheduled</option></select></div>
           <div class="col-md-8 wa-sched"><label class="form-label fw-semibold">When (days) *</label>
@@ -280,6 +300,35 @@
 <script>
 @if($canAct)
 const WA_TARGETS = @json($targets);
+const WA_USERS = @json($roleUsers);
+function waUsersCount() {
+    const all = document.querySelectorAll('#waUsers .wa-user'), on = document.querySelectorAll('#waUsers .wa-user:checked');
+    document.getElementById('waUsersCount').textContent = `· ${on.length} / ${all.length} selected`;
+}
+function waUsersAll(on) {
+    document.querySelectorAll('#waUsers label').forEach(l => { if (!l.classList.contains('d-none')) l.querySelector('input').checked = on; });
+    waUsersCount();
+}
+function waUsers() {
+    const v = document.getElementById('waWho').value, edit = !!document.getElementById('waTarget').value;
+    const role = !edit && v.startsWith('role:') ? v.slice(5) : null, by = document.getElementById('waBy').value;
+    document.getElementById('waUsersBox').classList.toggle('d-none', !role);
+    const box = document.getElementById('waUsers');
+    box.innerHTML = '';
+    (role ? (WA_USERS[role] || []) : []).forEach(u => {
+        const contact = by === 'sms' ? (u.mobile || 'no mobile') : (u.email || 'no e-mail');
+        const l = document.createElement('label');
+        l.className = 'd-flex align-items-center gap-2 py-1 mb-0'; l.style.cursor = 'pointer';
+        l.innerHTML = `<input type="checkbox" class="form-check-input wa-user" name="user_ids[]" checked><span></span><span class="small text-muted ms-auto"></span>`;
+        l.querySelector('input').value = u.id;
+        l.children[1].textContent = u.name; l.children[2].textContent = contact;
+        box.appendChild(l);
+    });
+    if (role && !box.children.length) box.innerHTML = '<div class="small text-muted">No users in this role.</div>';
+    document.getElementById('waUsersFilter').value = '';
+    waUsersCount();
+}
+document.addEventListener('change', e => { if (e.target.classList && e.target.classList.contains('wa-user')) waUsersCount(); });
 function waSync() {
     const by = document.getElementById('waBy').value, kindSel = document.getElementById('waKind');
     if (by === 'sms') kindSel.value = 'Instant';
@@ -295,11 +344,16 @@ function waSync() {
     document.getElementById('waSmsNote').classList.toggle('d-none', by !== 'sms');
     document.getElementById('waCustom').classList.toggle('d-none', document.getElementById('waPeriod').value !== 'custom');
 }
-function waFillWho(by, keep) {
-    const who = document.getElementById('waWho');
-    who.innerHTML = '<option value="">Select recipient</option>' + (WA_TARGETS[by] || []).map(t => `<option value="${t.id}"></option>`).join('');
-    [...who.options].slice(1).forEach((o, i) => o.textContent = WA_TARGETS[by][i].label);
-    if (keep) who.value = keep;
+function waWho() {
+    const edit = !!document.getElementById('waTarget').value, by = document.getElementById('waBy').value;
+    const other = !edit && document.getElementById('waWho').value === 'other';
+    document.getElementById('waWho').classList.toggle('d-none', edit);
+    document.getElementById('waWho').disabled = edit;
+    document.getElementById('waWhoFixed').classList.toggle('d-none', !edit);
+    document.getElementById('waWhoHint').classList.toggle('d-none', edit);
+    document.querySelectorAll('.wa-other').forEach(e => e.classList.toggle('d-none', !other));
+    document.querySelectorAll('.wa-other input').forEach(e => { e.disabled = !other; e.required = false; });
+    if (other) document.querySelector(by === 'sms' ? '.wa-other-sms input' : '.wa-other-mail input').required = true;
 }
 function waOpen(e) {
     const f = document.getElementById('waForm');
@@ -308,8 +362,10 @@ function waOpen(e) {
     const by = e ? e.target.split(':')[0] : document.getElementById('waBy').value;
     document.getElementById('waBy').value = by;
     document.getElementById('waBy').disabled = !!e;
-    waFillWho(by, e ? e.target : '');
-    document.getElementById('waWho').disabled = false;
+    document.getElementById('waTarget').value = e ? e.target : '';
+    const t = e ? (WA_TARGETS[by] || []).find(x => x.id === e.target) : null;
+    document.getElementById('waWhoFixed').textContent = t ? t.label : '';
+    waWho(); waUsers();
     document.getElementById('waKind').value = e ? e.kind : 'Instant';
     waSync();
     f.querySelectorAll('.wa-day').forEach(c => c.checked = e && e.days ? e.days.includes(+c.value) : true);
@@ -325,10 +381,17 @@ function waOpen(e) {
     if (e) f.querySelectorAll('.wa-item').forEach(c => { if (!c.disabled) c.checked = (e.items || []).includes(c.value); });
     bootstrap.Modal.getOrCreateInstance(document.getElementById('waModal')).show();
 }
-document.getElementById('waBy').addEventListener('change', function () { waFillWho(this.value); waSync(); });
+document.getElementById('waBy').addEventListener('change', function () { waWho(); waSync(); });
+document.getElementById('waWho').addEventListener('change', () => { waWho(); waUsers(); });
+document.getElementById('waBy').addEventListener('change', waUsers);
+document.getElementById('waUsersFilter').addEventListener('input', function () {
+    const q = this.value.trim().toLowerCase();
+    document.querySelectorAll('#waUsers label').forEach(l => l.classList.toggle('d-none', q && !l.textContent.toLowerCase().includes(q)));
+});
 document.getElementById('waKind').addEventListener('change', waSync);
 document.getElementById('waPeriod').addEventListener('change', waSync);
 document.getElementById('waForm').addEventListener('submit', function (ev) {
+    if (!document.getElementById('waUsersBox').classList.contains('d-none') && !this.querySelector('.wa-user:checked')) { ev.preventDefault(); alert('Select at least one user.'); return; }
     if (!this.querySelector('.wa-item:checked')) { ev.preventDefault(); alert('Select at least one data item.'); }
 });
 @endif
