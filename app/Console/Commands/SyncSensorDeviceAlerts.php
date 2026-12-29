@@ -5,52 +5,54 @@ namespace App\Console\Commands;
 use App\Models\CameraAlert;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /**
  * Alert Management: CO2 / PH3 sensor devices offline.
  *
- * The CO2/PH3 summary API only gives offline counts per warehouse (no per-sensor list),
- * so there is one alert per warehouse and gas while any of its sensors are offline
- * (camera_alerts, type co2_sensor | ph3_sensor, device_key = CWC code).
- * The label follows the count ("3 of 16 CO2 sensors offline"); when all are back
- * online the alert stays open until it is closed with a remark. The first run only remembers what is already
- * offline, so old outages don't flood the page.
+ * One alert per offline sensor (camera_alerts, type co2_sensor | ph3_sensor,
+ * device_key = sensor device_code), from the IoT /devices list. When a sensor is back
+ * online its alert stays open until it is closed with a remark. The first run only
+ * remembers what is already offline, so old outages don't flood the page.
+ * Older combined alerts ("3 of 16 CO2 sensors offline", device_key = CWC code) are closed once.
  */
 class SyncSensorDeviceAlerts extends Command
 {
     protected $signature = 'alerts:sync-sensor-devices';
-    protected $description = 'Create / close Alert Management alerts for offline CO2 / PH3 sensor devices';
+    protected $description = 'Create Alert Management alerts for offline CO2 / PH3 sensor devices';
 
     public const TYPES = ['co2_sensor' => 'CO2', 'ph3_sensor' => 'PH3'];
 
-    /** type => CWC codes offline at the previous run; only codes not in it open an alert. */
-    private const STATE_KEY = 'sensor_device_alerts_state';
+    /** type => sensor codes offline at the previous run; only codes not in it open an alert. */
+    private const STATE_KEY = 'sensor_device_alerts_state_v2';
 
     public function handle(): int
     {
-        $resp = Http::timeout(60)->withoutVerifying()->get(config('external-apis.co2_summary'));
-        if (!$resp->successful()) {
-            $this->error('CO2/PH3 summary failed: HTTP ' . $resp->status());
+        $base = rtrim((string) config('external-apis.fns.base_url'), '/');
+        $resp = Http::timeout(90)->withoutVerifying()->get($base . '/api/devices', ['per_page' => 10000]);
+        if (!$resp->successful() || !is_array($resp->json('data.data'))) {
+            $this->error('IoT devices list failed: HTTP ' . $resp->status());
             return self::FAILURE; // keep alerts as they are
         }
-        $locations = $resp->json('locationWise') ?? [];
-        $locations = is_array($locations) ? array_values($locations) : [];
+        $devices = $resp->json('data.data');
 
         $state = Cache::get(self::STATE_KEY, []);
         $firstRun = $state === [];
-        $codes = $this->warehouseCodes();
         $now = now();
         $opened = 0;
 
         foreach (self::TYPES as $type => $gas) {
+            // Old combined per-warehouse alerts: replaced by per-sensor alerts.
+            CameraAlert::where('type', $type)->where('status', '!=', CameraAlert::STATUS_CLOSED)
+                ->where('device_key', 'not like', $gas . '\\_%')
+                ->update(['status' => CameraAlert::STATUS_CLOSED, 'closed_at' => $now]);
+
             $offline = [];
-            foreach ($locations as $loc) {
-                $n = (int) ($loc["offline{$gas}"] ?? 0);
-                $key = (string) ($loc['cwcCode'] ?? '');
-                if ($n > 0 && $key !== '') {
-                    $offline[$key] = $loc + ['_offline' => $n];
+            foreach ($devices as $d) {
+                $code = (string) ($d['device_code'] ?? '');
+                if (strtoupper((string) ($d['device_type'] ?? '')) === $gas
+                    && strtolower((string) ($d['status'] ?? '')) === 'offline' && $code !== '') {
+                    $offline[$code] = $d;
                 }
             }
 
@@ -58,11 +60,11 @@ class SyncSensorDeviceAlerts extends Command
                 ->where('status', '!=', CameraAlert::STATUS_CLOSED)
                 ->get()->keyBy('device_key');
 
-            foreach ($open as $key => $alert) {
-                // Back online: stays Pending until a remark closes it (no auto close).
-                if (isset($offline[$key])) {
-                    $alert->update(['last_seen_at' => $now, 'device_label' => $this->label($offline[$key], $gas)]);
-                }
+            // Still offline: refresh last seen. Back online: stays Pending until a remark closes it.
+            $still = array_values(array_intersect(array_keys($offline), $open->keys()->all()));
+            if ($still) {
+                CameraAlert::where('type', $type)->where('status', '!=', CameraAlert::STATUS_CLOSED)
+                    ->whereIn('device_key', $still)->update(['last_seen_at' => $now]);
             }
 
             $previous = array_flip($state[$type] ?? []);
@@ -71,16 +73,15 @@ class SyncSensorDeviceAlerts extends Command
                 continue;
             }
 
-            // Newly offline since the last run (a warehouse that comes back and drops again opens a new alert).
+            // Newly offline since the last run (a sensor that comes back and drops again opens a new alert).
             $created = [];
-            foreach (array_diff_key($offline, $open->all(), $previous) as $key => $loc) {
-                $name = (string) ($loc['locationName'] ?? '');
+            foreach (array_diff_key($offline, $open->all(), $previous) as $code => $d) {
                 $created[] = CameraAlert::create([
                     'type'           => $type,
-                    'warehouse_code' => $codes[self::norm($name)] ?? 'CWC-' . $key,
-                    'warehouse_name' => $name ?: null,
-                    'device_key'     => (string) $key,
-                    'device_label'   => $this->label($loc, $gas),
+                    'warehouse_code' => $d['warehouse_code'] ?: null,
+                    'warehouse_name' => $d['warehouse'] ?: null,
+                    'device_key'     => (string) $code,
+                    'device_label'   => $this->label($d),
                     'occurrences'    => 1,
                     'first_seen_at'  => $now,
                     'last_seen_at'   => $now,
@@ -98,22 +99,11 @@ class SyncSensorDeviceAlerts extends Command
         return self::SUCCESS;
     }
 
-    private function label(array $loc, string $gas): string
+    /** "CO2-1 (G5 / CA) · 192.168.148.11" */
+    private function label(array $d): string
     {
-        return "{$loc['_offline']} of " . (int) ($loc["totalSensors{$gas}"] ?? 0) . " {$gas} sensors offline";
-    }
-
-    /** Warehouse name -> WH code used by every other alert (location 70 = WH070). */
-    private function warehouseCodes(): array
-    {
-        return DB::table('warehouse_id_maps')->whereNotNull('location_id')->whereNotNull('warehouse_name')
-            ->pluck('location_id', 'warehouse_name')
-            ->mapWithKeys(fn ($loc, $name) => [self::norm($name) => 'WH' . str_pad((string) $loc, 3, '0', STR_PAD_LEFT)])
-            ->all();
-    }
-
-    private static function norm(string $name): string
-    {
-        return preg_replace('/[^A-Z0-9]/', '', strtoupper($name));
+        $where = implode(' / ', array_filter([$d['godown'] ?? '', $d['compartment'] ?? '']));
+        $ip = $d['ip_address'] ?? $d['device_ip'] ?? '';
+        return trim(($d['device_name'] ?: $d['device_code']) . ($where ? " ({$where})" : '') . ($ip ? " · {$ip}" : ''));
     }
 }
