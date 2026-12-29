@@ -51,13 +51,8 @@ class AlertSmsService
         if (count($alerts) === 1) {
             $a = $alerts[0];
             $label = self::LABELS[$a->type] ?? strtoupper($a->type);
-            if (in_array($a->type, ['co2_sensor', 'ph3_sensor'], true)) {
-                // "3 of 16 CO2 sensors offline" -> "3 of 16 CO2 sensors"
-                $what = trim(preg_replace('/\s*offline\s*$/i', '', (string) $a->device_label)) ?: $label;
-            } else {
-                $name = trim(explode('·', (string) $a->device_label)[0]); // drop the IP address
-                $what = $name !== '' && strcasecmp($name, $label) !== 0 ? "{$label} ({$name})" : $label;
-            }
+            $name = trim(explode('·', (string) $a->device_label)[0]); // drop the IP address
+            $what = $name !== '' && strcasecmp($name, $label) !== 0 ? "{$label} ({$name})" : $label;
             $where = $a->warehouse_name ?: $a->warehouse_code;
         } else {
             $kinds = array_count_values(array_map(fn ($a) => self::LABELS[$a->type] ?? strtoupper($a->type), $alerts));
