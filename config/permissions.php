@@ -84,6 +84,7 @@ return [
             'bulk_remark_camera_alerts' => ['Remark multiple alerts at once (camera alert)', []],
             'act_sensor_alerts'         => ['Remark on CO2 / PH3', []],
             'auto_close_sensor_alerts'  => ['Auto close after remark on CO2 / PH3', []],
+            'bulk_remark_sensor_alerts' => ['Remark multiple CO2 / PH3 alerts at once (RO remark)', []],
             'remark_device_alerts'      => ['Remark on NVR / BTS / Workstation / sensor device alert', []],
             'auto_close_device_alerts'  => ['With remark auto close (NVR / BTS / Workstation / sensor device)', []],
             'bulk_remark_device_alerts' => ['Remark multiple alerts at once (NVR / BTS / Workstation / sensor device)', []],

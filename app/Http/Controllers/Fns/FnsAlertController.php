@@ -27,7 +27,8 @@ class FnsAlertController extends Controller
     {
         $user = auth()->user();
         $isWO = $user->hasRole('warehouse_officer');
-        $isRO = !$isWO && $user->hasRole('region_officer');
+        $isRO = !$isWO && $user->isRegionOfficer();
+        if ($isRO) { $user->ensureRegionSession(); }
 
         if ($isWO) {
             $code = WarehouseFnsCodeResolver::codeForWarehouseName(session('wo_warehouse_name', ''));

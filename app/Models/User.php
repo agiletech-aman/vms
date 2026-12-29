@@ -50,9 +50,45 @@ class User extends Authenticatable
     /**
      * Check if user is a Region Officer
      */
+    /**
+     * Region-level user: the Regional Manager role, or any other role set to
+     * "Region level" in Roles & Permissions (RO Technical, RO Business, RO Engineer ...).
+     */
     public function isRegionOfficer(): bool
     {
-        return $this->hasRole('region_officer');
+        if ($this->hasRole('region_officer')) {
+            return true;
+        }
+        if ($this->hasAnyRole(['superadmin', 'admin', 'warehouse_officer'])) {
+            return false;
+        }
+
+        return $this->dataScope() === 'region';
+    }
+
+    /** "warehouse" | "region" | null (all warehouses), from the user's role setting. */
+    public function dataScope(): ?string
+    {
+        return $this->roles->pluck('scope')->filter()->first();
+    }
+
+    /**
+     * Puts the user's region in the session (ro_region_id / ro_region_name / ro_frs_region_id),
+     * read from users.region_id, so every region-scoped page filters the same way.
+     */
+    public function ensureRegionSession(): void
+    {
+        if (session('ro_region_name') || !$this->region_id) {
+            return;
+        }
+        $name = \Illuminate\Support\Facades\DB::table('regions')->where('id', $this->region_id)->value('name');
+        if (!$name) {
+            return;
+        }
+        $frs = \Illuminate\Support\Facades\DB::table('warehouse_id_maps')
+            ->whereRaw('UPPER(TRIM(region_name)) = ?', [strtoupper(trim($name))])
+            ->whereNotNull('frs_region_id')->value('frs_region_id');
+        session(array_filter(['ro_region_id' => $this->region_id, 'ro_region_name' => $name, 'ro_frs_region_id' => $frs]));
     }
 
     /**

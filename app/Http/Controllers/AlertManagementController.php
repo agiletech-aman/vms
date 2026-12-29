@@ -720,7 +720,7 @@ class AlertManagementController extends Controller
             return response()->json(['message' => 'Use the Remark button on each CO2 / PH3 alert.'], 422);
         }
         $ids = array_values(array_unique($data['ids']));
-        if (count($ids) > 1 && !($camera && self::can(self::permFor($data['type'] ?? null, 'bulk_remark')))) {
+        if (count($ids) > 1 && !self::can($camera ? self::permFor($data['type'] ?? null, 'bulk_remark') : 'bulk_remark_sensor_alerts')) {
             return response()->json(['message' => 'You are not allowed to remark on multiple alerts at once.'], 403);
         }
 
@@ -807,7 +807,7 @@ class AlertManagementController extends Controller
     /** Region Officers add the RO remark; everyone else the WO remark / action. */
     public static function remarkStyle(): string
     {
-        return auth()->user()?->hasRole('region_officer') ? 'ro' : 'wo';
+        return auth()->user()?->isRegionOfficer() ? 'ro' : 'wo';
     }
 
     /** What the alert page may show for remarks, from the user's permissions. */
@@ -819,7 +819,8 @@ class AlertManagementController extends Controller
         return [
             'canAct'      => $can && !$ro,                         // WO remark (camera) / Take Action (sensor)
             'canRoRemark' => $can && $ro,                          // RO remark
-            'canBulk'     => $camera && $can && self::can(self::permFor($type, 'bulk_remark')),
+            // CO2 / PH3: only the RO remark can go on many alerts at once (the WO one is Take Action per alert)
+            'canBulk'     => $can && ($camera ? self::can(self::permFor($type, 'bulk_remark')) : ($ro && self::can('bulk_remark_sensor_alerts'))),
             'remarkStyle' => $ro ? 'ro' : 'wo',
         ];
     }
@@ -926,7 +927,7 @@ class AlertManagementController extends Controller
             $code = self::officerWarehouseCode();
             return $code ? [$code] : [];
         }
-        if ($user->hasRole('region_officer')) {
+        if ($user->isRegionOfficer()) {
             return self::regionWarehouseCodes();
         }
         if ($user->hasAnyRole(['superadmin', 'admin'])) {
@@ -946,7 +947,7 @@ class AlertManagementController extends Controller
     private static function visibleWarehouseCodesOrAbort(): ?array
     {
         $codes = self::visibleWarehouseCodes();
-        abort_if($codes === [], 403, auth()->user()?->hasRole('region_officer')
+        abort_if($codes === [], 403, auth()->user()?->isRegionOfficer()
             ? 'No warehouses found for your region. Contact administrator.'
             : 'No warehouse assigned. Contact administrator.');
 
@@ -979,6 +980,7 @@ class AlertManagementController extends Controller
     /** WH-codes of every warehouse in the region officer's region. */
     private static function regionWarehouseCodes(): array
     {
+        auth()->user()?->ensureRegionSession();
         $regionName = session('ro_region_name');
 
         if (!$regionName && ($user = auth()->user())) {
