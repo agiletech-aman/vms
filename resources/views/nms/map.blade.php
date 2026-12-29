@@ -11,7 +11,7 @@
 {{-- Map controls bar --}}
 <div style="background:var(--card);border:1.5px solid var(--border);border-radius:var(--r);padding:12px 18px;margin-bottom:16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;box-shadow:var(--sh);">
     <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
-        <div style="width:36px;height:36px;background:var(--navy);border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:17px;flex-shrink:0"><i class="ri-global-line"></i></div>
+        <div style="width:36px;height:36px;background:#2563eb;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:17px;flex-shrink:0"><i class="ri-global-line"></i></div>
         <div>
             <div style="font-size:13px;font-weight:800;color:var(--text);letter-spacing:-.2px;line-height:1.2">Health Monitoring System</div>
             <div style="font-size:10px;color:var(--muted);font-weight:500;margin-top:2px">Live warehouse status based on average camera uptime</div>

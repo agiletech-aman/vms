@@ -171,82 +171,10 @@
             @include('mail-report._actual', ['channel' => 'mail', 'rows' => array_values(array_filter(app(\App\Http\Controllers\ScheduleController::class)->actualRows(), fn ($r) => $r['channel'] === 'mail'))])
         </div>
 
-        {{-- ============ RECIPIENTS ============ --}}
-        <div class="tab-pane fade show active" id="tab-recipients">
-            <div class="row g-4">
-                <div class="col-12">
-                    <div class="am-block">
-                        <div class="cm-form-head"><span class="ic"><i class="ri-user-add-line"></i></span><div><h6 class="mb-0">Add recipients</h6><div class="small text-muted">Who should get the alert mails</div></div></div>
-                        <form action="{{ route('alert-mail.recipients.store') }}" method="POST" class="cm-form">
-                            @csrf
-                            <div class="row g-3">
-                            <div class="col-md-6">
-                                <label class="form-label small fw-semibold">Recipient Type</label>
-                                <select name="scope" class="form-select js-scope">
-                                    @foreach ($scopes as $key => $label)
-                                        <option value="{{ $key }}" @selected(old('scope', 'all') === $key)>{{ $label }}</option>
-                                    @endforeach
-                                </select>
-                                <div class="form-text js-scope-help" data-all="Gets every warehouse's data." data-warehouse="No e-mail needed: each selected warehouse's manager (manager e-mail from NMS) is added and gets only that warehouse's data." data-region="No e-mail needed: each selected region's manager (manager e-mail from NMS, same as the Regional Manager login) is added and gets the data of every warehouse in that region."></div>
-                            </div>
-                            <div class="col-md-6 js-email-box">
-                                <label class="form-label small fw-semibold">Name <span class="text-muted fw-normal">(optional)</span></label>
-                                <input type="text" name="name" class="form-control" value="{{ old('name') }}" placeholder="e.g. HQ Operations">
-                            </div>
-                            <div class="col-12 js-email-box">
-                                <label class="form-label small fw-semibold">E-mail(s)</label>
-                                <textarea name="emails" rows="3" class="form-control" placeholder="a@x.com, b@x.com" required>{{ old('emails') }}</textarea>
-                                <div class="form-text">Several at once: separate with comma or new line. An e-mail already in the list is added again as a separate entry, with its own schedule.</div>
-                            </div>
-                            <div class="col-12 js-warehouse-box">
-                                <label class="form-label small fw-semibold">Warehouses</label>
-                                <div class="form-check mb-1">
-                                    <input class="form-check-input js-all-wh" type="checkbox" name="all_warehouses" value="1" id="allWh" @checked(old('all_warehouses'))>
-                                    <label class="form-check-label small" for="allWh">All warehouses</label>
-                                </div>
-                                <input type="search" class="form-control form-control-sm mb-1 js-wh-filter" placeholder="Filter warehouses">
-                                <select name="warehouse_ids[]" class="form-select js-wh-select" multiple size="7">
-                                    @foreach ($warehouses as $wh)
-                                        <option value="{{ $wh->id }}" @selected(in_array($wh->id, old('warehouse_ids', [])))>{{ $wh->warehouse }}{{ $wh->location ? ' · ' . $wh->location : '' }}</option>
-                                    @endforeach
-                                </select>
-                                <div class="form-text">Hold Ctrl to select more than one.</div>
-                                @error('warehouse_ids')<div class="text-danger small">{{ $message }}</div>@enderror
-                            </div>
-                            <div class="col-12 js-region-box">
-                                <label class="form-label small fw-semibold">Regions</label>
-                                <div class="form-check mb-1">
-                                    <input class="form-check-input js-all-rg" type="checkbox" name="all_regions" value="1" id="allRg" @checked(old('all_regions'))>
-                                    <label class="form-check-label small" for="allRg">All regions</label>
-                                </div>
-                                <select name="region_names[]" class="form-select js-rg-select" multiple size="7">
-                                    @foreach ($regions as $rg)
-                                        <option value="{{ $rg['region_name'] }}" @selected(in_array($rg['region_name'], old('region_names', [])))>{{ $rg['region_name'] }}{{ $rg['manager_email'] ? ' · ' . $rg['manager_email'] : ' · no manager e-mail' }}</option>
-                                    @endforeach
-                                </select>
-                                <div class="form-text">Hold Ctrl to select more than one.</div>
-                                @error('region_names')<div class="text-danger small">{{ $message }}</div>@enderror
-                            </div>
-                            {{-- New recipients start with everything on at the default times --}}
-                            @foreach ($groups as $key => $label)<input type="hidden" name="{{ $key }}" value="1">@endforeach
-                            @foreach (array_keys(\App\Models\AlertMailRecipient::DAYS) as $num)<input type="hidden" name="days[]" value="{{ $num }}">@endforeach
-                            <input type="hidden" name="report_period" value="">
-                            </div>
-                            <div class="d-flex justify-content-end border-top pt-3 mt-1">
-                                <button type="submit" class="btn btn-primary px-5"><i class="ri-add-line"></i> Add</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-
-            </div>
-        
-        </div>
-
         {{-- ============ SENDER ============ --}}
         <div class="tab-pane fade" id="tab-sender">
             <div class="row g-4">
-                <div class="col-xl-8">
+                <div class="col-12">
                     <form action="{{ route('alert-mail.settings') }}" method="POST">
                         @csrf
                         <div class="am-block mb-3 d-flex align-items-center justify-content-between">
@@ -304,7 +232,7 @@
         </div>
 
         {{-- ============ VIEW ============ --}}
-        <div class="tab-pane fade" id="tab-view">
+        <div class="tab-pane fade show active" id="tab-view">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <h6 class="mb-0">Recipients <span class="text-muted fw-normal small">· changes save instantly</span></h6>
                         <div class="input-group input-group-sm" style="max-width: 240px;">
@@ -375,7 +303,7 @@
                                 </tr>
                             @empty
                                 <tr><td colspan="5" class="text-center text-muted py-5">
-                                    <i class="ri-mail-add-line fs-2 d-block mb-2"></i>No recipients yet. Add the first one under Add Recipient.
+                                    <i class="ri-mail-add-line fs-2 d-block mb-2"></i>No recipients yet. Add them on Schedule → What actually goes (Add row).
                                 </td></tr>
                             @endforelse
                             <tr id="noMatch" hidden><td colspan="{{ count($groups) + 5 }}" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
@@ -583,7 +511,7 @@
         b.addEventListener('shown.bs.tab', function () { localStorage.setItem(KEY, b.dataset.tab); });
     });
     var start = location.hash.replace('#', '') || localStorage.getItem(KEY);
-    if (start === 'schedule') start = 'recipients'; // Schedule is now part of Recipients
+    if (start === 'schedule' || start === 'recipients') start = 'view'; // recipients are added on Schedule (actual)
     if (start) showTab(start);
     document.querySelectorAll('[data-am-goto]').forEach(function (b) {
         b.addEventListener('click', function () { showTab(b.dataset.amGoto); });

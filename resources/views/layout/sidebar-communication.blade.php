@@ -14,19 +14,19 @@
     </a>
 </li>
 @endif
-@if($commSched)
-<li class="{{ $commRoute === 'alert-mails.info' ? 'sb-active' : '' }}">
-    <a href="{{ route('alert-mails.info') }}" class="waves-effect">
-        <i class="ri-mail-send-line text-warning"></i>
-        <span>Schedule</span>
-    </a>
-</li>
-@endif
 @if($commSms)
 <li class="{{ str_starts_with($commRoute, 'sms.') ? 'sb-active mm-active' : '' }}">
     <a href="{{ route('sms.index') }}" class="waves-effect {{ str_starts_with($commRoute, 'sms.') ? 'active' : '' }}">
         <i class="ri-message-2-line text-info"></i>
         <span>SMS</span>
+    </a>
+</li>
+@endif
+@if($commSched)
+<li class="{{ $commRoute === 'alert-mails.info' ? 'sb-active' : '' }}">
+    <a href="{{ route('alert-mails.info') }}" class="waves-effect">
+        <i class="ri-mail-send-line text-warning"></i>
+        <span>Schedule</span>
     </a>
 </li>
 @endif

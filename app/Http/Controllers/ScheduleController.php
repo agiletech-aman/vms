@@ -72,40 +72,142 @@ class ScheduleController extends Controller
                     ->map(fn ($r) => ['id' => 'sms:' . $r->id, 'label' => $label($r, $r->isAuto() ? 'auto numbers' : $r->maskedPhone())])->values(),
             ],
             'periods'   => AlertMailRecipient::PERIODS,
+            'roles'     => \Spatie\Permission\Models\Role::orderBy('name')->pluck('name')
+                ->mapWithKeys(fn ($n) => [$n => self::ROLE_NAMES[$n] ?? ucwords(str_replace('_', ' ', $n))])->all(),
+            // Users of each role, for the "Users" pick list (one query for all roles).
+            'roleUsers' => DB::table('model_has_roles')->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+                ->join('users', 'users.id', '=', 'model_has_roles.model_id')
+                ->where('model_has_roles.model_type', \App\Models\User::class)
+                ->orderBy('users.name')->get(['roles.name as role', 'users.id', 'users.name', 'users.email', 'users.mobile'])
+                ->groupBy('role')->map(fn ($g) => $g->map(fn ($u) => [
+                    'id' => $u->id, 'name' => $u->name, 'email' => (string) $u->email,
+                    'mobile' => $u->mobile ? '******' . substr(preg_replace('/\D/', '', $u->mobile), -4) : '',
+                ])->values())->all(),
         ]);
     }
 
-    /** Actual page: a row = what one recipient gets (instant or scheduled); saved on that recipient. */
+    /** Role display names (Roles & Permissions). */
+    public const ROLE_NAMES = ['superadmin' => 'Super Admin', 'admin' => 'Admin', 'warehouse_officer' => 'Warehouse Manager', 'region_officer' => 'Regional Manager', 'user' => 'User'];
+
+    /**
+     * Actual page: a row = what a recipient gets (instant or scheduled); saved on the recipient.
+     * Edit: "target" = the existing recipient. Add: "who" = role:<name> (every user of that role,
+     * by their own e-mail / mobile) or "other" (name + e-mail / phone typed here).
+     */
     public function saveActual(Request $request)
     {
+        if (!$request->filled('target')) {
+            return $this->addActual($request);
+        }
         [$channel, $r, $kind] = $this->actualTarget($request);
-        $items = (array) $request->input('items', []);
+        $error = $this->applyItems($channel, $r, $kind, $request);
 
+        return $error ? back()->with('error', $error) : back()->with('success', 'Saved: ' . ($r->name ?: ($r->email ?? 'recipient')) . '.');
+    }
+
+    private function addActual(Request $request)
+    {
+        $request->validate([
+            'who'     => ['required', 'regex:/^(role:[\w\- ]+|other)$/'],
+            'channel' => 'required|in:mail,sms',
+            'kind'    => 'required|in:Instant,Scheduled',
+            'name'    => 'nullable|string|max:255',
+            'email'   => 'nullable|email|max:255',
+            'phone'   => 'nullable|string|max:20',
+            'user_ids'   => 'nullable|array',
+            'user_ids.*' => 'integer',
+        ]);
+        $channel = $request->input('channel');
+        abort_unless(auth()->user()->can($channel === 'mail' ? 'manage_alert_recipients' : 'send_sms'), 403);
+        $kind = $channel === 'sms' ? 'Instant' : $request->input('kind');
+
+        $people = [];   // [name, email, mobile, scope, warehouse_ids, region_names]
+        if ($request->input('who') === 'other') {
+            $phone = substr(preg_replace('/\D/', '', (string) $request->input('phone')), -10);
+            if ($channel === 'mail' && !$request->filled('email')) {
+                return back()->withInput()->with('error', 'Enter the e-mail.');
+            }
+            if ($channel === 'sms' && !preg_match('/^[6-9]\d{9}$/', $phone)) {
+                return back()->withInput()->with('error', 'Enter a valid 10 digit mobile number.');
+            }
+            $people[] = [$request->input('name'), strtolower((string) $request->input('email')), $phone, AlertMailRecipient::SCOPE_ALL, null, null];
+        } else {
+            $role = substr($request->input('who'), 5);
+            abort_unless(\Spatie\Permission\Models\Role::where('name', $role)->exists(), 422);
+            $regions = DB::table('regions')->pluck('name', 'id');
+            $ids = array_map('intval', (array) $request->input('user_ids', []));
+            if ($ids === []) {
+                return back()->withInput()->with('error', 'Select at least one user.');
+            }
+            foreach (\App\Models\User::role($role)->whereIn('id', $ids)->get(['id', 'name', 'email', 'mobile', 'warehouse_id', 'region_id']) as $u) {
+                $scope = match (true) {
+                    $role === 'warehouse_officer' && $u->warehouse_id => AlertMailRecipient::SCOPE_WAREHOUSE,
+                    $role === 'region_officer' && isset($regions[$u->region_id]) => AlertMailRecipient::SCOPE_REGION,
+                    default => AlertMailRecipient::SCOPE_ALL,
+                };
+                $people[] = [$u->name, strtolower((string) $u->email), substr(preg_replace('/\D/', '', (string) $u->mobile), -10), $scope,
+                    $scope === AlertMailRecipient::SCOPE_WAREHOUSE ? [(int) $u->warehouse_id] : null,
+                    $scope === AlertMailRecipient::SCOPE_REGION ? [$regions[$u->region_id]] : null];
+            }
+        }
+
+        $done = 0;
+        $skipped = 0;
+        foreach ($people as [$name, $email, $phone, $scope, $whIds, $regionNames]) {
+            $place = ['scope' => $scope, 'warehouse_ids' => $whIds, 'region_names' => $regionNames];
+            if ($channel === 'mail') {
+                if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { $skipped++; continue; }
+                $r = AlertMailRecipient::where('email', $email)->first()
+                    ?? AlertMailRecipient::create(['email' => $email, 'name' => $name ?: null, 'active' => true]
+                        + array_fill_keys(array_keys(self::MAIL_INSTANT + self::MAIL_REPORTS), false) + $place);
+            } else {
+                if (!preg_match('/^[6-9]\d{9}$/', $phone)) { $skipped++; continue; }
+                $r = SmsRecipient::where('phone', $phone)->first()
+                    ?? SmsRecipient::create(['phone' => $phone, 'name' => $name ?: $phone, 'active' => true, 'sms_types' => []] + $place);
+            }
+            $error = $this->applyItems($channel, $r, $kind, $request);
+            if ($error) {
+                return back()->withInput()->with('error', $error);
+            }
+            $done++;
+        }
+
+        if ($done === 0) {
+            return back()->withInput()->with('error', 'No one to send to: no user of this role has a valid ' . ($channel === 'mail' ? 'e-mail.' : 'mobile number.'));
+        }
+
+        return back()->with('success', "Saved for {$done} recipient(s)." . ($skipped ? " {$skipped} skipped (no " . ($channel === 'mail' ? 'e-mail' : 'mobile') . ').' : ''));
+    }
+
+    /** Puts the chosen data (and schedule) on one recipient. @return string|null error */
+    private function applyItems(string $channel, $r, string $kind, Request $request): ?string
+    {
+        $items = (array) $request->input('items', []);
         if ($channel === 'sms') {
             $types = array_values(array_intersect(array_keys(self::SMS_DATA), $items));
             if ($types === []) {
-                return back()->with('error', 'Select at least one data item.');
+                return 'Select at least one data item.';
             }
             $r->update(['sms_types' => $types, 'sms_instant' => true]);
-        } elseif ($kind === 'Instant') {
-            $flags = array_intersect(array_keys(self::MAIL_INSTANT), $items);
-            if ($flags === []) {
-                return back()->with('error', 'Select at least one data item.');
-            }
-            $r->update(array_map(fn ($k) => in_array($k, $flags, true), array_combine(array_keys(self::MAIL_INSTANT), array_keys(self::MAIL_INSTANT))));
-        } else {
-            $flags = array_intersect(array_keys(self::MAIL_REPORTS), $items);
-            if ($flags === []) {
-                return back()->with('error', 'Select at least one data item.');
-            }
+
+            return null;
+        }
+        $set = $kind === 'Instant' ? self::MAIL_INSTANT : self::MAIL_REPORTS;
+        $flags = array_intersect(array_keys($set), $items);
+        if ($flags === []) {
+            return 'Select at least one data item.';
+        }
+        $values = array_map(fn ($k) => in_array($k, $flags, true), array_combine(array_keys($set), array_keys($set)));
+        if ($kind === 'Scheduled') {
             $schedule = AlertMailController::scheduleFrom($request);
             if (is_string($schedule)) {
-                return back()->with('error', $schedule);
+                return $schedule;
             }
-            $r->update($schedule + array_map(fn ($k) => in_array($k, $flags, true), array_combine(array_keys(self::MAIL_REPORTS), array_keys(self::MAIL_REPORTS))));
+            $values = $schedule + $values;
         }
+        $r->update($values);
 
-        return back()->with('success', 'Saved: ' . ($r->name ?: ($r->email ?? 'recipient')) . '.');
+        return null;
     }
 
     /** Actual page: removes a row = that recipient stops getting it. */
