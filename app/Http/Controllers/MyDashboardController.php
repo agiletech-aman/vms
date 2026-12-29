@@ -55,7 +55,8 @@ class MyDashboardController extends Controller
             return redirect()->route('dashboard');
         }
         $types = array_values(array_filter(array_keys(self::ALERT_TYPES),
-            fn ($t) => $user->can('view_am_' . $t)));
+            fn ($t) => $user->can('view_am_' . $t)
+                && (!in_array($t, AlertManagementController::DEVICE_TYPES, true) || $user->can('view_am_devices'))));
         $canOpenAm = $user->can('view_alert_management');
         // Without Alert Management the card opens the module's own page (if allowed), else it only shows counts.
         $ownPage = [
