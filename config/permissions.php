@@ -90,27 +90,34 @@ return [
         ],
     ],
 
-    'sms' => [
-        'label' => 'Communication (SMS)',
+    // Communication: same order as the sidebar (Mail, SMS, Schedule).
+    'alert_mail' => [
+        'label' => 'Communication · Mail',
         'permissions' => [
-            'view_sms'  => ['Open SMS page', []],
-            'send_sms'  => ['Send / test SMS, manage SMS recipients', []],
-            'clear_sms_history' => ['Clear SMS history', []],
+            'view_alert_mail'          => ['Open Mail page (Test, Recipients, Sender, What will go, Logs)', []],
+            'send_alert_mail_now'      => ['Mail → Test: send a test mail / report now', []],
+            'manage_alert_recipients'  => ['Mail → Add / edit / delete recipients, and set what they get on Schedule', []],
+            'manage_alert_mail_smtp'   => ['Mail → Sender: change SMTP settings / sending on-off', []],
+            'view_alert_mail_logs'     => ['Mail → Logs', []],
+            'manage_alert_mail_schedule' => ['Mail → change default report times', []],
+            'manage_alert_mail_instant'  => ['Mail → instant mail on / off per type', []],
         ],
     ],
 
-    'alert_mail' => [
-        'label' => 'Alert Mail',
+    'sms' => [
+        'label' => 'Communication · SMS',
         'permissions' => [
-            'view_alert_mail'          => ['Open Alert Mail settings', []],
-            'manage_alert_mail_smtp'   => ['Change sender / SMTP settings', []],
-            'manage_alert_mail_schedule' => ['Change report schedule', []],
-            'manage_alert_mail_instant'  => ['Change instant mail settings', []],
-            'manage_alert_recipients'  => ['Add / edit / delete recipients', []],
-            'send_alert_mail_now'      => ['Send report now / test mail', []],
-            'view_alert_mail_logs'     => ['View mail logs', []],
-            'view_alert_mail_schedule' => ['View Schedule page', ['admin']],
-            'manage_schedule_plan'     => ['Edit the planned schedule (Schedule page)', []],
+            'view_sms'  => ['Open SMS page (Test, Recipients, Sender, What will go, Logs)', []],
+            'send_sms'  => ['SMS → Test, add / edit recipients, send hours, and set what they get on Schedule', []],
+            'clear_sms_history' => ['SMS → clear logs', []],
+        ],
+    ],
+
+    'schedule' => [
+        'label' => 'Communication · Schedule',
+        'permissions' => [
+            'view_alert_mail_schedule' => ['Open Schedule page and "What actually goes" page', ['admin']],
+            'manage_schedule_plan'     => ['Edit the planned schedule (add / edit / delete rows)', []],
         ],
     ],
 

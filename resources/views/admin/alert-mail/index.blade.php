@@ -246,7 +246,7 @@
         {{-- ============ SENDER ============ --}}
         <div class="tab-pane fade" id="tab-sender">
             <div class="row g-4">
-                <div class="col-xl-8">
+                <div class="col-12">
                     <form action="{{ route('alert-mail.settings') }}" method="POST">
                         @csrf
                         <div class="am-block mb-3 d-flex align-items-center justify-content-between">
