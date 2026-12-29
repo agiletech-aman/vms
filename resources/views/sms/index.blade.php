@@ -13,9 +13,9 @@
     $tpl = fn ($k) => $cfg['contentid'] ?: 'no id set';
 @endphp
 <style>
-    .sms-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
-    .sms-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px 14px; }
-    .sms-card .v { font-size: 18px; font-weight: 700; } .sms-card .l { font-size: 12px; color: #64748b; }
+    .sms-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .sms-card { background: #fff; border: 1px solid #e8edf3; border-radius: 14px; padding: 14px 16px; }
+    .sms-card .v { font-size: 22px; font-weight: 800; line-height: 1.1; } .sms-card .l { font-size: 12px; color: #74788d; font-weight: 600; margin-top: 3px; }
     .sms-count { font-size: 12px; } .sms-count.over { color: #dc2626; font-weight: 700; }
     .sms-preview { background: #f1f5f9; border-radius: 12px 12px 12px 2px; padding: 10px 12px; font-size: 13px; max-width: 420px; white-space: pre-wrap; }
     .sms-kv { font-size: 12.5px; } .sms-kv td:first-child { color: #64748b; white-space: nowrap; padding-right: 12px; }
@@ -35,12 +35,14 @@
 .sms-avatar { width: 32px; height: 32px; border-radius: 50%; background: #e0e7ff; color: #3730a3; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex-shrink: 0; }
 </style>
 
-<div class="container-fluid py-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+@include('partials.comm-style')
+<div class="container-fluid py-3 cm-page" style="--cm-accent:#1f9d63">
+    <div class="cm-head sms">
         <div>
-            <h4 class="mb-1"><i class="ri-message-2-line"></i> SMS</h4>
-            <div class="text-muted small">FRS and unknown face SMS to warehouse / regional managers · Leeway API · max 160 characters per SMS</div>
+            <h4><span class="ic"><i class="ri-message-2-line"></i></span> SMS</h4>
+            <p>Test, recipients, sender and logs. What each recipient gets is set on the Schedule page. Leeway API · max 160 characters per SMS.</p>
         </div>
+        <span class="cm-state {{ $alertsOn ? 'on' : 'off' }}"><span class="dot"></span> Automatic SMS {{ $alertsOn ? 'ON' : 'OFF' }}</span>
     </div>
 
     @if(session('success'))<div class="alert alert-success py-2">{{ session('success') }}</div>@endif
@@ -70,12 +72,14 @@
         <div class="sms-card"><div class="v {{ ($today->failed ?? 0) ? 'text-danger' : '' }}">{{ (int) ($today->failed ?? 0) }}</div><div class="l">Failed today</div></div>
     </div>
 
-    <div class="card"><div class="card-body">
-    <ul class="nav nav-tabs sms-tabs mb-3">
-        @foreach (['test' => ['ri-flask-line', 'Test & Send'], 'recipients' => ['ri-contacts-line', 'Recipients'], 'schedule' => ['ri-calendar-schedule-line', 'Schedule'], 'settings' => ['ri-time-line', 'Timings'], 'log' => ['ri-file-list-3-line', 'SMS Log']] as $k => [$ic, $l])
-            <li class="nav-item"><a class="nav-link {{ $tab === $k ? 'active' : '' }}" href="{{ route('sms.index', ['tab' => $k]) }}"><i class="{{ $ic }}"></i> {{ $l }}</a></li>
+    <div class="cm-layout">
+    <div class="card am-side mb-0"><div class="nav flex-column am-tabs p-2">
+        @foreach (['test' => ['ri-flask-line', 'Test'], 'recipients' => ['ri-user-add-line', 'Recipients'], 'settings' => ['ri-send-plane-line', 'Sender'], 'schedule' => ['ri-eye-line', 'What will go'], 'log' => ['ri-file-list-3-line', 'Logs']] as $k => [$ic, $l])
+            <a class="nav-link {{ $tab === $k ? 'active' : '' }}" href="{{ route('sms.index', ['tab' => $k]) }}"><i class="{{ $ic }}"></i><span>{{ $l }}</span>
+                @if($k === 'recipients')<span class="badge bg-success-subtle text-success ms-auto">{{ $recipients->count() }}</span>@endif</a>
         @endforeach
-    </ul>
+    </div></div>
+    <div class="card mb-0"><div class="card-body p-3 p-md-4">
 
     {{-- ── Test & Send ─────────────────────────────────────────── --}}
     @if ($tab === 'test')
@@ -172,13 +176,11 @@
     {{-- ── Recipients (same layout as Alert Mail recipients) ───── --}}
     @if ($tab === 'recipients')
     <div class="sms-box mb-3">
-        <div class="sms-box-head"><i class="ri-user-add-line text-primary"></i> <span id="rcpFormTitle">Add recipients</span></div>
-        <form method="POST" action="{{ route('sms.recipients.store') }}" id="rcpForm">
+        <div class="cm-form-head"><span class="ic"><i class="ri-user-add-line"></i></span><div><h6 class="mb-0" id="rcpFormTitle">Add recipients</h6><div class="small text-muted">Who should get the alert SMS</div></div></div>
+        <form method="POST" action="{{ route('sms.recipients.store') }}" id="rcpForm" class="cm-form">
             @csrf
-            <div class="row g-4">
-                {{-- Left: who --}}
-                <div class="col-lg-6">
-                    <div class="mb-3">
+            <div class="row g-3">
+                    <div class="col-md-6">
                         <label class="form-label small fw-semibold">Recipient Type</label>
                         <select name="scope" class="form-select" id="rcpScope">
                             @foreach (\App\Models\SmsRecipient::SCOPES as $k => $l)<option value="{{ $k }}" @selected(old('scope', 'warehouse') === $k)>{{ $l }}</option>@endforeach
@@ -188,18 +190,18 @@
                              data-region="Gets SMS for every warehouse in the selected regions."
                              data-all="Gets SMS for every warehouse."></div>
                     </div>
-                    <div class="mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Name <span class="text-muted fw-normal">(optional)</span></label>
+                        <input type="text" name="name" class="form-control" value="{{ old('name') }}" placeholder="e.g. Shift supervisor">
+                    </div>
+                    <div class="col-12">
                         <label class="form-label small fw-semibold">Mobile number(s) <span class="text-muted fw-normal" id="rcpPhoneOpt">(optional)</span></label>
                         <textarea name="phones" id="rcpPhones" rows="2" class="form-control" placeholder="Leave empty to use the managers' own numbers">{{ old('phones') }}</textarea>
                         <div class="form-text" id="rcpPhoneHelp"
                              data-auto="Leave empty: SMS go to the mobile numbers saved on the manager user accounts of the selected places. Or type numbers (comma / new line) to send to those instead."
                              data-manual="Required for All warehouses. 10 digits each; separate with comma or new line — each number becomes its own entry."></div>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Name <span class="text-muted fw-normal">(optional)</span></label>
-                        <input type="text" name="name" class="form-control" value="{{ old('name') }}">
-                    </div>
-                    <div class="mb-3" id="rcpWh">
+                    <div class="col-12" id="rcpWh">
                         <label class="form-label small fw-semibold">Warehouses</label>
                         <div class="d-flex gap-2 mb-1">
                             <input type="search" class="form-control form-control-sm" placeholder="Filter warehouses" oninput="filterSelect(this,'whSelect')">
@@ -211,7 +213,7 @@
                         </select>
                         <div class="form-text"><span id="whCount">0</span> selected · hold Ctrl to pick more than one. "Select all" picks the ones shown by the filter.</div>
                     </div>
-                    <div class="mb-3 d-none" id="rcpRg">
+                    <div class="col-12 d-none" id="rcpRg">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <label class="form-label small fw-semibold mb-0">Regions</label>
                             <div class="d-flex gap-2">
@@ -224,24 +226,6 @@
                         </select>
                         <div class="form-text">Hold Ctrl to select more than one.</div>
                     </div>
-                </div>
-                {{-- Right: what and when --}}
-                <div class="col-lg-6">
-                    <label class="form-label small fw-semibold">Receives</label>
-                    <div class="row row-cols-1 row-cols-sm-2 g-2 mb-3">
-                        @foreach ($types as $k => [$label, $instant])
-                            <div class="col"><div class="form-check form-switch mb-0">
-                                <input class="form-check-input rcp-type" type="checkbox" name="sms_types[]" value="{{ $k }}" id="ty{{ $k }}" @checked(in_array($k, old('sms_types', array_keys($types))))>
-                                <label class="form-check-label" for="ty{{ $k }}">{{ $short[$k] }} <span class="text-muted small">· {{ $settings->windowText($k) }}</span></label>
-                            </div></div>
-                        @endforeach
-                    </div>
-                    <label class="form-label small fw-semibold">Days</label>
-                    <div class="d-flex flex-wrap gap-2 mb-3">
-                        @foreach (AMR::DAYS as $n => $d)<div class="form-check form-check-inline me-1"><input class="form-check-input rcp-day" type="checkbox" name="days[]" value="{{ $n }}" id="d{{ $n }}" @checked(in_array($n, array_map('intval', old('days', array_keys(AMR::DAYS)))))><label class="form-check-label small" for="d{{ $n }}">{{ $d }}</label></div>@endforeach
-                    </div>
-                    <div class="form-text">All SMS go instantly when the alert is raised (within the hours set in the Timings tab).</div>
-                </div>
             </div>
             <div class="d-flex justify-content-end gap-2 border-top pt-3 mt-3">
                 <button type="button" class="btn btn-light d-none" id="rcpCancel" onclick="location.href='{{ route('sms.index', ['tab' => 'recipients']) }}'">Cancel</button>
@@ -270,7 +254,6 @@
                 <th class="ps-3" style="width:1%"><input type="checkbox" class="form-check-input" id="rcpCheckAll" title="Select all"></th>
                 <th style="min-width:200px">Recipient</th>
                 <th style="min-width:200px">Type</th>
-                @foreach ($types as $k => $t)<th class="text-center">{{ $short[$k] }}</th>@endforeach
                 <th class="text-center">Active</th>
                 <th></th>
             </tr></thead>
@@ -296,15 +279,7 @@
                         @elseif ($r->scope === 'region')<span class="badge bg-info-subtle text-info-emphasis">Regional Manager</span>
                         @else<span class="badge bg-warning-subtle text-warning-emphasis">Warehouse Manager</span>@endif
                         @if ($r->scope !== 'all')<div class="text-muted mt-1">{{ $r->scopeText() }}</div>@endif
-                        <div class="text-muted mt-1"><i class="ri-calendar-check-line"></i> {{ count($r->days()) === 7 ? 'Every day' : implode(', ', array_map(fn ($n) => AMR::DAYS[$n], $r->days())) }}</div>
                     </td>
-                    @foreach ($types as $k => $t)
-                        <td class="text-center">
-                            <form method="POST" action="{{ route('sms.recipients.update', $r) }}" class="m-0">@csrf<input type="hidden" name="toggle" value="{{ $k }}">
-                                <div class="form-check form-switch d-inline-block m-0"><input type="checkbox" class="form-check-input" title="{{ $t[0] }}" @checked(in_array($k, $r->types(), true)) @disabled(!$canManage) onchange="this.form.submit()"></div>
-                            </form>
-                        </td>
-                    @endforeach
                     <td class="text-center">
                         <form method="POST" action="{{ route('sms.recipients.update', $r) }}" class="m-0">@csrf<input type="hidden" name="toggle" value="active">
                             <div class="form-check form-switch d-inline-block m-0"><input type="checkbox" class="form-check-input" title="Active" @checked($r->active) @disabled(!$canManage) onchange="this.form.submit()"></div>
@@ -326,32 +301,33 @@
     </div>
     @endif
 
-    {{-- ── Schedule ───────────────────────────────────────────── --}}
+    {{-- ── What will go (live, same rows as the Schedule page) ─── --}}
     @if ($tab === 'schedule')
-        @unless ($alertsOn)<div class="alert alert-warning py-2 small">Automatic SMS are <b>OFF</b>. Turn it ON from the "Automatic SMS" card above after a test SMS works; until then nothing below is sent.</div>@endunless
-        <h6>Instant SMS</h6>
-        <div class="table-responsive mb-3">
-            <table class="table table-sm sms-table align-middle">
-                <thead><tr><th>SMS</th><th>Sent</th><th>Hours (IST)</th><th>To</th></tr></thead>
-                <tbody>
-                @foreach ($types as $k => [$label, $instant])
-                    @continue(!$instant)
-                    @php $to = $recipients->filter(fn ($r) => $r->wants($k)); @endphp
-                    <tr>
-                        <td class="fw-semibold">{{ $label }}</td>
-                        <td class="small">{{ $k === 'device_offline' ? 'When a device goes offline (one SMS listing all devices of that minute)' : ($k === 'unknown_face' ? 'When FRS finds a new unknown face (checked every minute)' : 'When a new ' . strtolower($short[$k]) . ' alert is raised') }}</td>
-                        <td class="small text-nowrap">{{ $settings->windowText($k) }}</td>
-                        <td class="small">{{ $to->count() }} · <span class="text-muted">{{ $to->pluck('name')->take(4)->implode(', ') }}{{ $to->count() > 4 ? '…' : '' }}</span></td>
-                    </tr>
-                @endforeach
-                </tbody>
-            </table>
-        </div>
-        <div class="small text-muted mb-3">Each person gets SMS only for their own warehouses / region. Change hours in <a href="{{ route('sms.index', ['tab' => 'settings']) }}">Timings</a>, and who gets what in <a href="{{ route('sms.index', ['tab' => 'recipients']) }}">Recipients</a>.</div>
+        @unless ($alertsOn)<div class="alert alert-warning py-2 small">Automatic SMS are <b>OFF</b>: nothing below is sent until it is turned ON from the "Automatic SMS" card above.</div>@endunless
+        @include('mail-report._actual', ['channel' => 'sms', 'rows' => array_values(array_filter(app(\App\Http\Controllers\ScheduleController::class)->actualRows(), fn ($r) => $r['channel'] === 'sms'))])
     @endif
 
-    {{-- ── Timings ─────────────────────────────────────────────── --}}
+    {{-- ── Sender: gateway + send hours ───────────────────────── --}}
     @if ($tab === 'settings')
+        <div class="row g-3 mb-4">
+            <div class="col-md-4"><div class="sms-box h-100">
+                <div class="sms-box-head"><i class="ri-server-line"></i> Gateway</div>
+                <div class="fw-semibold">Leeway SMS API</div>
+                <div class="small">Sender ID: <code>{{ config('services.leeway_sms.senderid') ?: '-' }}</code></div>
+                <div class="small text-muted">Username / password are kept in <code>.env</code> only</div>
+                <span class="badge mt-2 {{ $configured ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }}">{{ $configured ? 'Configured' : 'Missing' }}</span>
+            </div></div>
+            <div class="col-md-4"><div class="sms-box h-100">
+                <div class="sms-box-head"><i class="ri-file-text-line"></i> DLT templates</div>
+                <div class="small">Device offline: <code>{{ config('services.leeway_sms.template_ids.device') ?: '-' }}</code></div>
+                <div class="small">Detection alert: <code>{{ config('services.leeway_sms.template_ids.detection') ?: '-' }}</code></div>
+            </div></div>
+            <div class="col-md-4"><div class="sms-box h-100">
+                <div class="sms-box-head"><i class="ri-toggle-line"></i> Automatic SMS</div>
+                <div class="fw-semibold {{ $alertsOn ? 'text-success' : 'text-secondary' }}">{{ $alertsOn ? 'ON' : 'OFF' }}</div>
+                <div class="small text-muted">Switch it from the card at the top</div>
+            </div></div>
+        </div>
         <h6>Send hours for instant SMS (IST)</h6>
         <p class="small text-muted">An instant SMS goes out only inside its hours; alerts outside them are not sent later. The window may run overnight (07:00 PM to 09:00 AM). Same time in both boxes = all day. The FRS summary uses each recipient's own times (Recipients tab).</p>
         <form method="POST" action="{{ route('sms.settings') }}" style="max-width:640px">
@@ -409,6 +385,7 @@
         {{ $logs->links('pagination::bootstrap-5') }}
     @endif
     </div></div>
+    </div>{{-- /cm-layout --}}
 </div>
 @endsection
 
