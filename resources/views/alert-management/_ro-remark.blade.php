@@ -145,15 +145,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 b.checked = false; b.disabled = true;
                 row.querySelector('.js-ro-one')?.remove();
                 row.querySelector('.js-remark-btn')?.remove();
-                const cell = row.querySelector('.js-ro-cell');
                 row.dataset[IS_RO ? 'roRemark' : 'remark'] = JSON.stringify(data.remark);
                 if (@json($kind) === 'camera') {
-                    // "Remark By" column + status + View button
-                    cell.querySelector(':scope > .am-sub')?.remove();
-                    const by = document.createElement('div');
-                    by.innerHTML = IS_RO ? '<span class="am-by-tag am-by-ro">RM</span> ' : '<span class="am-by-tag">WM</span> ';
-                    by.append(data.remark.by);
-                    cell.append(by);
+                    // status + View button (no "Remark By" column)
                     const st = row.querySelector('.js-status');
                     if (st && st.textContent.trim() !== status) {
                         if (st.textContent.trim() === 'Pending' && pendEl) pendEl.textContent = parseInt(pendEl.textContent) - 1;
@@ -166,12 +160,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         actions.insertAdjacentHTML('beforeend', '<button type="button" class="am-btn am-btn-view js-view-btn"><i class="ri-eye-line"></i> View</button>');
                     }
                 } else {
-                    // CO2 / PH3: "Remark By" column; the remark text shows in View
-                    cell.querySelector(':scope > .am-sub')?.remove();
-                    const by = document.createElement('div');
-                    by.innerHTML = '<span class="am-by-tag am-by-ro">RM</span> ';
-                    by.append(data.remark.by);
-                    cell.append(by);
+                    // CO2 / PH3: the remark shows in View (no "Remark By" column)
                 }
             });
             refresh();
