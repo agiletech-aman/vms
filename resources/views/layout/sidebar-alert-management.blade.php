@@ -5,6 +5,7 @@
         'fire'    => ['Fire Alerts',    'ri-fire-line',   'text-danger'],
         'rodent'  => ['Rodent Alerts',  'ri-bug-line',    'text-warning'],
         'smoke'   => ['Smoke Alerts',   'ri-mist-fill',   'text-secondary'],
+        'frs'     => ['FRS Alerts',     'ri-user-unfollow-line', 'text-success'],
         'co2'     => ['CO2 Alerts',     'ri-cloud-line',  'text-info'],
         'ph3'     => ['PH3 Alerts',     'ri-flask-line',  'text-purple'],
         'devices' => ['Device Alerts',  'ri-router-line', 'text-primary'],

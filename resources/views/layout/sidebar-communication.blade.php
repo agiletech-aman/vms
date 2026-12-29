@@ -1,7 +1,6 @@
 @php
-    $commSa    = auth()->user()?->hasRole('superadmin');
-    $commMail  = $commSa;                                            // Mail (alert mail settings): super admin only, as before
-    $commSched = $commSa || auth()->user()?->hasRole('admin');       // Mail Schedule: super admin / admin, as before
+    $commMail  = auth()->user()?->can('view_alert_mail');            // Mail (alert mail settings)
+    $commSched = auth()->user()?->can('view_alert_mail_schedule');   // Mail Schedule
     $commSms   = auth()->user()?->can('view_sms');
     $commRoute = (string) $currentRoute;
 @endphp

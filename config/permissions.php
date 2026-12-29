@@ -65,6 +65,7 @@ return [
             'view_am_fire'            => ['View fire alerts', $all],
             'view_am_smoke'           => ['View smoke alerts', $all],
             'view_am_rodent'          => ['View rodent alerts', $all],
+            'view_am_frs'             => ['View FRS (unknown face) alerts', $all],
             'view_am_co2'             => ['View CO2 alerts', $all],
             'view_am_ph3'             => ['View PH3 alerts', $all],
             'view_am_nvr'             => ['View NVR alerts', $all],

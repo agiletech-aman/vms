@@ -68,39 +68,41 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
     Route::get('/admin/logout', [AdminController::class, 'destroy'])
         ->name('admin.logout');
 
-    /* SUPERADMIN ONLY */
-    Route::middleware('role:superadmin')->group(function () {
-        Route::get('/users',              [UserManagementController::class, 'index'])->name('users.index');
-        Route::get('/users/create',       [UserManagementController::class, 'create'])->name('users.create');
-        Route::post('/users',             [UserManagementController::class, 'store'])->name('users.store');
-        Route::get('/users/{user}/edit',  [UserManagementController::class, 'edit'])->name('users.edit');
-        Route::delete('/users/{user}',    [UserManagementController::class, 'destroy'])->name('users.destroy');
-        Route::post('/users/{user}/update', [UserManagementController::class, 'update'])->name('users.update');
+    /* Access comes from the Roles & Permissions module (super admin always passes). */
+    Route::group([], function () {
+        Route::get('/users',              [UserManagementController::class, 'index'])->middleware('permission:view_users|manage_users')->name('users.index');
+        Route::get('/users/create',       [UserManagementController::class, 'create'])->middleware('permission:create_users|manage_users')->name('users.create');
+        Route::post('/users',             [UserManagementController::class, 'store'])->middleware('permission:create_users|manage_users')->name('users.store');
+        Route::get('/users/{user}/edit',  [UserManagementController::class, 'edit'])->middleware('permission:edit_users|manage_users')->name('users.edit');
+        Route::delete('/users/{user}',    [UserManagementController::class, 'destroy'])->middleware('permission:delete_users|manage_users')->name('users.destroy');
+        Route::post('/users/{user}/update', [UserManagementController::class, 'update'])->middleware('permission:edit_users|manage_users')->name('users.update');
 
         /* ROLES & PERMISSIONS — role-wise, module-wise matrix (config/permissions.php) */
+        Route::middleware('permission:manage_permissions|manage_roles')->group(function () {
         Route::get('/roles-permissions',  [\App\Http\Controllers\RolePermissionController::class, 'index'])->name('roles-permissions.index');
         Route::post('/roles-permissions', [\App\Http\Controllers\RolePermissionController::class, 'update'])->name('roles-permissions.update');
         Route::post('/roles-permissions/roles', [\App\Http\Controllers\RolePermissionController::class, 'storeRole'])->name('roles-permissions.roles.store');
         Route::delete('/roles-permissions/roles/{role}', [\App\Http\Controllers\RolePermissionController::class, 'destroyRole'])->name('roles-permissions.roles.destroy');
+        });
 
         /* ALERT MAIL — sender SMTP + recipients */
-        Route::get('/alert-mail',                          [\App\Http\Controllers\AlertMailController::class, 'index'])->name('alert-mail.index');
-        Route::get('/alert-mail/who-gets-what',            [\App\Http\Controllers\AlertMailController::class, 'whoGetsWhat'])->name('alert-mail.who');
-        Route::get('/alert-mail/logs',                     [\App\Http\Controllers\AlertMailController::class, 'logs'])->name('alert-mail.logs');
-        Route::post('/alert-mail/settings',                [\App\Http\Controllers\AlertMailController::class, 'saveSettings'])->name('alert-mail.settings');
-        Route::post('/alert-mail/schedule',                [\App\Http\Controllers\AlertMailController::class, 'saveSchedule'])->name('alert-mail.schedule');
-        Route::post('/alert-mail/instant',                 [\App\Http\Controllers\AlertMailController::class, 'saveInstant'])->name('alert-mail.instant');
-        Route::post('/alert-mail/send-now',                [\App\Http\Controllers\AlertMailController::class, 'sendNow'])->name('alert-mail.send-now');
-        Route::post('/alert-mail/test',                    [\App\Http\Controllers\AlertMailController::class, 'test'])->name('alert-mail.test');
-        Route::post('/alert-mail/recipients',              [\App\Http\Controllers\AlertMailController::class, 'storeRecipients'])->name('alert-mail.recipients.store');
-        Route::post('/alert-mail/recipients/bulk',         [\App\Http\Controllers\AlertMailController::class, 'bulkRecipients'])->name('alert-mail.recipients.bulk');
-        Route::post('/alert-mail/recipients/{recipient}',  [\App\Http\Controllers\AlertMailController::class, 'updateRecipient'])->name('alert-mail.recipients.update');
-        Route::delete('/alert-mail/recipients/{recipient}',[\App\Http\Controllers\AlertMailController::class, 'destroyRecipient'])->name('alert-mail.recipients.destroy');
+        Route::get('/alert-mail',                          [\App\Http\Controllers\AlertMailController::class, 'index'])->middleware('permission:view_alert_mail')->name('alert-mail.index');
+        Route::get('/alert-mail/who-gets-what',            [\App\Http\Controllers\AlertMailController::class, 'whoGetsWhat'])->middleware('permission:view_alert_mail')->name('alert-mail.who');
+        Route::get('/alert-mail/logs',                     [\App\Http\Controllers\AlertMailController::class, 'logs'])->middleware('permission:view_alert_mail_logs')->name('alert-mail.logs');
+        Route::post('/alert-mail/settings',                [\App\Http\Controllers\AlertMailController::class, 'saveSettings'])->middleware('permission:manage_alert_mail_smtp')->name('alert-mail.settings');
+        Route::post('/alert-mail/schedule',                [\App\Http\Controllers\AlertMailController::class, 'saveSchedule'])->middleware('permission:manage_alert_mail_schedule')->name('alert-mail.schedule');
+        Route::post('/alert-mail/instant',                 [\App\Http\Controllers\AlertMailController::class, 'saveInstant'])->middleware('permission:manage_alert_mail_instant')->name('alert-mail.instant');
+        Route::post('/alert-mail/send-now',                [\App\Http\Controllers\AlertMailController::class, 'sendNow'])->middleware('permission:send_alert_mail_now')->name('alert-mail.send-now');
+        Route::post('/alert-mail/test',                    [\App\Http\Controllers\AlertMailController::class, 'test'])->middleware('permission:send_alert_mail_now')->name('alert-mail.test');
+        Route::post('/alert-mail/recipients',              [\App\Http\Controllers\AlertMailController::class, 'storeRecipients'])->middleware('permission:manage_alert_recipients')->name('alert-mail.recipients.store');
+        Route::post('/alert-mail/recipients/bulk',         [\App\Http\Controllers\AlertMailController::class, 'bulkRecipients'])->middleware('permission:manage_alert_recipients')->name('alert-mail.recipients.bulk');
+        Route::post('/alert-mail/recipients/{recipient}',  [\App\Http\Controllers\AlertMailController::class, 'updateRecipient'])->middleware('permission:manage_alert_recipients')->name('alert-mail.recipients.update');
+        Route::delete('/alert-mail/recipients/{recipient}',[\App\Http\Controllers\AlertMailController::class, 'destroyRecipient'])->middleware('permission:manage_alert_recipients')->name('alert-mail.recipients.destroy');
     });
 
     /* ALERT MAILS — read-only info page: admin + superadmin */
     Route::view('/alert-mails', 'mail-report.index')
-        ->middleware('role:superadmin|admin')
+        ->middleware('permission:view_alert_mail_schedule')
         ->name('alert-mails.info');
 
     /* PROFILE */
@@ -196,12 +198,12 @@ Route::middleware(['auth'])->prefix('fns-alerts')->name('fns.alerts.')->group(fu
 });
 
     /* ALERT MANAGEMENT — view + export: WO, RO and corporate office (superadmin/admin) */
-Route::middleware(['auth', 'role:' . \App\Http\Controllers\AlertManagementController::VIEW_ROLES])->group(function () {
+Route::middleware(['auth', 'permission:view_alert_management'])->group(function () {
     Route::get('/alert-management/{type}', [\App\Http\Controllers\AlertManagementController::class, 'show'])
-        ->where('type', 'fire|rodent|smoke|co2|ph3|devices|nvr|bts|workstation|co2_sensor|ph3_sensor')
+        ->where('type', 'fire|rodent|smoke|frs|co2|ph3|devices|nvr|bts|workstation|co2_sensor|ph3_sensor')
         ->name('alert.management');
     Route::get('/alert-management/{type}/export', [\App\Http\Controllers\AlertManagementController::class, 'export'])
-        ->where('type', 'fire|rodent|smoke|co2|ph3|devices|nvr|bts|workstation|co2_sensor|ph3_sensor')
+        ->where('type', 'fire|rodent|smoke|frs|co2|ph3|devices|nvr|bts|workstation|co2_sensor|ph3_sensor')
         ->name('alert.management.export');
     Route::get('/alert-management/sensor-alerts/{sensorAlert}', [\App\Http\Controllers\SensorAlertController::class, 'show'])
         ->whereNumber('sensorAlert')
@@ -302,7 +304,7 @@ Route::middleware(['auth'])->prefix('sms')->name('sms.')->group(function () {
 
 /* API MONITOR — page + live data for superadmin only; browser events from any logged-in user.
    These paths are never logged themselves (config api-monitor.ignore_paths). */
-Route::middleware(['auth', 'role:superadmin'])->group(function () {
+Route::middleware(['auth', 'permission:view_nms_api_monitor'])->group(function () {
     Route::get('/monitor',      [\App\Http\Controllers\ApiMonitorController::class, 'index'])->name('monitor.index');
     Route::get('/monitor/data', [\App\Http\Controllers\ApiMonitorController::class, 'data'])->name('monitor.data');
     Route::post('/monitor/call', [\App\Http\Controllers\ApiMonitorController::class, 'call'])->middleware('throttle:120,1')->name('monitor.call');

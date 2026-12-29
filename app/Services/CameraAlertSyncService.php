@@ -191,6 +191,9 @@ class CameraAlertSyncService
      */
     public function detectionImages(CameraAlert $alert, int $page = 1, int $want = 12, int $maxPages = 4): array
     {
+        if ($alert->type === 'frs') { // one FRS log = one image, kept on the alert
+            return ['items' => [], 'next_page' => null];
+        }
         $from  = $alert->first_seen_at->copy()->timezone(AlertFeedReader::FEED_TZ)->toDateString();
         $to    = $alert->last_seen_at->copy()->timezone(AlertFeedReader::FEED_TZ)->toDateString();
         // Only this alert's own detections: every detection is now its own alert, so a wider window
