@@ -30,9 +30,6 @@
 .am-option { display: flex; gap: 10px; padding: 10px 12px; border: 1px solid var(--am-border); border-radius: 8px; margin-bottom: 8px; cursor: pointer; font-size: 14px; }
 .am-option input { margin-top: 3px; flex-shrink: 0; }
 .am-form-error { color: #b91c1c; font-size: 13px; margin-top: 8px; }
-.am-stat-link { display: block; text-decoration: none; color: inherit; cursor: pointer; transition: box-shadow .15s, border-color .15s; }
-.am-stat-link:hover { box-shadow: 0 4px 12px rgba(0,0,0,.08); color: inherit; }
-.am-stat-link.is-active { outline: 2px solid #3b82f6; }
 .am-history-title { font-size: 13px; font-weight: 700; margin: 18px 0 8px; }
 </style>
 
@@ -208,7 +205,7 @@
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title"><span id="amActionTitle">Remark</span> &middot; <span class="am-mono" id="amActionAlertId"></span></h5>
+                <h5 class="modal-title"><span id="amActionTitle">Remark</span><span class="d-none" id="amActionAlertId"></span></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
@@ -219,10 +216,13 @@
                     <div class="am-sub d-none" id="amTrendEmpty">No readings to plot yet.</div>
                 </div>
                 <div id="amActionForm">
-                    <label class="form-label fw-semibold">Action taken</label>
-                    <div id="amOptions"></div>
-                    <label for="amRemarks" class="form-label fw-semibold mt-2">Remarks <span id="amRemarksRequired" class="text-danger d-none">*</span></label>
-                    <textarea id="amRemarks" class="form-control" rows="3" maxlength="2000"></textarea>
+                    <label for="amOptions" class="form-label fw-semibold">Action taken</label>
+                    <select id="amOptions" class="form-select"></select>
+                    <div class="am-sub mt-1 d-none" id="amOptionHelp"></div>
+                    <div class="d-none" id="amRemarksWrap">
+                        <label for="amRemarks" class="form-label fw-semibold mt-2">Remarks <span id="amRemarksRequired" class="text-danger">*</span></label>
+                        <textarea id="amRemarks" class="form-control" rows="3" maxlength="2000" placeholder="Describe the action taken"></textarea>
+                    </div>
                 </div>
                 <div class="am-form-error d-none" id="amFormError" role="alert"></div>
                 <div id="amHistory"></div>
@@ -332,30 +332,31 @@ document.addEventListener('DOMContentLoaded', function () {
         }));
     }
 
+    // Dropdown like the other alert pages: one action; Remarks only for "Other".
     function updateRemarksRequired() {
-        const required = [...optionsEl.querySelectorAll('input:checked')].some(i => i.dataset.requiresRemarks === '1');
-        requiredEl.classList.toggle('d-none', !required);
+        const opt = optionsEl.selectedOptions[0];
+        const needs = !!opt && opt.dataset.requiresRemarks === '1';
+        document.getElementById('amRemarksWrap').classList.toggle('d-none', !needs);
+        if (!needs) remarksEl.value = '';
+        const help = document.getElementById('amOptionHelp');
+        help.textContent = opt?.dataset.help || '';
+        help.classList.toggle('d-none', !help.textContent);
     }
 
     function renderOptions(options) {
-        optionsEl.replaceChildren(...options.map(option => {
-            const label = el('label', 'am-option');
-            const input = el('input');
-            input.type = 'checkbox';
-            input.className = 'form-check-input';
-            input.value = option.code;
-            input.dataset.requiresRemarks = option.requires_remarks ? '1' : '0';
-            input.addEventListener('change', updateRemarksRequired);
-
-            const text = el('div');
-            text.append(el('div', '', option.label));
-            if (option.helper_text) text.append(el('div', 'am-sub', option.helper_text));
-
-            label.append(input, text);
-            return label;
+        const first = el('option', '', 'Select action taken');
+        first.value = '';
+        optionsEl.replaceChildren(first, ...options.map(option => {
+            const o = el('option', '', option.label);
+            o.value = option.code;
+            o.dataset.requiresRemarks = option.requires_remarks ? '1' : '0';
+            o.dataset.help = option.helper_text || '';
+            return o;
         }));
+        optionsEl.value = '';
         updateRemarksRequired();
     }
+    optionsEl.addEventListener('change', updateRemarksRequired);
 
     function renderHistory(history) {
         historyEl.replaceChildren();
@@ -445,8 +446,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     saveBtn.addEventListener('click', async function () {
-        const codes = [...optionsEl.querySelectorAll('input:checked')].map(i => i.value);
+        const codes = optionsEl.value ? [optionsEl.value] : [];
         showFormError('');
+        if (!codes.length) { showFormError('Select the action taken.'); return; }
+        if (optionsEl.selectedOptions[0].dataset.requiresRemarks === '1' && !remarksEl.value.trim()) { showFormError('Please write the remarks for "Other".'); return; }
         saveBtn.disabled = true;
         try {
             await request(activeRow.dataset.actionUrl, {

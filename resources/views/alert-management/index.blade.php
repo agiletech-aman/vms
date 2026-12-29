@@ -22,10 +22,23 @@
     </div>
 
     {{-- Stats --}}
+    {{-- Clickable: Total = all, Pending / Closed = that status; other filters are kept, page resets. --}}
+    @php
+        $amKeep = request()->except(['status', 'page']);
+        $amCardUrl = fn ($st) => url()->current() . (($q = http_build_query($st ? $amKeep + ['status' => $st] : $amKeep)) ? '?' . $q : '');
+        $amCards = [
+            ['Total Alerts', $stats['total'],   '',             null,      ''],
+            ['Pending',      $stats['pending'], 'text-danger',  'Pending', 'amPendingCount'],
+            ['Closed',       $stats['closed'],  'text-success', 'Closed',  'amAckCount'],
+        ];
+    @endphp
     <div class="am-stats">
-        <div class="am-stat"><div class="label">Total Alerts</div><div class="value">{{ $stats['total'] }}</div></div>
-        <div class="am-stat"><div class="label">Pending</div><div class="value text-danger" id="amPendingCount">{{ $stats['pending'] }}</div></div>
-        <div class="am-stat"><div class="label">Closed</div><div class="value text-success" id="amAckCount">{{ $stats['closed'] }}</div></div>
+        @foreach($amCards as [$label, $count, $color, $st, $id])
+            @php $on = $filters['status'] === $st; @endphp
+            <a href="{{ $amCardUrl($on && $st ? null : $st) }}" class="am-stat am-stat-link {{ $on ? 'is-active' : '' }}" title="{{ $st ? 'Show ' . strtolower($label) . ' alerts' : 'Show all alerts' }}">
+                <div class="label">{{ $label }}</div><div class="value {{ $color }}" @if($id) id="{{ $id }}" @endif>{{ $count }}</div>
+            </a>
+        @endforeach
     </div>
 
     {{-- Table --}}
@@ -177,7 +190,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">Add Remark &middot; <span class="am-mono" id="amRemarkAlertId"></span></h5>
+                <h5 class="modal-title">Add Remark<span class="d-none" id="amRemarkAlertId"></span></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
@@ -208,7 +221,7 @@
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">Detection Images &middot; <span class="am-mono" id="amGalleryAlertId"></span></h5>
+                <h5 class="modal-title">Detection Images<span class="d-none" id="amGalleryAlertId"></span></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
@@ -231,7 +244,7 @@
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">Remark &middot; <span class="am-mono" id="amViewAlertId"></span></h5>
+                <h5 class="modal-title">Remark<span class="d-none" id="amViewAlertId"></span></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body" id="amViewList"></div>
@@ -311,8 +324,9 @@
                 if (count++ === 0) show(item);
             });
             nextPage = data.next_page;
-            status.textContent = count === 0 && !nextPage ? 'No images found in the detection feed for this alert.'
-                : `${count} image${count === 1 ? '' : 's'} loaded`;
+            // Only the big image: no "N images loaded" line, and thumbnails only when the alert has several images.
+            status.textContent = count === 0 && !nextPage ? 'No images found in the detection feed for this alert.' : '';
+            grid.classList.toggle('d-none', count <= 1 && !nextPage);
             more.classList.toggle('d-none', !nextPage);
         } catch (e) {
             if (mine !== token) return;
@@ -329,6 +343,7 @@
         token++;
         url = thumb.dataset.galleryUrl; nextPage = 1; count = 0;
         grid.replaceChildren();
+        grid.classList.add('d-none');
         viewer.classList.add('d-none');
         document.getElementById('amGalleryAlertId').textContent = thumb.dataset.alertId;
         // Show the stored snapshot straight away while the full set loads.

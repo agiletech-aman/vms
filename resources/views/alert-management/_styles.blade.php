@@ -15,6 +15,10 @@
 .am-title .subtitle { font-size: 13px; color: var(--am-muted); font-weight: 500; margin-top: 2px; }
 .am-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 20px; }
 .am-stat { background: var(--am-card); border: 1px solid var(--am-border); border-radius: var(--am-radius); padding: 18px 20px; box-shadow: var(--am-shadow); }
+/* summary cards that filter the list on click (all alert pages) */
+.am-stat-link { display: block; text-decoration: none; color: inherit; cursor: pointer; transition: box-shadow .15s, border-color .15s; }
+.am-stat-link:hover { box-shadow: 0 4px 12px rgba(0,0,0,.08); color: inherit; }
+.am-stat-link.is-active { outline: 2px solid #3b82f6; }
 .am-stat .label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--am-muted); }
 .am-stat .value { font-size: 26px; font-weight: 800; color: var(--am-text); margin-top: 4px; }
 .am-table-card { background: var(--am-card); border: 1px solid var(--am-border); border-radius: var(--am-radius); overflow: hidden; box-shadow: var(--am-shadow-lg); }
