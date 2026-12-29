@@ -122,7 +122,7 @@
         <button class="btn btn-outline-danger btn-sm" id="scBulkBtn" disabled><i class="ri-delete-bin-line"></i> Remove selected (<span id="scBulkN">0</span>)</button>
     </form>
     @endif
-    <span class="text-muted small ms-2">Click a row to change it.</span>
+    <span class="text-muted small ms-2">Click <i class="ri-pencil-line"></i> on a row to change it.</span>
 </div>
 @endif
 
@@ -148,9 +148,7 @@
         </tr></thead>
         <tbody id="scRows">
         @forelse($rows as $r)
-            <tr data-ch="{{ $r['channel'] }}" data-kind="{{ $r['kind'] }}"
-                @if($canPlan) class="sc-click" title="Click to edit" onclick='if (!event.target.closest("button, form, a")) scOpen({{ $r['id'] }}, @json($r['raw']))'
-                @elseif($canAct && !empty($r['edit'])) class="sc-click" title="Click to edit" onclick='if (!event.target.closest("button, form, a")) waOpen(@json($r['edit']))' @endif>
+            <tr data-ch="{{ $r['channel'] }}" data-kind="{{ $r['kind'] }}">
                 @if($canAct)<td class="sc-ed d-none">@if(!empty($r['edit']) && (($r['channel'] === 'mail' && $editMail) || ($r['channel'] === 'sms' && $editSms)))<input type="checkbox" class="form-check-input sc-pick" value="{{ $r['edit']['target'] }}|{{ $r['edit']['kind'] }}">@endif</td>@endif
                 <td class="sc-who">
                     <b>{{ $r['who'] }}</b>@if($r['contact'] !== '')<small>{{ $r['contact'] }}</small>@endif

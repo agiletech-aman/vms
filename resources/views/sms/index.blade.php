@@ -354,7 +354,8 @@
         @endphp
         <div class="sms-box">
             <div class="cm-form-head"><span class="ic"><i class="ri-server-line"></i></span><div><h6 class="mb-0">SMS sender</h6><div class="small text-muted">Leeway SMS API · used for every SMS</div></div>
-                <span class="badge ms-auto {{ $configured ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }}">{{ $configured ? 'Configured' : 'Missing' }}</span></div>
+                <span class="badge ms-auto {{ $configured ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' }}">{{ $configured ? 'Configured' : 'Missing' }}</span>
+                @if ($canManage)<button type="button" class="btn btn-sm btn-outline-primary ms-2" id="sndEdit"><i class="ri-edit-line"></i> Edit</button>@endif</div>
             <form method="POST" action="{{ route('sms.sender') }}" class="cm-form">
                 @csrf
                 <div class="row g-3">
@@ -366,15 +367,26 @@
                         <input class="form-control" value="{{ !empty($env['password']) ? '••••••••' : 'Missing in .env' }}" readonly></div>
                     @foreach (\App\Models\SmsSetting::SENDER_FIELDS as $k => $label)
                     <div class="col-md-4"><label class="form-label small fw-semibold">{{ $label }}</label>
-                        <input name="{{ $k }}" class="form-control" maxlength="40" value="{{ old($k, $saved[$k] ?? '') }}" placeholder="{{ $envOf[$k] ?: '-' }}" @disabled(!$canManage)>
+                        <input name="{{ $k }}" class="form-control snd-in" maxlength="40" value="{{ old($k, $saved[$k] ?? '') }}" placeholder="{{ $envOf[$k] ?: '-' }}" readonly>
                         <div class="form-text">Now: <code>{{ $nowOf[$k] ?: '-' }}</code>{{ empty($saved[$k]) ? ' (from .env)' : '' }}</div></div>
                     @endforeach
                 </div>
-                <div class="d-flex justify-content-between align-items-center border-top pt-3 mt-3">
+                <div class="d-none justify-content-between align-items-center border-top pt-3 mt-3" id="sndSave">
                     <span class="small text-muted">Leave a box empty to use the .env value. Username and password are changed in .env only.</span>
-                    <button class="btn btn-primary px-4" @disabled(!$canManage)><i class="ri-save-line"></i> Save</button>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-light" onclick="location.reload()">Cancel</button>
+                        <button class="btn btn-primary px-4"><i class="ri-save-line"></i> Save</button>
+                    </div>
                 </div>
             </form>
+            <script>
+            document.getElementById('sndEdit')?.addEventListener('click', function () {
+                document.querySelectorAll('.snd-in').forEach(i => i.readOnly = false);
+                const bar = document.getElementById('sndSave'); bar.classList.remove('d-none'); bar.classList.add('d-flex');
+                this.classList.add('d-none');
+                document.querySelector('.snd-in')?.focus();
+            });
+            </script>
         </div>
     @endif
 

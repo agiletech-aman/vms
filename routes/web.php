@@ -151,7 +151,7 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
     Route::get('/cameras/region/{region}/warehouses',         [CameraController::class, 'getWarehousesByRegion'])->name('cameras.region.warehouses');
 
     /* NMS */
-    Route::prefix('nms')->name('nms.pages.')->group(function () {
+    Route::prefix('nms')->name('nms.pages.')->middleware('permission:view_nms')->group(function () {
     Route::get('/',                    [NmsPagesController::class, 'dashboard'])->name('dashboard');
     Route::get('/warehouses',          [NmsPagesController::class, 'warehouses'])->name('warehouses');
     Route::get('/warehouses/{id}',     [NmsPagesController::class, 'warehouseDetail'])->name('warehouse.detail');
@@ -189,32 +189,32 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
     Route::get('/alerts/export',        [MasterAlertController::class, 'exportExcel'])->middleware('permission:view_reports')->name('alerts.export');
 
     /* GAS ALERTS */
-    Route::prefix('gas-alerts')->name('gas.alerts.')->group(function () {
+    Route::prefix('gas-alerts')->name('gas.alerts.')->middleware('permission:view_gas_alerts')->group(function () {
         Route::get('/',                  [GasAlertController::class, 'index'])->name('index');
         Route::get('/locations/{state}', [GasAlertController::class, 'locationsByState'])->name('locations');
         Route::get('/export',            [GasAlertController::class, 'export'])->name('export');
     });
 
     /* FRS */
-    Route::get('/frs-logs', [FrsController::class, 'index'])->name('frs.logs');
+    Route::get('/frs-logs', [FrsController::class, 'index'])->middleware('permission:view_frs')->name('frs.logs');
     Route::get('/iot/frs/regions',     [IotDropdownController::class, 'frsRegions']);
     Route::get('/iot/frs/warehouses',  [IotDropdownController::class, 'frsWarehouses']);
 
     /* SACK COUNTING */
-    Route::get('/sack-count', [SackController::class, 'index'])->name('sack.count');
+    Route::get('/sack-count', [SackController::class, 'index'])->middleware('permission:view_sack')->name('sack.count');
     Route::get('/api/sack/region-summary', [SackController::class, 'regionSummary']);
     Route::get('/iot/sack/regions',    [IotDropdownController::class, 'sackRegions']);
     Route::get('/iot/sack/warehouses', [IotDropdownController::class, 'sackWarehouses']);
 
     /* FNS ALERTS */
 Route::middleware(['auth'])->prefix('fns-alerts')->name('fns.alerts.')->group(function () {
-    Route::get('/fire',   [\App\Http\Controllers\Fns\FnsAlertController::class, 'fire'])->name('fire');
-    Route::get('/smoke',  [\App\Http\Controllers\Fns\FnsAlertController::class, 'smoke'])->name('smoke');
-    Route::get('/rodent', [\App\Http\Controllers\Fns\FnsAlertController::class, 'rodent'])->name('rodent');
+    Route::get('/fire',   [\App\Http\Controllers\Fns\FnsAlertController::class, 'fire'])->middleware('permission:view_fire_alerts')->name('fire');
+    Route::get('/smoke',  [\App\Http\Controllers\Fns\FnsAlertController::class, 'smoke'])->middleware('permission:view_smoke_alerts')->name('smoke');
+    Route::get('/rodent', [\App\Http\Controllers\Fns\FnsAlertController::class, 'rodent'])->middleware('permission:view_rodent_alerts')->name('rodent');
 
-    Route::get('/fire/export',   [\App\Http\Controllers\Fns\FnsAlertController::class, 'exportFire'])->name('fire.export');
-    Route::get('/smoke/export',  [\App\Http\Controllers\Fns\FnsAlertController::class, 'exportSmoke'])->name('smoke.export');
-    Route::get('/rodent/export', [\App\Http\Controllers\Fns\FnsAlertController::class, 'exportRodent'])->name('rodent.export');
+    Route::get('/fire/export',   [\App\Http\Controllers\Fns\FnsAlertController::class, 'exportFire'])->middleware('permission:view_fire_alerts')->name('fire.export');
+    Route::get('/smoke/export',  [\App\Http\Controllers\Fns\FnsAlertController::class, 'exportSmoke'])->middleware('permission:view_smoke_alerts')->name('smoke.export');
+    Route::get('/rodent/export', [\App\Http\Controllers\Fns\FnsAlertController::class, 'exportRodent'])->middleware('permission:view_rodent_alerts')->name('rodent.export');
 });
 
     /* ALERT MANAGEMENT — view + export: WO, RO and corporate office (superadmin/admin) */

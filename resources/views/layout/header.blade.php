@@ -56,7 +56,9 @@
                         if ($user->hasRole($role)) { $currentRole = $info; break; }
                     }
                     if (!$currentRole) {
-                        $currentRole = ['label' => 'User', 'color' => 'secondary', 'icon' => 'ri-user-line'];
+                        // Any other role (RO Technical, RO Business, ...): its own name from Roles & Permissions.
+                        $rn = $user->getRoleNames()->first();
+                        $currentRole = ['label' => $rn ? (\App\Http\Controllers\ScheduleController::ROLE_NAMES[$rn] ?? ucwords(str_replace('_', ' ', $rn))) : 'User', 'color' => 'primary', 'icon' => 'ri-user-star-line'];
                     }
                 @endphp
 
