@@ -416,6 +416,158 @@ class AlertManagementController extends Controller
         ]);
     }
 
+    /**
+     * JSON: alert details, newest first, same filters as counts():
+     *   ?type= &start_date= &end_date= &region= &warehouse= &cwc_code=
+     *   ?status=pending|open|closed   (open = not closed yet)
+     *   ?page=1 &per_page=100        (per_page max 500)
+     * Remark texts are sent, the names of who remarked / closed are not.
+     */
+    public function alerts(Request $request): JsonResponse
+    {
+        $types = array_values(array_diff(array_keys(self::TYPES), [self::DEVICE_PAGE]));
+        $v = \Illuminate\Support\Facades\Validator::make($request->query(), [
+            'type'       => ['nullable', 'string', 'max:300'],
+            'status'     => ['nullable', 'in:pending,open,closed'],
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date'   => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+            'region'     => ['nullable', 'string', 'max:100'],
+            'warehouse'  => ['nullable', 'string', 'max:150'],
+            'cwc_code'   => ['nullable', 'string', 'max:30'],
+            'page'       => ['nullable', 'integer', 'min:1'],
+            'per_page'   => ['nullable', 'integer', 'min:1', 'max:500'],
+        ]);
+        if ($v->fails()) {
+            return response()->json(['status' => false, 'message' => $v->errors()->first()], 422);
+        }
+        $want = $types;
+        if ($request->filled('type')) {
+            $want = array_values(array_unique(array_filter(array_map('trim', explode(',', strtolower($request->query('type')))))));
+            if ($bad = array_diff($want, $types)) {
+                return response()->json(['status' => false, 'message' => 'Unknown type: ' . implode(', ', $bad) . '. Use: ' . implode(', ', $types)], 422);
+            }
+        }
+        $camTypes = array_values(array_diff($want, ['co2', 'ph3']));
+        $senTypes = array_values(array_intersect($want, ['co2', 'ph3']));
+
+        // Warehouse filters -> WH codes (null = every warehouse)
+        $codes = null;
+        $region = trim((string) $request->query('region', ''));
+        if ($region !== '') {
+            $codes = DB::table('warehouse_id_maps')->whereRaw('UPPER(TRIM(region_name)) = ?', [strtoupper($region)])
+                ->whereNotNull('location_id')->pluck('location_id')->map(fn ($l) => self::warehouseCode($l))->unique()->values()->all();
+        }
+        $api    = \App\Http\Controllers\Api\WarehouseApiController::class;
+        $cwcMap = app($api)->cwcCodeMap();
+        $cwc = trim((string) $request->query('cwc_code', ''));
+        $cwc = $cwc !== '' ? strtoupper($cwc) : null;
+        if ($cwc !== null) {
+            $byCwc = array_keys(array_filter($cwcMap['wh'], fn ($c) => strtoupper((string) $c) === $cwc));
+            $byCwc[] = 'CWC-' . $cwc;
+            $codes = $codes === null ? $byCwc : array_values(array_intersect($codes, $byCwc));
+        }
+        $warehouse = trim((string) $request->query('warehouse', ''));
+        $tz = 'Asia/Kolkata';
+        $from = $request->filled('start_date') ? \Carbon\Carbon::parse($request->query('start_date'), $tz)->startOfDay()->utc() : null;
+        $to   = $request->filled('end_date') ? \Carbon\Carbon::parse($request->query('end_date'), $tz)->endOfDay()->utc() : null;
+        $status = $request->query('status');
+
+        $base = function ($q, bool $camera) use ($codes, $warehouse, $from, $to, $status) {
+            self::sinceStartDate($q);
+            $closed  = $camera ? CameraAlert::STATUS_CLOSED : SensorAlert::STATUS_CLOSED;
+            $pending = $camera ? CameraAlert::STATUS_PENDING : SensorAlert::STATUS_OPEN;
+            return $q->when($codes !== null, fn ($x) => $x->whereIn('warehouse_code', $codes))
+                ->when($warehouse !== '', fn ($x) => $x->where(fn ($w) => $w->where('warehouse_code', $warehouse)
+                    ->orWhereRaw('UPPER(TRIM(warehouse_name)) = ?', [strtoupper($warehouse)])))
+                ->when($from, fn ($x) => $x->where('created_at', '>=', $from))
+                ->when($to, fn ($x) => $x->where('created_at', '<=', $to))
+                ->when($status === 'closed', fn ($x) => $x->where('status', $closed))
+                ->when($status === 'open', fn ($x) => $x->where('status', '<>', $closed))
+                ->when($status === 'pending', fn ($x) => $x->where('status', $pending));
+        };
+
+        $parts = [];
+        if ($camTypes && $codes !== []) {
+            $parts[] = $base(CameraAlert::query(), true)->whereIn('type', $camTypes)->toBase()->selectRaw(
+                "'camera' as src, id, type, warehouse_code, warehouse_name, device_label, status, confidence, occurrences,
+                 null as level, null as start_reading, null as max_reading, null as last_reading,
+                 first_seen_at as started_at, last_seen_at, remark, remark_at, ro_remark, ro_remark_at, closed_at, created_at");
+        }
+        if ($senTypes && $codes !== []) {
+            $parts[] = $base(SensorAlert::query(), false)->whereIn('device_type', $senTypes)->toBase()->selectRaw(
+                "'sensor' as src, id, device_type as type, warehouse_code, warehouse_name, device_label, status, null as confidence, null as occurrences,
+                 level, start_reading, max_reading, last_reading,
+                 start_time as started_at, last_reading_at as last_seen_at, null as remark, null as remark_at, ro_remark, ro_remark_at, closed_at, created_at");
+        }
+
+        $perPage = (int) $request->query('per_page', 100);
+        $page    = (int) $request->query('page', 1);
+        $total = 0;
+        $rows = collect();
+        if ($parts) {
+            $union = array_shift($parts);
+            foreach ($parts as $p) {
+                $union->unionAll($p);
+            }
+            $wrapped = DB::query()->fromSub($union, 'a');
+            $total = (clone $wrapped)->count();
+            $rows = $wrapped->orderByDesc('created_at')->orderByDesc('id')->forPage($page, $perPage)->get();
+        }
+
+        $cwcOf = fn (?string $wh, ?string $name) => $cwcMap['wh'][strtoupper((string) $wh)]
+            ?? (str_starts_with(strtoupper((string) $wh), 'CWC-') ? substr((string) $wh, 4) : null)
+            ?? ($cwcMap['name'][$api::normName((string) $name)] ?? null);
+        $iso = fn ($t) => $t ? \Carbon\Carbon::parse($t, 'UTC')->timezone($tz)->toIso8601String() : null;
+        $state = function ($r) {
+            $s = strtolower((string) $r->status);
+            return $s === 'closed' ? 'closed' : (in_array($s, ['pending', 'open'], true) ? 'pending' : 'open');
+        };
+
+        $data = $rows->map(fn ($r) => [
+            'id'             => (int) $r->id,
+            'source'         => $r->src,
+            'type'           => $r->type,
+            'type_title'     => self::TYPES[$r->type]['title'] ?? $r->type,
+            'status'         => $state($r),
+            'raw_status'     => $r->status,
+            'cwc_code'       => $cwcOf($r->warehouse_code, $r->warehouse_name),
+            'warehouse_code' => $r->warehouse_code,
+            'warehouse_name' => $r->warehouse_name,
+            'device'         => $r->device_label,
+            'level'          => $r->level,
+            'reading'        => $r->src === 'sensor' ? ['start' => $r->start_reading, 'max' => $r->max_reading, 'last' => $r->last_reading] : null,
+            'confidence'     => $r->confidence,
+            'occurrences'    => $r->occurrences !== null ? (int) $r->occurrences : null,
+            'started_at'     => $iso($r->started_at),
+            'last_seen_at'   => $iso($r->last_seen_at),
+            'wm_remark'      => $r->remark,
+            'wm_remark_at'   => $iso($r->remark_at),
+            'ro_remark'      => $r->ro_remark,
+            'ro_remark_at'   => $iso($r->ro_remark_at),
+            'closed_at'      => $iso($r->closed_at),
+            'created_at'     => $iso($r->created_at),
+        ])->values();
+
+        return response()->json([
+            'status'  => true,
+            'filters' => [
+                'type'       => $request->filled('type') ? $want : null,
+                'status'     => $status,
+                'start_date' => $request->query('start_date'),
+                'end_date'   => $request->query('end_date'),
+                'region'     => $region !== '' ? $region : null,
+                'warehouse'  => $warehouse !== '' ? $warehouse : null,
+                'cwc_code'   => $cwc,
+            ],
+            'pagination' => [
+                'page' => $page, 'per_page' => $perPage, 'total' => $total,
+                'last_page' => max(1, (int) ceil($total / $perPage)),
+            ],
+            'count' => $data->count(),
+            'data'  => $data,
+        ]);
+    }
+
     public function show(Request $request, string $type)
     {
         abort_unless(isset(self::TYPES[$type]), 404);

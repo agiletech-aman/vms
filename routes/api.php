@@ -46,6 +46,12 @@ Route::get('/warehouses', [DashboardApiController::class, 'getWarehouses']);
 Route::get('/alert-management/counts', [\App\Http\Controllers\AlertManagementController::class, 'counts']);
 
 /**
+ * Alert Management details, newest first. Same filters as /counts, plus
+ * ?status=pending|open|closed &page=1 &per_page=100 (max 500).
+ */
+Route::get('/alert-management/alerts', [\App\Http\Controllers\AlertManagementController::class, 'alerts']);
+
+/**
  * Direct dashboard link for warehouse / regional managers: email + password -> one-time link (5 min).
  */
 Route::post('/dashboard-link', [\App\Http\Controllers\Auth\DashboardLinkController::class, 'create'])
