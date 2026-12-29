@@ -18,6 +18,12 @@
     .sc-head h4 { color: #fff; margin: 0 0 4px; font-weight: 700; }
     .sc-head p { margin: 0; opacity: .9; font-size: 14px; }
     .sc-edit .btn { background: #fff; color: #3b4fd8; font-weight: 700; border: 0; border-radius: 10px; padding: 8px 16px; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
+    .sc-dates { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .sc-dates label { margin: 0; cursor: pointer; } .sc-dates input { display: none; }
+    .sc-dates span { display: block; text-align: center; font-size: 12px; font-weight: 600; padding: 5px 0; border: 1px solid #e3e8ef; border-radius: 6px; }
+    .sc-dates input:checked + span { background: #2563eb; border-color: #2563eb; color: #fff; }
+    .sc-editbar:not(.d-none) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .sc-editbar form { margin: 0; }
+    tr.sc-click { cursor: pointer; } tr.sc-click:hover td { background: #f5f8ff; }
     .sc-edit .dropdown-item { font-weight: 600; padding: 9px 16px; }
     .sc-edit .dropdown-item i { width: 20px; }
 
@@ -34,7 +40,7 @@
     .sc-chip.active { background: #556ee6; border-color: #556ee6; color: #fff; }
     .sc-search { margin-left: auto; height: 36px; border: 1.5px solid #e3e8ef; border-radius: 10px; padding: 0 12px; font-size: 13px; min-width: 220px; }
 
-    .sc-table { background: #fff; border: 1px solid #e8edf3; border-radius: 14px; overflow: hidden; margin-bottom: 24px; }
+    .sc-table { background: #fff; border: 1px solid #e8edf3; border-radius: 14px; overflow-x: auto; margin-bottom: 24px; }
     .sc-table table { margin: 0; font-size: 13px; }
     .sc-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: #74788d; background: #f8fafc; padding: 12px 14px; white-space: nowrap; border-bottom: 1px solid #e8edf3; }
     .sc-table th i { margin-right: 4px; color: #556ee6; }
@@ -45,7 +51,11 @@
     .sc-kind { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 8px; margin-bottom: 4px; }
     .sc-kind.Instant { background: #fff4e5; color: #c2410c; } .sc-kind.Scheduled { background: #e0f2fe; color: #0369a1; }
     .sc-time { font-weight: 700; color: #0f172a; }
-    .sc-data div { padding-left: 14px; position: relative; margin-bottom: 2px; }
+    .sc-data { min-width: 280px; }
+    .sc-who { min-width: 200px; }
+    .sc-data div { padding-left: 14px; position: relative; margin-bottom: 2px; white-space: normal; word-break: normal; }
+    .sc-data div.sc-period { padding-left: 0; }
+    .sc-data div.sc-period:before { display: none; }
     .sc-data div:before { content: ''; position: absolute; left: 2px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: #34c38f; }
     .sc-period { font-size: 12px; color: #74788d; margin-top: 4px; }
     .sc-ch { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; font-size: 12px; border-radius: 20px; padding: 4px 10px; white-space: nowrap; }
@@ -93,12 +103,26 @@
 @if($canEdit)
 <div class="sc-editbar d-none mb-3" id="scEditBar">
     <button type="button" class="btn btn-primary btn-sm" onclick="{{ $canPlan ? 'scOpen()' : 'waOpen()' }}"><i class="ri-add-line"></i> Add row</button>
+    @if($canAct)
+    <form method="POST" action="{{ route('alert-mails.actual.apply-plan') }}" class="d-inline"
+          onsubmit="return confirm('Apply every Schedule row to the real Mail / SMS recipients?\n\nUsers of each role become recipients and get that data added. Real mails / SMS will go as per these settings.')">@csrf
+        <button class="btn btn-outline-primary btn-sm"><i class="ri-download-2-line"></i> Apply from Schedule</button>
+    </form>
+    @endif
     @if($canPlan && !$rows)
     <form method="POST" action="{{ route('schedule-plan.copy') }}" class="d-inline">@csrf
         <button class="btn btn-outline-secondary btn-sm"><i class="ri-file-copy-line"></i> Fill from what actually goes</button>
     </form>
     @endif
-    <span class="text-muted small ms-2">Click <i class="ri-pencil-line"></i> on a row to change it.</span>
+    @if($canAct)
+    <form method="POST" action="{{ route('alert-mails.actual.clear-many') }}" class="d-inline-flex gap-2 m-0" id="scBulkForm"
+          onsubmit="return confirm('Remove the selected rows? Those recipients stop getting that data.')">@csrf
+        <span id="scBulkInputs" class="d-none"></span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="scSelAll" onclick="scSelectAll()"><i class="ri-checkbox-multiple-line"></i> <span>Select all</span></button>
+        <button class="btn btn-outline-danger btn-sm" id="scBulkBtn" disabled><i class="ri-delete-bin-line"></i> Remove selected (<span id="scBulkN">0</span>)</button>
+    </form>
+    @endif
+    <span class="text-muted small ms-2">Click a row to change it.</span>
 </div>
 @endif
 
@@ -119,11 +143,15 @@
             <th><i class="ri-time-line"></i>What time</th>
             <th><i class="ri-file-list-3-line"></i>Which data</th>
             <th><i class="ri-send-plane-line"></i>By</th>
+            @if($canAct)<th class="sc-ed d-none" style="width:1%"><input type="checkbox" class="form-check-input" id="scCheckAll" title="Select all"></th>@endif
             @if($canEdit)<th class="sc-ed d-none"></th>@endif
         </tr></thead>
         <tbody id="scRows">
         @forelse($rows as $r)
-            <tr data-ch="{{ $r['channel'] }}" data-kind="{{ $r['kind'] }}">
+            <tr data-ch="{{ $r['channel'] }}" data-kind="{{ $r['kind'] }}"
+                @if($canPlan) class="sc-click" title="Click to edit" onclick='if (!event.target.closest("button, form, a")) scOpen({{ $r['id'] }}, @json($r['raw']))'
+                @elseif($canAct && !empty($r['edit'])) class="sc-click" title="Click to edit" onclick='if (!event.target.closest("button, form, a")) waOpen(@json($r['edit']))' @endif>
+                @if($canAct)<td class="sc-ed d-none">@if(!empty($r['edit']) && (($r['channel'] === 'mail' && $editMail) || ($r['channel'] === 'sms' && $editSms)))<input type="checkbox" class="form-check-input sc-pick" value="{{ $r['edit']['target'] }}|{{ $r['edit']['kind'] }}">@endif</td>@endif
                 <td class="sc-who">
                     <b>{{ $r['who'] }}</b>@if($r['contact'] !== '')<small>{{ $r['contact'] }}</small>@endif
                     @if($r['role'] !== '')<span class="sc-role">{{ $r['role'] }}</span>@endif
@@ -155,11 +183,11 @@
                 @endif
             </tr>
         @empty
-            <tr><td colspan="6" class="sc-empty"><i class="ri-inbox-line fs-2 d-block"></i>
+            <tr><td colspan="7" class="sc-empty"><i class="ri-inbox-line fs-2 d-block"></i>
                 @if($isPlan) Nothing planned yet.@if($canPlan) Click <b>Edit</b>, then <b>Add row</b> or <b>Fill from what actually goes</b>.@endif
                 @else Nothing goes out yet.@if($canAct) Click <b>Edit</b>, then <b>Add row</b>.@endif @endif</td></tr>
         @endforelse
-        <tr id="scNone" class="d-none"><td colspan="6" class="sc-empty">Nothing matches this filter.</td></tr>
+        <tr id="scNone" class="d-none"><td colspan="7" class="sc-empty">Nothing matches this filter.</td></tr>
         </tbody>
     </table>
 </div>
@@ -182,8 +210,22 @@
             </select></div>
           <div class="col-md-4"><label class="form-label fw-semibold">Type *</label>
             <select name="kind" class="form-select" id="scKind">@foreach(\App\Models\SchedulePlan::KINDS as $k)<option>{{ $k }}</option>@endforeach</select></div>
-          <div class="col-md-6 sc-sched"><label class="form-label fw-semibold">When</label><input name="when_text" class="form-control" maxlength="150" placeholder="Every day / As soon as the alert comes"></div>
-          <div class="col-md-6 sc-sched"><label class="form-label fw-semibold">What time</label><input name="time_text" class="form-control" maxlength="150" placeholder="10:00 AM, 06:00 PM"></div>
+          <input type="hidden" name="when_text"><input type="hidden" name="time_text">
+          <div class="col-md-6 sc-sched"><label class="form-label fw-semibold">When</label>
+            <select class="form-select" id="scWhenMode">
+              <option value="daily">Every day</option><option value="week">Selected week days</option><option value="month">Selected dates of the month</option>
+            </select>
+            <div class="d-flex flex-wrap gap-2 pt-2 d-none" id="scWeek">
+              @foreach(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] as $d)
+              <label class="form-check form-check-inline me-1 mb-0"><input class="form-check-input sc-wd" type="checkbox" value="{{ $d }}"> <span class="small">{{ $d }}</span></label>
+              @endforeach
+            </div>
+            <div class="pt-2 d-none" id="scMonth">
+              <div class="sc-dates">@for($i = 1; $i <= 31; $i++)<label><input type="checkbox" class="sc-md" value="{{ $i }}"><span>{{ $i }}</span></label>@endfor</div>
+            </div></div>
+          <div class="col-md-6 sc-sched"><label class="form-label fw-semibold">What time</label>
+            <div id="scTimes"></div>
+            <button type="button" class="btn btn-sm btn-outline-primary mt-1" onclick="scAddTime()"><i class="ri-add-line"></i> Add time</button></div>
           <div class="col-md-8"><label class="form-label fw-semibold">Which data *</label>
             @foreach(\App\Models\SchedulePlan::DATA as $kind => $items)
             <div class="sc-items border rounded p-2" data-kind="{{ $kind }}">
@@ -264,7 +306,9 @@
               @foreach(\App\Models\AlertMailRecipient::DAYS as $n => $d)
               <label class="form-check form-check-inline me-1 mb-0"><input class="form-check-input wa-day" type="checkbox" name="days[]" value="{{ $n }}"> <span class="small">{{ $d }}</span></label>
               @endforeach
-            </div></div>
+            </div>
+            <input name="month_dates" class="form-control form-control-sm mt-2" id="waMonth" placeholder="Or dates of the month, e.g. 7, 14, 21, 28 (replaces the days)">
+            </div>
           <div class="col-md-6 wa-sched"><label class="form-label fw-semibold">What time</label>
             <input name="send_times" class="form-control" placeholder="09:30, 17:00 (blank = default)">
             <div class="form-text">24 hour HH:MM, comma separated.</div></div>
@@ -364,7 +408,7 @@ function waOpen(e) {
     document.getElementById('waBy').disabled = !!e;
     document.getElementById('waTarget').value = e ? e.target : '';
     const t = e ? (WA_TARGETS[by] || []).find(x => x.id === e.target) : null;
-    document.getElementById('waWhoFixed').textContent = t ? t.label : '';
+    document.getElementById('waWhoFixed').textContent = e && e.label ? e.label : (t ? t.label : '');
     waWho(); waUsers();
     document.getElementById('waKind').value = e ? e.kind : 'Instant';
     waSync();
@@ -373,6 +417,7 @@ function waOpen(e) {
         f.querySelectorAll('.wa-item').forEach(c => c.checked = (e.items || []).includes(c.value));
         if (e.kind === 'Scheduled') {
             f.elements.send_times.value = e.times || '';
+            f.elements.month_dates.value = (e.month_dates || []).join(', ');
             f.elements.report_period.value = e.period || '';
             f.elements.report_from.value = e.from || ''; f.elements.report_to.value = e.to || '';
         }
@@ -394,6 +439,28 @@ document.getElementById('waForm').addEventListener('submit', function (ev) {
     if (!document.getElementById('waUsersBox').classList.contains('d-none') && !this.querySelector('.wa-user:checked')) { ev.preventDefault(); alert('Select at least one user.'); return; }
     if (!this.querySelector('.wa-item:checked')) { ev.preventDefault(); alert('Select at least one data item.'); }
 });
+function scSelectAll() {
+    const boxes = [...document.querySelectorAll('#scRows tr:not(.d-none) .sc-pick')];
+    const on = boxes.some(c => !c.checked);
+    boxes.forEach(c => c.checked = on);
+    const all = document.getElementById('scCheckAll'); if (all) all.checked = on;
+    scBulk();
+}
+function scBulk() {
+    const picked = [...document.querySelectorAll('.sc-pick:checked')];
+    document.getElementById('scBulkN').textContent = picked.length;
+    document.getElementById('scBulkBtn').disabled = !picked.length;
+    const vis = [...document.querySelectorAll('#scRows tr:not(.d-none) .sc-pick')];
+    document.querySelector('#scSelAll span').textContent = vis.length && vis.every(c => c.checked) ? 'Clear selection' : 'Select all';
+    const box = document.getElementById('scBulkInputs'); box.innerHTML = '';
+    picked.forEach(c => { const i = document.createElement('input'); i.type = 'hidden'; i.name = 'rows[]'; i.value = c.value; box.appendChild(i); });
+}
+document.addEventListener('change', e => {
+    if (e.target.id === 'scCheckAll') document.querySelectorAll('#scRows tr:not(.d-none) .sc-pick').forEach(c => c.checked = e.target.checked);
+    if (e.target.id === 'scCheckAll' || (e.target.classList && e.target.classList.contains('sc-pick'))) scBulk();
+});
+// ticking a box must not open the row's edit modal
+document.addEventListener('click', e => { if (e.target.classList && e.target.classList.contains('sc-pick')) e.stopPropagation(); }, true);
 @endif
 @if($canEdit)
 (function () {
@@ -402,6 +469,7 @@ document.getElementById('waForm').addEventListener('submit', function (ev) {
     const set = () => {
         document.getElementById('scEditBar').classList.toggle('d-none', !on);
         document.querySelectorAll('.sc-ed').forEach(e => e.classList.toggle('d-none', !on));
+        if (!on) { document.querySelectorAll('.sc-pick, #scCheckAll').forEach(c => c.checked = false); if (typeof scBulk === 'function') scBulk(); }
         t.querySelector('span').textContent = on ? 'Done' : 'Edit';
     };
     t.addEventListener('click', () => { on = !on; set(); });
@@ -409,6 +477,59 @@ document.getElementById('waForm').addEventListener('submit', function (ev) {
 })();
 @endif
 @if($canPlan)
+const scOrd = n => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ({1: 'st', 2: 'nd', 3: 'rd'}[n % 10] || 'th'));
+function scAddTime(v) {
+    const row = document.createElement('div');
+    row.className = 'd-flex gap-2 mb-1';
+    row.innerHTML = '<input type="time" class="form-control sc-t"><button type="button" class="btn btn-light text-danger" title="Remove"><i class="ri-close-line"></i></button>';
+    row.querySelector('input').value = v || '';
+    row.querySelector('button').onclick = () => row.remove();
+    document.getElementById('scTimes').appendChild(row);
+}
+function scWhenUi() {
+    const m = document.getElementById('scWhenMode').value;
+    document.getElementById('scWeek').classList.toggle('d-none', m !== 'week');
+    document.getElementById('scMonth').classList.toggle('d-none', m !== 'month');
+}
+// pickers -> the stored text ("Mon, Wed" / "7th, 14th of every month" / "10:00 AM, 03:00 PM")
+function scCompose() {
+    const f = document.getElementById('scForm'), m = document.getElementById('scWhenMode').value;
+    let when = 'Every day';
+    if (m === 'week') when = [...f.querySelectorAll('.sc-wd:checked')].map(c => c.value).join(', ');
+    if (m === 'month') { const d = [...f.querySelectorAll('.sc-md:checked')].map(c => scOrd(+c.value)); when = d.length ? d.join(', ') + ' of every month' : ''; }
+    const times = [...f.querySelectorAll('.sc-t')].map(i => i.value).filter(Boolean).sort().map(t => {
+        let [h, mi] = t.split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+        return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0') + ' ' + ap;
+    });
+    f.elements.when_text.value = when;
+    f.elements.time_text.value = [...new Set(times)].join(', ');
+}
+// stored text -> pickers
+function scParse(when, time) {
+    const f = document.getElementById('scForm'), w = String(when || '');
+    f.querySelectorAll('.sc-wd, .sc-md').forEach(c => c.checked = false);
+    let mode = 'daily';
+    if (/month/i.test(w)) { mode = 'month'; (w.match(/\d+/g) || []).forEach(n => { const c = f.querySelector('.sc-md[value="' + (+n) + '"]'); if (c) c.checked = true; }); }
+    else if (/\b(mon|tue|wed|thu|fri|sat|sun)/i.test(w) && !/every day/i.test(w)) { mode = 'week'; f.querySelectorAll('.sc-wd').forEach(c => c.checked = new RegExp('\\b' + c.value, 'i').test(w)); }
+    document.getElementById('scWhenMode').value = mode;
+    scWhenUi();
+    document.getElementById('scTimes').innerHTML = '';
+    (String(time || '').match(/\d{1,2}:\d{2}\s*(AM|PM)?/gi) || []).forEach(t => {
+        const m = t.match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i); let h = +m[1]; const ap = (m[3] || '').toUpperCase();
+        if (ap === 'PM' && h < 12) h += 12; if (ap === 'AM' && h === 12) h = 0;
+        scAddTime(String(h).padStart(2, '0') + ':' + m[2]);
+    });
+    if (!document.querySelector('#scTimes .sc-t')) scAddTime('10:00');
+}
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('scWhenMode').addEventListener('change', scWhenUi);
+    document.getElementById('scForm').addEventListener('submit', function (ev) {
+        if (document.getElementById('scKind').value === 'Instant') { this.elements.when_text.value = ''; this.elements.time_text.value = ''; return; }
+        scCompose();
+        if (!this.elements.when_text.value) { ev.preventDefault(); alert('Select at least one day / date.'); }
+        else if (!this.elements.time_text.value) { ev.preventDefault(); alert('Add at least one time.'); }
+    });
+});
 function scOpen(id, d) {
     const f = document.getElementById('scForm');
     f.reset();
@@ -438,6 +559,7 @@ function scOpen(id, d) {
         if (el.tagName === 'SELECT' && v && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v));
         el.value = v ?? '';
     });
+    scParse(d ? d.when_text : '', d ? d.time_text : '');
     scKind();
     bootstrap.Modal.getOrCreateInstance(document.getElementById('scModal')).show();
 }

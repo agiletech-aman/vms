@@ -489,10 +489,19 @@ class AlertMailController extends Controller
             }
         }
 
+        // Dates of the month (sent only by the Schedule page): replace the week days.
+        $raw = $request->input('month_dates', []);
+        $raw = is_array($raw) ? $raw : preg_split('/[^0-9]+/', (string) $raw, -1, PREG_SPLIT_NO_EMPTY);
+        $monthDates = array_values(array_unique(array_filter(array_map('intval', $raw), fn ($d) => $d >= 1 && $d <= 31)));
+        sort($monthDates);
+
         $days = array_values(array_unique(array_intersect(
             array_keys(AlertMailRecipient::DAYS),
             array_map('intval', (array) $request->input('days', [])),
         )));
+        if ($monthDates) {
+            $days = array_keys(AlertMailRecipient::DAYS);
+        }
         if ($days === []) {
             return 'Select at least one day.';
         }
@@ -500,6 +509,7 @@ class AlertMailController extends Controller
 
         return [
             'days'          => count($days) === count(AlertMailRecipient::DAYS) ? null : $days,
+            'month_dates'   => $monthDates ?: null,
             'report_times'  => $times ?: null, // one set of times for both reports
             'offline_times' => null,
             'report_days'   => null, // replaced by report_period

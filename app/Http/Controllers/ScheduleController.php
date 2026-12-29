@@ -61,7 +61,7 @@ class ScheduleController extends Controller
         $user = auth()->user();
         $label = fn ($r, $contact) => ($r->name ?: $contact) . ($r->name && $contact ? " ({$contact})" : '');
 
-        return view('mail-report.index', $this->pageData($this->actualRows()) + [
+        return view('mail-report.index', $this->pageData($this->groupedRows()) + [
             'mode'      => 'actual',
             'editMail'  => $user->can('manage_alert_recipients'),
             'editSms'   => $user->can('send_sms'),
@@ -99,13 +99,35 @@ class ScheduleController extends Controller
         if (!$request->filled('target')) {
             return $this->addActual($request);
         }
-        [$channel, $r, $kind] = $this->actualTarget($request);
-        $error = $this->applyItems($channel, $r, $kind, $request);
+        $targets = $this->actualTargets($request);
+        try {
+            DB::transaction(function () use ($targets, $request) {
+                foreach ($targets as [$channel, $r, $kind]) {
+                    if ($error = $this->applyItems($channel, $r, $kind, $request)) {
+                        throw new \RuntimeException($error);
+                    }
+                }
+            });
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
-        return $error ? back()->with('error', $error) : back()->with('success', 'Saved: ' . ($r->name ?: ($r->email ?? 'recipient')) . '.');
+        return back()->with('success', 'Saved for ' . count($targets) . ' recipient(s).');
     }
 
     private function addActual(Request $request)
+    {
+        [$done, $skipped, $error] = $this->addCore($request);
+        if ($error) {
+            return back()->withInput()->with('error', $error);
+        }
+        $channel = $request->input('channel');
+
+        return back()->with('success', "Saved for {$done} recipient(s)." . ($skipped ? " {$skipped} skipped (no " . ($channel === 'mail' ? 'e-mail' : 'mobile') . ').' : ''));
+    }
+
+    /** @return array{0: int, 1: int, 2: ?string} done, skipped, error */
+    private function addCore(Request $request, bool $merge = false): array
     {
         $request->validate([
             'who'     => ['required', 'regex:/^(role:[\w\- ]+|other)$/'],
@@ -125,10 +147,10 @@ class ScheduleController extends Controller
         if ($request->input('who') === 'other') {
             $phone = substr(preg_replace('/\D/', '', (string) $request->input('phone')), -10);
             if ($channel === 'mail' && !$request->filled('email')) {
-                return back()->withInput()->with('error', 'Enter the e-mail.');
+                return [0, 0, 'Enter the e-mail.'];
             }
             if ($channel === 'sms' && !preg_match('/^[6-9]\d{9}$/', $phone)) {
-                return back()->withInput()->with('error', 'Enter a valid 10 digit mobile number.');
+                return [0, 0, 'Enter a valid 10 digit mobile number.'];
             }
             $people[] = [$request->input('name'), strtolower((string) $request->input('email')), $phone, AlertMailRecipient::SCOPE_ALL, null, null];
         } else {
@@ -137,7 +159,7 @@ class ScheduleController extends Controller
             $regions = DB::table('regions')->pluck('name', 'id');
             $ids = array_map('intval', (array) $request->input('user_ids', []));
             if ($ids === []) {
-                return back()->withInput()->with('error', 'Select at least one user.');
+                return [0, 0, 'Select at least one user.'];
             }
             foreach (\App\Models\User::role($role)->whereIn('id', $ids)->get(['id', 'name', 'email', 'mobile', 'warehouse_id', 'region_id']) as $u) {
                 $scope = match (true) {
@@ -165,28 +187,176 @@ class ScheduleController extends Controller
                 $r = SmsRecipient::where('phone', $phone)->first()
                     ?? SmsRecipient::create(['phone' => $phone, 'name' => $name ?: $phone, 'active' => true, 'sms_types' => []] + $place);
             }
-            $error = $this->applyItems($channel, $r, $kind, $request);
+            $error = $this->applyItems($channel, $r, $kind, $request, $merge);
             if ($error) {
-                return back()->withInput()->with('error', $error);
+                return [$done, $skipped, $error];
             }
             $done++;
         }
 
         if ($done === 0) {
-            return back()->withInput()->with('error', 'No one to send to: no user of this role has a valid ' . ($channel === 'mail' ? 'e-mail.' : 'mobile number.'));
+            return [0, $skipped, 'No one to send to: no user of this role has a valid ' . ($channel === 'mail' ? 'e-mail.' : 'mobile number.')];
         }
 
-        return back()->with('success', "Saved for {$done} recipient(s)." . ($skipped ? " {$skipped} skipped (no " . ($channel === 'mail' ? 'e-mail' : 'mobile') . ').' : ''));
+        return [$done, $skipped, null];
+    }
+
+    /**
+     * Actual page: "Apply from Schedule". Every plan row is put on the real recipients:
+     * all users of its role (by their own e-mail / mobile), data added to what they already get.
+     * Rows that cannot be expressed in the Mail / SMS settings are listed back, not guessed.
+     */
+    public function applyPlan()
+    {
+        $user = auth()->user();
+        $roleByName = [];
+        foreach (\Spatie\Permission\Models\Role::pluck('name') as $n) {
+            $roleByName[strtolower(self::ROLE_NAMES[$n] ?? ucwords(str_replace('_', ' ', $n)))] = $n;
+            $roleByName[strtolower($n)] = $n;
+        }
+        $done = 0;
+        $notes = [];
+        DB::transaction(function () use ($user, $roleByName, &$done, &$notes) {
+            foreach (SchedulePlan::orderBy('sort')->orderBy('id')->get() as $p) {
+                $label = "{$p->who} ({$p->kind}" . ($p->when_text ? ", {$p->when_text}" : '') . ')';
+                $role = $roleByName[strtolower(trim($p->who))] ?? null;
+                if (!$role) {
+                    $notes[] = "{$label}: no role with this name";
+                    continue;
+                }
+                $monthDates = [];
+                if (stripos((string) $p->when_text, 'month') !== false) {
+                    preg_match_all('/\d{1,2}/', (string) $p->when_text, $mm);
+                    $monthDates = array_values(array_filter(array_map('intval', $mm[0]), fn ($d) => $d >= 1 && $d <= 31));
+                }
+                $days = $monthDates ? array_keys(AlertMailRecipient::DAYS) : $this->planDays((string) $p->when_text);
+                if ($p->kind === 'Scheduled' && $days === null) {
+                    $notes[] = "{$label}: could not read the days";
+                    continue;
+                }
+                $times = $this->planTimes((string) $p->time_text);
+                [$period, $from, $to] = $this->planPeriod((string) $p->period);
+                $userIds = \App\Models\User::role($role)->pluck('id')->all();
+
+                foreach ($p->channel === 'both' ? ['mail', 'sms'] : [$p->channel] as $ch) {
+                    if (!$user->can($ch === 'mail' ? 'manage_alert_recipients' : 'send_sms')) {
+                        $notes[] = "{$label} by " . strtoupper($ch) . ': no permission';
+                        continue;
+                    }
+                    if ($ch === 'sms' && $p->kind === 'Scheduled') {
+                        $notes[] = "{$label}: SMS has no scheduled reports";
+                        continue;
+                    }
+                    $items = $this->planItems($ch, $p->kind, $p->dataLines());
+                    if ($items === []) {
+                        $notes[] = "{$label} by " . strtoupper($ch) . ': none of its data can go by ' . strtoupper($ch);
+                        continue;
+                    }
+                    $req = new Request([
+                        'who' => 'role:' . $role, 'channel' => $ch, 'kind' => $p->kind, 'items' => $items, 'user_ids' => $userIds,
+                        'days' => $days ?? array_keys(AlertMailRecipient::DAYS), 'month_dates' => $monthDates, 'send_times' => implode(', ', $times),
+                        'report_period' => $period, 'report_from' => $from, 'report_to' => $to,
+                    ]);
+                    [$n, , $error] = $userIds ? $this->addCore($req, true) : [0, 0, 'no users in this role'];
+                    if ($error) {
+                        $notes[] = "{$label} by " . strtoupper($ch) . ": {$error}";
+                    }
+                    $done += $n;
+                }
+            }
+        });
+
+        $msg = "Applied from Schedule: {$done} recipient update(s).";
+        if ($notes) {
+            $msg .= ' Not applied: ' . count($notes) . ' row(s).';
+        }
+
+        return back()->with($done ? 'success' : 'error', $msg);
+    }
+
+    /** @return int[]|null week days; [] = every day; null = cannot be set (monthly dates) */
+    private function planDays(string $when): ?array
+    {
+        $w = strtolower($when);
+        if ($w === '' || str_contains($w, 'every day') || str_contains($w, 'daily') || str_contains($w, 'night')) {
+            return array_keys(AlertMailRecipient::DAYS);
+        }
+        $days = [];
+        foreach (AlertMailRecipient::DAYS as $n => $d) {
+            if (preg_match('/\b' . strtolower($d) . '(\b|[a-z]*day\b)/', $w)) {
+                $days[] = $n;
+            }
+        }
+
+        return $days ?: null;
+    }
+
+    /** "10:00 AM, 03:00 PM" -> ["10:00", "15:00"] */
+    private function planTimes(string $text): array
+    {
+        preg_match_all('/(\d{1,2}):(\d{2})\s*(AM|PM)?/i', $text, $m, PREG_SET_ORDER);
+        $out = [];
+        foreach ($m as [, $h, $i, $ap]) {
+            $h = (int) $h;
+            $ap = strtoupper($ap ?? '');
+            if ($ap === 'PM' && $h < 12) { $h += 12; }
+            if ($ap === 'AM' && $h === 12) { $h = 0; }
+            $out[] = sprintf('%02d:%s', $h, $i);
+        }
+
+        return array_values(array_unique($out));
+    }
+
+    /** Plan period text -> [report_period, from, to] */
+    private function planPeriod(string $text): array
+    {
+        $t = strtolower($text);
+        if (preg_match('/custom: (\d{1,2}:\d{2}\s*[ap]m) to (\d{1,2}:\d{2}\s*[ap]m)/i', $text, $m)) {
+            return ['custom', $this->planTimes($m[1])[0] ?? null, $this->planTimes($m[2])[0] ?? null];
+        }
+        if (preg_match('/last (\d+) days/', $t, $m)) {
+            return [$m[1] === '30' ? '30d' : ($m[1] === '7' ? '7d' : $m[1] . 'd'), null, null];
+        }
+        foreach (['last 24 hours' => '24h', 'today' => 'today', 'yesterday' => 'yesterday'] as $k => $v) {
+            if (str_contains($t, $k)) {
+                return [$v, null, null];
+            }
+        }
+
+        return ['', null, null];
+    }
+
+    /** Plan data lines -> recipient flags / SMS types for this channel. */
+    private function planItems(string $ch, string $kind, array $lines): array
+    {
+        $map = $ch === 'sms'
+            ? ['fire alert' => 'fire', 'smoke alert' => 'smoke', 'rodent alert' => 'rodent', 'unknown face' => 'unknown_face', 'device offline (' => 'device_offline']
+            : ($kind === 'Instant'
+                ? ['fire alert' => 'camera', 'smoke alert' => 'camera', 'rodent alert' => 'camera', 'unknown face' => 'face', 'co2 / ph3' => 'gas', 'device offline (' => 'device']
+                : ['alert report' => 'report', 'device offline report' => 'offline', 'escalation report' => 'escalation']);
+        $items = [];
+        foreach ($lines as $l) {
+            foreach ($map as $needle => $key) {
+                if (str_starts_with(strtolower($l), $needle)) {
+                    $items[] = $key;
+                }
+            }
+        }
+
+        return array_values(array_unique($items));
     }
 
     /** Puts the chosen data (and schedule) on one recipient. @return string|null error */
-    private function applyItems(string $channel, $r, string $kind, Request $request): ?string
+    private function applyItems(string $channel, $r, string $kind, Request $request, bool $merge = false): ?string
     {
         $items = (array) $request->input('items', []);
         if ($channel === 'sms') {
             $types = array_values(array_intersect(array_keys(self::SMS_DATA), $items));
             if ($types === []) {
                 return 'Select at least one data item.';
+            }
+            if ($merge) {
+                $types = array_values(array_unique(array_merge($r->sms_types ?? [], $types)));
             }
             $r->update(['sms_types' => $types, 'sms_instant' => true]);
 
@@ -198,6 +368,9 @@ class ScheduleController extends Controller
             return 'Select at least one data item.';
         }
         $values = array_map(fn ($k) => in_array($k, $flags, true), array_combine(array_keys($set), array_keys($set)));
+        if ($merge) {
+            $values = array_filter($values); // add to what the recipient already gets
+        }
         if ($kind === 'Scheduled') {
             $schedule = AlertMailController::scheduleFrom($request);
             if (is_string($schedule)) {
@@ -213,14 +386,52 @@ class ScheduleController extends Controller
     /** Actual page: removes a row = that recipient stops getting it. */
     public function clearActual(Request $request)
     {
-        [$channel, $r, $kind] = $this->actualTarget($request);
-        $keys = $channel === 'sms' ? null : array_keys($kind === 'Instant' ? self::MAIL_INSTANT : self::MAIL_REPORTS);
-        $r->update($channel === 'sms' ? ['sms_types' => []] : array_fill_keys($keys, false));
+        $targets = $this->actualTargets($request);
+        DB::transaction(function () use ($targets) {
+            foreach ($targets as [$channel, $r, $kind]) {
+                $this->clearOne($channel, $r, $kind);
+            }
+        });
 
-        return back()->with('success', 'Removed: ' . ($r->name ?: ($r->email ?? 'recipient')) . ' no longer gets it.');
+        return back()->with('success', 'Removed: ' . count($targets) . ' recipient(s) no longer get it.');
+    }
+
+    /** Actual page: removes the selected rows ("target|kind" each). */
+    public function clearActualMany(Request $request)
+    {
+        $request->validate(['rows' => 'required|array|max:5000', 'rows.*' => ['string', 'regex:/^(mail|sms):\d+(,(mail|sms):\d+)*\|(Instant|Scheduled)$/']]);
+        $rows = array_unique($request->input('rows'));
+        DB::transaction(function () use ($rows) {
+            foreach ($rows as $row) {
+                [$target, $kind] = explode('|', $row);
+                foreach ($this->actualTargets(new Request(['target' => $target, 'kind' => $kind])) as [$channel, $r, $k]) {
+                    $this->clearOne($channel, $r, $k);
+                }
+            }
+        });
+
+        return back()->with('success', 'Removed ' . count($rows) . ' row(s).');
+    }
+
+    private function clearOne(string $channel, $r, string $kind): void
+    {
+        $keys = array_keys($kind === 'Instant' ? self::MAIL_INSTANT : self::MAIL_REPORTS);
+        $r->update($channel === 'sms' ? ['sms_types' => []] : array_fill_keys($keys, false));
     }
 
     /** @return array{0: string, 1: AlertMailRecipient|SmsRecipient, 2: string} */
+    /** "mail:1,mail:2" (a grouped row) -> one [channel, recipient, kind] per recipient */
+    private function actualTargets(Request $request): array
+    {
+        $request->validate(['target' => ['required', 'regex:/^(mail|sms):\d+(,(mail|sms):\d+)*$/'], 'kind' => 'required|in:Instant,Scheduled']);
+        $out = [];
+        foreach (array_unique(explode(',', $request->input('target'))) as $t) {
+            $out[] = $this->actualTarget(new Request(['target' => $t, 'kind' => $request->input('kind')]));
+        }
+
+        return $out;
+    }
+
     private function actualTarget(Request $request): array
     {
         $request->validate(['target' => ['required', 'regex:/^(mail|sms):\d+$/'], 'kind' => 'required|in:Instant,Scheduled']);
@@ -258,7 +469,7 @@ class ScheduleController extends Controller
         if (SchedulePlan::exists()) {
             return back()->with('error', 'The plan already has rows.');
         }
-        foreach ($this->actualRows() as $i => $r) {
+        foreach ($this->groupedRows() as $i => $r) {
             SchedulePlan::create([
                 'who' => $r['who'], 'contact' => $r['contact'], 'role' => $r['role'], 'place' => $r['where'],
                 'kind' => $r['kind'], 'when_text' => $r['when'], 'time_text' => $r['time'],
@@ -369,11 +580,11 @@ class ScheduleController extends Controller
             if ($reports) {
                 $rows[] = [
                     'channel' => 'mail', 'who' => $r->name ?: $r->email, 'contact' => $r->email, 'role' => $role, 'where' => $where,
-                    'kind' => 'Scheduled', 'when' => $days($r->days()), 'time' => implode(', ', array_map($hm, $r->reportTimes())) ?: '-',
+                    'kind' => 'Scheduled', 'when' => $r->daysText(), 'time' => implode(', ', array_map($hm, $r->reportTimes())) ?: '-',
                     'data' => $reports, 'period' => $r->report ? ucfirst($r->periodText()) : 'Live status at send time',
                     'edit' => ['target' => 'mail:' . $r->id, 'kind' => 'Scheduled',
                         'items' => array_keys(array_filter(self::MAIL_REPORTS, fn ($k) => (bool) $r->$k, ARRAY_FILTER_USE_KEY)),
-                        'days' => $r->days(), 'times' => implode(', ', $r->report_times ?? []),
+                        'days' => $r->days(), 'month_dates' => $r->monthDates(), 'times' => implode(', ', $r->report_times ?? []),
                         'period' => (string) $r->report_period, 'from' => $r->report_from, 'to' => $r->report_to],
                 ];
             }
@@ -401,5 +612,68 @@ class ScheduleController extends Controller
         }
 
         return $rows;
+    }
+
+    /**
+     * Actual page: like the Schedule page, one row per role and setting (not per person).
+     * Rows with the same role, type, days, time, data and period are one row; the people
+     * behind it are only listed on the Mail / SMS recipient pages.
+     */
+    public function groupedRows(): array
+    {
+        $rows = $this->actualRows();
+        $roleOf = $this->recipientRoles();
+        $groups = [];
+        foreach ($rows as $r) {
+            [$ch, $id] = explode(':', $r['edit']['target']);
+            $role = $roleOf[$ch][(int) $id] ?? ($r['role'] === 'All data' ? 'Other' : $r['role']);
+            $key = implode('|', [$r['channel'], $role, $r['kind'], $r['when'], $r['time'], implode(';', $r['data']), $r['period']]);
+            $g = &$groups[$key];
+            if (!isset($g)) {
+                $g = $r + ['n' => 0, 'targets' => [], 'places' => []];
+                $g['who'] = $role;
+                $g['role'] = '';
+            }
+            $g['n']++;
+            $g['targets'][] = $r['edit']['target'];
+            $g['places'][$r['where']] = true;
+            unset($g);
+        }
+
+        return array_values(array_map(function ($g) {
+            $places = array_keys($g['places']);
+            $g['contact'] = $g['n'] . ' recipient' . ($g['n'] === 1 ? '' : 's');
+            $g['where'] = count($places) === 1 ? $places[0] : (in_array('All warehouses', $places, true) && count($places) === 1 ? 'All warehouses' : 'Own warehouse / region (' . count($places) . ' places)');
+            $g['edit']['target'] = implode(',', $g['targets']);
+            $g['edit']['label'] = $g['who'] . ' · ' . $g['contact'];
+            unset($g['n'], $g['targets'], $g['places']);
+
+            return $g;
+        }, $groups));
+    }
+
+    /** Role name of each recipient, from the user account with the same e-mail / mobile (two queries). */
+    public function recipientRoles(): array
+    {
+        $users = DB::table('users')->join('model_has_roles', function ($j) {
+            $j->on('model_has_roles.model_id', '=', 'users.id')->where('model_has_roles.model_type', \App\Models\User::class);
+        })->join('roles', 'roles.id', '=', 'model_has_roles.role_id')->get(['users.email', 'users.mobile', 'roles.name']);
+        $label = fn ($n) => self::ROLE_NAMES[$n] ?? ucwords(str_replace('_', ' ', $n));
+        $byEmail = $byMobile = [];
+        foreach ($users as $u) {
+            if ($u->email) { $byEmail[strtolower($u->email)] ??= $label($u->name); }
+            $m = substr(preg_replace('/\D/', '', (string) $u->mobile), -10);
+            if ($m !== '') { $byMobile[$m] ??= $label($u->name); }
+        }
+        $out = ['mail' => [], 'sms' => []];
+        foreach (AlertMailRecipient::where('active', true)->get(['id', 'email']) as $r) {
+            if (isset($byEmail[strtolower($r->email)])) { $out['mail'][$r->id] = $byEmail[strtolower($r->email)]; }
+        }
+        foreach (SmsRecipient::where('active', true)->get(['id', 'phone', 'scope']) as $r) {
+            $m = substr(preg_replace('/\D/', '', (string) $r->phone), -10);
+            if ($m !== '' && isset($byMobile[$m])) { $out['sms'][$r->id] = $byMobile[$m]; }
+        }
+
+        return $out;
     }
 }
