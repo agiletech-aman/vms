@@ -63,14 +63,14 @@
         <div class="md-sec"><i class="ri-alarm-warning-line"></i> Alert Management</div>
         <div class="md-grid">
             @foreach($alerts as $a)
-            <a class="md-card" href="{{ $a['url'] }}" style="--c: {{ $a['color'] }}; animation-delay: {{ $loop->index * .04 }}s">
+            <{{ $a['url'] ? 'a' : 'div' }} class="md-card" @if($a['url']) href="{{ $a['url'] }}" @endif style="--c: {{ $a['color'] }}; animation-delay: {{ $loop->index * .04 }}s">
                 <div class="md-top">
                     <div class="md-top-l"><span class="md-ic"><i class="{{ $a['icon'] }}"></i></span><span class="md-nm">{{ $a['label'] }}<small>Pending alerts</small></span></div>
-                    <i class="ri-arrow-right-s-line md-arrow"></i>
+                    @if($a['url'])<i class="ri-arrow-right-s-line md-arrow"></i>@endif
                 </div>
                 <div class="md-val">{{ number_format($a['open']) }}</div>
                 <div class="md-subl"><b class="text-primary">{{ number_format($a['today']) }}</b> today · <b class="text-success">{{ number_format($a['closed']) }}</b> closed</div>
-            </a>
+            </{{ $a['url'] ? 'a' : 'div' }}>
             @endforeach
         </div>
     @endif

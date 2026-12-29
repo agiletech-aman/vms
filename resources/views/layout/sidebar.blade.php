@@ -137,65 +137,73 @@
                 </li><hr style="width:80%;margin:0 auto;border-color:var(--muted)">
 
                 @if($canViewReports)
-                <li class="menu-title">AI Enabled</li>
+                @if($user->canAny(['view_frs','view_sack','view_fire_alerts','view_smoke_alerts','view_rodent_alerts']))<li class="menu-title">AI Enabled</li>@endif
+                @can('view_frs')
                 <li class="{{ $isActive('frs.logs') ? 'sb-active' : '' }}">
                     <a href="{{ route('frs.logs') }}" class="waves-effect">
                         <i class="ri-user-search-line text-info"></i>
                         <span>Facial Recognition</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_sack')
                 <li class="{{ $isActive('sack.count') ? 'sb-active' : '' }}">
                     <a href="{{ route('sack.count') }}" class="waves-effect">
                         <i class="ri-archive-line text-success"></i>
                         <span>Bag Counting</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_fire_alerts')
                 <li class="{{ $isActive('fns.alerts.fire') ? 'sb-active' : '' }}">
                     <a href="{{ route('fns.alerts.fire') }}" class="waves-effect">
                         <i class="ri-fire-line text-danger"></i>
                         <span>Fire Detection</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_smoke_alerts')
                 <li class="{{ $isActive('fns.alerts.smoke') ? 'sb-active' : '' }}">
                     <a href="{{ route('fns.alerts.smoke') }}" class="waves-effect">
                         <i class="ri-mist-fill text-danger"></i>
                         <span>Smoke Detection</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_rodent_alerts')
                 <li class="{{ $isActive('fns.alerts.rodent') ? 'sb-active' : '' }}">
                     <a href="{{ route('fns.alerts.rodent') }}" class="waves-effect">
                         <i class="ri-bug-line text-warning"></i>
                         <span>Rodent Detection</span>
                     </a>
-                </li><hr style="width:80%;margin:0 auto;border-color:var(--muted)">
+                </li>@endcan<hr style="width:80%;margin:0 auto;border-color:var(--muted)">
                 @endif
 
-                <li class="menu-title">IoT</li>
+                @can('view_gas_alerts')<li class="menu-title">IoT</li>@endcan
+                @can('view_gas_alerts')
                 <li class="{{ $isActive('gas.alerts.index') ? 'sb-active' : '' }}">
                     <a href="{{ $co2Url }}" class="waves-effect">
                         <i class="ri-cloud-line text-info"></i>
                         <span>CO2 Sensors</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_gas_alerts')
                 <li class="{{ $isActive('gas.alerts.index') ? 'sb-active' : '' }}">
                     <a href="{{ $ph3Url }}" class="waves-effect">
                         <i class="ri-flask-line text-purple"></i>
                         <span>Ph3 Sensors</span>
                     </a>
-                </li><hr style="width:80%;margin:0 auto;border-color:var(--muted)">
+                </li>@endcan<hr style="width:80%;margin:0 auto;border-color:var(--muted)">
 
                 <li class="menu-title">Alert Management</li>
                 @include('layout.sidebar-alert-management')
                 @include('layout.sidebar-communication')
                 <hr style="width:80%;margin:0 auto;border-color:var(--muted)">
 
-                <li class="menu-title">CCTV</li>
+                @can('view_live_stream')<li class="menu-title">CCTV</li>@endcan
+                @can('view_live_stream')
                 <li>
                     <a href="{{ $cctvUrl }}" class="waves-effect" target="_blank">
                         <i class="ri-live-line text-danger"></i>
                         <span>CCTV Live Streaming</span>
                     </a>
-                </li><hr style="width:80%;margin:0 auto;border-color:var(--muted)">
+                </li>@endcan<hr style="width:80%;margin:0 auto;border-color:var(--muted)">
 
                 @elseif($isRegionOfficer)
                 {{-- ══ RO MENU ══ --}}
@@ -209,63 +217,71 @@
 
                 {{-- Smart Operations (Gate / Weighbridge / Smart Lock): Warehouse Manager only --}}
 
-                <li class="menu-title">AI Enabled</li>
+                @if($user->canAny(['view_frs','view_sack','view_fire_alerts','view_smoke_alerts','view_rodent_alerts']))<li class="menu-title">AI Enabled</li>@endif
+                @can('view_frs')
                 <li class="{{ $isActive('frs.logs') ? 'sb-active' : '' }}">
                     <a href="{{ route('frs.logs') }}" class="waves-effect">
                         <i class="ri-user-search-line text-info"></i>
                         <span>Facial Recognition</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_sack')
                 <li class="{{ $isActive('sack.count') ? 'sb-active' : '' }}">
                     <a href="{{ route('sack.count') }}" class="waves-effect">
                         <i class="ri-archive-line text-success"></i>
                         <span>Bag Counting</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_fire_alerts')
                 <li class="{{ $isActive('fns.alerts.fire') ? 'sb-active' : '' }}">
                     <a href="{{ route('fns.alerts.fire') }}" class="waves-effect">
                         <i class="ri-fire-line text-danger"></i>
                         <span>Fire Detection</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_smoke_alerts')
                 <li class="{{ $isActive('fns.alerts.smoke') ? 'sb-active' : '' }}">
                     <a href="{{ route('fns.alerts.smoke') }}" class="waves-effect">
                         <i class="ri-mist-fill text-danger"></i>
                         <span>Smoke Detection</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_rodent_alerts')
                 <li class="{{ $isActive('fns.alerts.rodent') ? 'sb-active' : '' }}">
                     <a href="{{ route('fns.alerts.rodent') }}" class="waves-effect">
                         <i class="ri-bug-line text-warning"></i>
                         <span>Rodent Detection</span>
                     </a>
-                </li><hr style="width:80%;margin:0 auto;border-color:var(--muted)">
+                </li>@endcan<hr style="width:80%;margin:0 auto;border-color:var(--muted)">
 
-                <li class="menu-title">IoT</li>
+                @can('view_gas_alerts')<li class="menu-title">IoT</li>@endcan
+                @can('view_gas_alerts')
                 <li class="{{ $isActive('gas.alerts.index') ? 'sb-active' : '' }}">
                     <a href="{{ route('gas.alerts.index', ['deviceTypeId' => 30000]) }}" class="waves-effect">
                         <i class="ri-cloud-line text-info"></i>
                         <span>CO2 Sensors</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_gas_alerts')
                 <li class="{{ $isActive('gas.alerts.index') ? 'sb-active' : '' }}">
                     <a href="{{ route('gas.alerts.index', ['deviceTypeId' => 30001]) }}" class="waves-effect">
                         <i class="ri-flask-line text-purple"></i>
                         <span>Ph3 Sensors</span>
                     </a>
-                </li><hr style="width:80%;margin:0 auto;border-color:var(--muted)">
+                </li>@endcan<hr style="width:80%;margin:0 auto;border-color:var(--muted)">
 
                 <li class="menu-title">Alert Management</li>
                 @include('layout.sidebar-alert-management')
                 @include('layout.sidebar-communication')
 
-                <li class="menu-title">CCTV</li>
+                @can('view_live_stream')<li class="menu-title">CCTV</li>@endcan
+                @can('view_live_stream')
                 <li>
                     <a href="{{ $cctvUrl }}" class="waves-effect" target="_blank">
                         <i class="ri-live-line text-danger"></i>
                         <span>CCTV Live Streaming</span>
                     </a>
-                </li><hr style="width:80%;margin:0 auto;border-color:var(--muted)">
+                </li>@endcan<hr style="width:80%;margin:0 auto;border-color:var(--muted)">
 
                 @else
                 {{-- ══ ADMIN MENU ══ --}}
@@ -278,6 +294,7 @@
                 </li>
                 @endif
 
+                @can('view_nms')
                 <li class="{{ $nmsActive ? 'mm-active' : '' }}">
                     <a href="javascript:void(0);" class="has-arrow waves-effect {{ $nmsActive ? 'active' : '' }}">
                         <i class="ri-router-line text-danger"></i>
@@ -297,69 +314,77 @@
                             <a href="{{ route('nms.pages.poll-history') }}"><i class="ri-history-line"></i> Poll History</a>
                         </li>
                     </ul>
-                </li>
+                </li>@endcan
 
                 {{-- Smart Operations (Gate / Weighbridge / Smart Lock): Warehouse Manager only --}}
 
                 @if($canViewReports)
-                <li class="menu-title">AI Enabled</li>
+                @if($user->canAny(['view_frs','view_sack','view_fire_alerts','view_smoke_alerts','view_rodent_alerts']))<li class="menu-title">AI Enabled</li>@endif
+                @can('view_frs')
                 <li class="{{ $isActive('frs.logs') ? 'sb-active' : '' }}">
                     <a href="{{ route('frs.logs') }}" class="waves-effect">
                         <i class="ri-user-search-line text-info"></i>
                         <span>Facial Recognition</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_sack')
                 <li class="{{ $isActive('sack.count') ? 'sb-active' : '' }}">
                     <a href="{{ route('sack.count') }}" class="waves-effect">
                         <i class="ri-archive-line text-success"></i>
                         <span>Bag Counting</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_fire_alerts')
                 <li class="{{ $isActive('fns.alerts.fire') ? 'sb-active' : '' }}">
                     <a href="{{ route('fns.alerts.fire') }}" class="waves-effect">
                         <i class="ri-fire-line text-danger"></i>
                         <span>Fire Detection</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_smoke_alerts')
                 <li class="{{ $isActive('fns.alerts.smoke') ? 'sb-active' : '' }}">
                     <a href="{{ route('fns.alerts.smoke') }}" class="waves-effect">
                         <i class="ri-mist-fill text-danger"></i>
                         <span>Smoke Detection</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_rodent_alerts')
                 <li class="{{ $isActive('fns.alerts.rodent') ? 'sb-active' : '' }}">
                     <a href="{{ route('fns.alerts.rodent') }}" class="waves-effect">
                         <i class="ri-bug-line text-warning"></i>
                         <span>Rodent Detection</span>
                     </a>
-                </li>
+                </li>@endcan
                 @endif
 
-                <li class="menu-title">IoT</li>
+                @can('view_gas_alerts')<li class="menu-title">IoT</li>@endcan
+                @can('view_gas_alerts')
                 <li class="{{ $isActive('gas.alerts.index') ? 'sb-active' : '' }}">
                     <a href="{{ route('gas.alerts.index', ['deviceTypeId' => 30000]) }}" class="waves-effect">
                         <i class="ri-cloud-line text-info"></i>
                         <span>CO2 Sensors</span>
                     </a>
-                </li>
+                </li>@endcan
+                @can('view_gas_alerts')
                 <li class="{{ $isActive('gas.alerts.index') ? 'sb-active' : '' }}">
                     <a href="{{ route('gas.alerts.index', ['deviceTypeId' => 30001]) }}" class="waves-effect">
                         <i class="ri-flask-line text-purple"></i>
                         <span>Ph3 Sensors</span>
                     </a>
-                </li>
+                </li>@endcan
 
                 @can('view_alert_management')<li class="menu-title">Alert Management</li>@endcan
                 @include('layout.sidebar-alert-management')
                 @include('layout.sidebar-communication')
 
-                <li class="menu-title">CCTV</li>
+                @can('view_live_stream')<li class="menu-title">CCTV</li>@endcan
+                @can('view_live_stream')
                 <li>
                     <a href="{{ $cctvUrl }}" class="waves-effect" target="_blank">
                         <i class="ri-live-line text-danger"></i>
                         <span>CCTV Live Streaming</span>
                     </a>
-                </li>
+                </li>@endcan
 
                 @php
                     $sbUsers    = $user->canAny(['view_users', 'manage_users']);

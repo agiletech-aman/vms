@@ -32,13 +32,17 @@ class MyDashboardController extends Controller
     private const MODULES = [
         [['view_nms'],                         'NMS Dashboard',       'ri-dashboard-line',     '#2563eb', 'nms.pages.dashboard', []],
         [['view_nms_map'],                     'NMS Map',             'ri-map-pin-line',       '#0891b2', 'nms.pages.map', []],
-        [['view_iot_sensors'],                 'CO2 Sensors',         'ri-cloud-line',         '#0891b2', 'gas.alerts.index', ['deviceTypeId' => 30000]],
-        [['view_iot_sensors'],                 'PH3 Sensors',         'ri-flask-line',         '#7c3aed', 'gas.alerts.index', ['deviceTypeId' => 30001]],
+        [['view_gas_alerts'],                  'CO2 Sensors',         'ri-cloud-line',         '#0891b2', 'gas.alerts.index', ['deviceTypeId' => 30000]],
+        [['view_gas_alerts'],                  'PH3 Sensors',         'ri-flask-line',         '#7c3aed', 'gas.alerts.index', ['deviceTypeId' => 30001]],
+        [['view_fire_alerts'],                 'Fire Detection',      'ri-fire-line',          '#dc2626', 'fns.alerts.fire', []],
+        [['view_smoke_alerts'],                'Smoke Detection',     'ri-mist-line',          '#475569', 'fns.alerts.smoke', []],
+        [['view_rodent_alerts'],               'Rodent Detection',    'ri-bug-line',           '#d97706', 'fns.alerts.rodent', []],
+        [['view_live_stream'],                 'CCTV Live Streaming', 'ri-live-line',          '#e11d48', 'sso.redirect', ['target' => 'new']],
+        [['view_alert_mail_schedule'],         'Schedule',            'ri-calendar-schedule-line', '#9333ea', 'alert-mails.info', []],
         [['view_frs'],                         'FRS Logs',            'ri-user-search-line',   '#0f766e', 'frs.logs', []],
         [['view_sack'],                        'Sack Counting',       'ri-stack-line',         '#b45309', 'sack.count', []],
         [['view_sms'],                         'SMS',                 'ri-message-2-line',     '#16a34a', 'sms.index', []],
         [['view_alert_mail'],                  'Mail',                'ri-mail-line',          '#dc2626', 'alert-mail.index', []],
-        [['view_alert_mail_schedule'],         'Mail Schedule',       'ri-calendar-schedule-line', '#9333ea', 'alert-mails.info', []],
         [['view_users', 'manage_users'],       'Users',               'ri-group-line',         '#475569', 'users.index', []],
         [['manage_permissions', 'manage_roles'], 'Roles & Permissions', 'ri-shield-keyhole-line', '#1d4ed8', 'roles-permissions.index', []],
     ];
@@ -51,7 +55,14 @@ class MyDashboardController extends Controller
             return redirect()->route('dashboard');
         }
         $types = array_values(array_filter(array_keys(self::ALERT_TYPES),
-            fn ($t) => $user->can('view_alert_management') && $user->can('view_am_' . $t)));
+            fn ($t) => $user->can('view_am_' . $t)));
+        $canOpenAm = $user->can('view_alert_management');
+        // Without Alert Management the card opens the module's own page (if allowed), else it only shows counts.
+        $ownPage = [
+            'co2' => ['view_gas_alerts', 'gas.alerts.index', ['deviceTypeId' => 30000]], 'ph3' => ['view_gas_alerts', 'gas.alerts.index', ['deviceTypeId' => 30001]],
+            'fire' => ['view_fire_alerts', 'fns.alerts.fire', []], 'smoke' => ['view_smoke_alerts', 'fns.alerts.smoke', []],
+            'rodent' => ['view_rodent_alerts', 'fns.alerts.rodent', []], 'frs' => ['view_frs', 'frs.logs', []],
+        ];
 
         $codes = $types ? AlertManagementController::visibleWarehouseCodes() : [];
         $scope = function ($query) use ($codes) {
@@ -85,9 +96,11 @@ class MyDashboardController extends Controller
             $alerts[] = [
                 'type' => $t, 'label' => $label, 'icon' => $icon, 'color' => $color,
                 'open' => (int) ($c['open'] ?? 0), 'closed' => (int) ($c['closed'] ?? 0), 'today' => (int) ($c['today'] ?? 0),
-                'url'  => in_array($t, $deviceTypes, true)
-                    ? route('alert.management', [AlertManagementController::DEVICE_PAGE, 'device' => $t])
-                    : route('alert.management', $t),
+                'url'  => $canOpenAm
+                    ? (in_array($t, $deviceTypes, true)
+                        ? route('alert.management', [AlertManagementController::DEVICE_PAGE, 'device' => $t])
+                        : route('alert.management', $t))
+                    : (isset($ownPage[$t]) && $user->can($ownPage[$t][0]) ? route($ownPage[$t][1], $ownPage[$t][2]) : null),
             ];
         }
 
