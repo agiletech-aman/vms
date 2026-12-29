@@ -423,8 +423,28 @@ class AlertManagementController extends Controller
 
         $service = app(SensorAlertService::class);
 
+        // Same filters as the camera / device pages (stats cards above stay unfiltered).
+        $filters = [
+            'warehouse' => is_string($request->query('warehouse')) && $request->query('warehouse') !== '' ? $request->query('warehouse') : null,
+            'remark'    => in_array($request->query('remark'), ['wo', 'ro', 'none'], true) ? $request->query('remark') : null,
+            'from'      => self::dateParam($request->query('from')),
+            'to'        => self::dateParam($request->query('to')),
+        ];
+        $warehouses = $scope()
+            ->select('warehouse_code', DB::raw('max(warehouse_name) as warehouse_name'))
+            ->groupBy('warehouse_code')
+            ->orderBy('warehouse_name')
+            ->pluck('warehouse_name', 'warehouse_code');
+
         $alerts = $scope()
             ->with(['actions.author:id,name', 'roRemarkAuthor:id,name'])
+            ->when($filters['warehouse'], fn ($q, $v) => $q->where('warehouse_code', $v))
+            // WM remark on CO2 / PH3 = an action recorded on the alert
+            ->when($filters['remark'] === 'wo', fn ($q) => $q->whereHas('actions'))
+            ->when($filters['remark'] === 'ro', fn ($q) => $q->whereNotNull('ro_remark'))
+            ->when($filters['remark'] === 'none', fn ($q) => $q->whereDoesntHave('actions')->whereNull('ro_remark'))
+            ->when($filters['from'], fn ($q, $v) => $q->where('last_reading_at', '>=', Carbon::parse($v, CameraAlert::DISPLAY_TZ)->startOfDay()->utc()))
+            ->when($filters['to'], fn ($q, $v) => $q->where('start_time', '<=', Carbon::parse($v, CameraAlert::DISPLAY_TZ)->endOfDay()->utc()))
             ->when($level, fn ($query) => $query->where('level', $level))
             ->when($status === 'active', fn ($query) => $query->whereNotNull('open_key'))
             ->when($status === 'open', fn ($query) => $query->whereIn('status', [SensorAlert::STATUS_OPEN, SensorAlert::STATUS_ACTION_TAKEN]))
@@ -435,7 +455,7 @@ class AlertManagementController extends Controller
             ->withQueryString()
             ->through(fn (SensorAlert $alert) => $this->presentSensor($alert, $config, $service));
 
-        return view('alert-management.sensor', compact('config', 'alerts', 'stats', 'level', 'status', 'canAct', 'perPage'));
+        return view('alert-management.sensor', compact('config', 'alerts', 'stats', 'level', 'status', 'canAct', 'perPage', 'filters', 'warehouses'));
     }
 
     /** CSV export of every alert of this type the user can see. */
