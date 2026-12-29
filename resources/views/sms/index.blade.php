@@ -235,32 +235,60 @@
         </form>
     </div>
 
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    @php
+        $rcpRoles = app(\App\Http\Controllers\ScheduleController::class)->recipientRoles()['sms'];
+        $roleOf = fn ($r) => $rcpRoles[$r->id] ?? ($r->scope === 'all' ? 'Other' : ($r->scope === 'region' ? 'Regional Manager' : 'Warehouse Manager'));
+        $smsData = \App\Http\Controllers\ScheduleController::SMS_DATA;
+        $smsSet = \App\Models\SmsSetting::current();
+        $roleList = $recipients->map($roleOf)->unique()->sort()->values();
+    @endphp
+    <style>
+    .rf-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px; background:#f8fafc; border:1px solid #e8edf3; border-radius:10px; }
+    .rf-bar .rf-search { width:260px; } .rf-bar select { width:auto; min-width:150px; text-transform:none !important; }
+    .rf-bar .rf-bulk { margin-left:auto; display:flex; align-items:center; gap:6px; }
+    .rf-role { display:inline-block; font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:20px; background:#eef2ff; color:#3730a3; }
+    .am-get { padding-left:12px; position:relative; } .am-get:before { content:""; position:absolute; left:2px; top:7px; width:5px; height:5px; border-radius:50%; background:#34c38f; }
+    </style>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h6 class="mb-0">Recipients <span class="text-muted fw-normal small">· {{ $recipients->where('active', true)->count() }} / {{ $recipients->count() }} active · changes save instantly</span></h6>
-        <div class="input-group input-group-sm" style="max-width:240px">
-            <span class="input-group-text bg-transparent"><i class="ri-search-line"></i></span>
+    </div>
+    <div class="rf-bar mb-3">
+        <div class="input-group input-group-sm rf-search">
+            <span class="input-group-text bg-white"><i class="ri-search-line"></i></span>
             <input type="search" class="form-control" id="rcpSearch" placeholder="Search name, mobile, place">
+        </div>
+        <select class="form-select form-select-sm js-rf" data-f="role">
+            <option value="">All roles</option>@foreach ($roleList as $rl)<option value="{{ strtolower($rl) }}">{{ $rl }}</option>@endforeach
+        </select>
+        <select class="form-select form-select-sm js-rf" data-f="gets">
+            <option value="">Gets anything</option>@foreach ($smsData as $k => $l)<option value="{{ $k }}">{{ \Illuminate\Support\Str::before($l, ' (') }}</option>@endforeach<option value="none">Gets nothing</option>
+        </select>
+        <select class="form-select form-select-sm js-rf" data-f="status">
+            <option value="">Active + inactive</option><option value="1">Active</option><option value="0">Inactive</option>
+        </select>
+        <div class="rf-bulk">
+            <span class="small text-muted"><span id="rcpBulkCount">0</span> selected</span>
+            <button type="button" class="btn btn-sm btn-outline-success js-rbulk" data-action="activate" disabled><i class="ri-checkbox-circle-line"></i> Activate</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary js-rbulk" data-action="deactivate" disabled><i class="ri-forbid-line"></i> Deactivate</button>
+            <button type="button" class="btn btn-sm btn-outline-danger js-rbulk" data-action="delete" disabled><i class="ri-delete-bin-line"></i> Delete</button>
         </div>
     </div>
     <form id="rcpBulkForm" action="{{ route('sms.recipients.bulk') }}" method="POST" class="d-none">@csrf<input type="hidden" name="action"></form>
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <span class="small text-muted"><span id="rcpBulkCount">0</span> selected</span>
-        <button type="button" class="btn btn-sm btn-outline-success js-rbulk" data-action="activate" disabled><i class="ri-checkbox-circle-line"></i> Activate</button>
-        <button type="button" class="btn btn-sm btn-outline-secondary js-rbulk" data-action="deactivate" disabled><i class="ri-forbid-line"></i> Deactivate</button>
-        <button type="button" class="btn btn-sm btn-outline-danger js-rbulk" data-action="delete" disabled><i class="ri-delete-bin-line"></i> Delete</button>
-    </div>
     <div class="table-responsive border rounded">
         <table class="table sms-table align-middle mb-0">
             <thead class="table-light"><tr>
                 <th class="ps-3" style="width:1%"><input type="checkbox" class="form-check-input" id="rcpCheckAll" title="Select all"></th>
                 <th style="min-width:200px">Recipient</th>
-                <th style="min-width:200px">Type</th>
+                <th style="min-width:180px">Role / place</th>
+                <th style="min-width:300px">What they get</th>
                 <th class="text-center">Active</th>
                 <th></th>
             </tr></thead>
             <tbody>
             @forelse ($recipients as $r)
-                <tr class="{{ $r->active ? '' : 'opacity-50' }}" data-search="{{ strtolower($r->name . ' ' . $r->phone . ' ' . $r->scopeText()) }}">
+                @php $rTypes = $r->types(); @endphp
+                <tr class="{{ $r->active ? '' : 'opacity-50' }}" data-search="{{ strtolower($r->name . ' ' . $r->phone . ' ' . $r->scopeText()) }}"
+                    data-role="{{ strtolower($roleOf($r)) }}" data-gets="{{ $rTypes ? ' ' . implode(' ', $rTypes) . ' ' : 'none' }}" data-status="{{ $r->active ? 1 : 0 }}">
                     <td class="ps-3"><input type="checkbox" class="form-check-input js-rcheck" value="{{ $r->id }}"></td>
                     <td>
                         <div class="d-flex align-items-center gap-2">
@@ -276,10 +304,16 @@
                         </div>
                     </td>
                     <td class="small">
-                        @if ($r->scope === 'all')<span class="badge bg-primary-subtle text-primary">All warehouses</span>
-                        @elseif ($r->scope === 'region')<span class="badge bg-info-subtle text-info-emphasis">Regional Manager</span>
-                        @else<span class="badge bg-warning-subtle text-warning-emphasis">Warehouse Manager</span>@endif
-                        @if ($r->scope !== 'all')<div class="text-muted mt-1">{{ $r->scopeText() }}</div>@endif
+                        <span class="rf-role">{{ $roleOf($r) }}</span>
+                        <div class="text-muted mt-1">{{ \Illuminate\Support\Str::limit($r->scopeText(), 60) }}</div>
+                    </td>
+                    <td class="small">
+                        @if ($rTypes)
+                            <span class="badge bg-success-subtle text-success">Instant</span> <span class="text-muted">as soon as the alert comes</span>
+                            @foreach ($rTypes as $t)<div class="am-get">{{ $smsData[$t] ?? $t }} <span class="text-muted">· {{ $smsSet->windowText($t) }}</span></div>@endforeach
+                        @else
+                            <span class="text-muted">Nothing — set it on Schedule → What actually goes</span>
+                        @endif
                     </td>
                     <td class="text-center">
                         <form method="POST" action="{{ route('sms.recipients.update', $r) }}" class="m-0">@csrf<input type="hidden" name="toggle" value="active">
@@ -294,9 +328,9 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="{{ count($types) + 5 }}" class="text-center text-muted py-5"><i class="ri-user-add-line fs-2 d-block mb-2"></i>No recipients yet. Add the first one above.</td></tr>
+                <tr><td colspan="6" class="text-center text-muted py-5"><i class="ri-user-add-line fs-2 d-block mb-2"></i>No recipients yet. Add them on Schedule → What actually goes (Add row).</td></tr>
             @endforelse
-            <tr id="rcpNoMatch" hidden><td colspan="{{ count($types) + 5 }}" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
+            <tr id="rcpNoMatch" hidden><td colspan="6" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
             </tbody>
         </table>
     </div>
@@ -459,12 +493,19 @@ function selectAllOpts(id, on) {
             document.getElementById('rcpBulkCount').textContent = n;
             document.querySelectorAll('.js-rbulk').forEach(b => b.disabled = !n);
         };
-        document.getElementById('rcpSearch').addEventListener('input', function () {
-            const q = this.value.toLowerCase(); let shown = 0;
-            rows.forEach(tr => { const ok = tr.dataset.search.includes(q); tr.hidden = !ok; if (!ok) tr.querySelector('.js-rcheck').checked = false; shown += ok; });
+        const rcpFilter = () => {
+            const q = document.getElementById('rcpSearch').value.toLowerCase(), f = {}; let shown = 0;
+            document.querySelectorAll('.js-rf').forEach(x => f[x.dataset.f] = x.value);
+            rows.forEach(tr => {
+                const ok = tr.dataset.search.includes(q) && (!f.role || tr.dataset.role === f.role) && (!f.status || tr.dataset.status === f.status)
+                    && (!f.gets || (f.gets === 'none' ? tr.dataset.gets === 'none' : tr.dataset.gets.includes(' ' + f.gets + ' ')));
+                tr.hidden = !ok; if (!ok) tr.querySelector('.js-rcheck').checked = false; shown += ok;
+            });
             document.getElementById('rcpNoMatch').hidden = shown > 0 || !rows.length;
             syncBulk();
-        });
+        };
+        document.getElementById('rcpSearch').addEventListener('input', rcpFilter);
+        document.querySelectorAll('.js-rf').forEach(x => x.addEventListener('change', rcpFilter));
         document.getElementById('rcpCheckAll').addEventListener('change', function () {
             rows.forEach(tr => { if (!tr.hidden) tr.querySelector('.js-rcheck').checked = this.checked; }); syncBulk();
         });

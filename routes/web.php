@@ -112,6 +112,10 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
         ->middleware('permission:view_alert_mail_schedule')->name('alert-mails.actual');
     Route::post('/alert-mails/actual/save', [\App\Http\Controllers\ScheduleController::class, 'saveActual'])
         ->middleware('permission:view_alert_mail_schedule')->name('alert-mails.actual.save');
+    Route::post('/alert-mails/actual/apply-plan', [\App\Http\Controllers\ScheduleController::class, 'applyPlan'])
+        ->middleware('permission:view_alert_mail_schedule')->name('alert-mails.actual.apply-plan');
+    Route::post('/alert-mails/actual/clear-many', [\App\Http\Controllers\ScheduleController::class, 'clearActualMany'])
+        ->middleware('permission:view_alert_mail_schedule')->name('alert-mails.actual.clear-many');
     Route::post('/alert-mails/actual/clear', [\App\Http\Controllers\ScheduleController::class, 'clearActual'])
         ->middleware('permission:view_alert_mail_schedule')->name('alert-mails.actual.clear');
     Route::middleware('permission:manage_schedule_plan')->group(function () {

@@ -96,6 +96,7 @@ class AlertMailRecipient extends Model
         'warehouse_ids' => 'array',
         'region_names'  => 'array',
         'days'          => 'array',
+        'month_dates'   => 'array',
         'report_times'  => 'array',
         'offline_times' => 'array',
         'report_days'   => 'integer',
@@ -118,9 +119,40 @@ class AlertMailRecipient extends Model
         return $days ?: array_keys(self::DAYS);
     }
 
+    /** @return int[] dates of the month (1-31) for the scheduled reports; [] = use the week days */
+    public function monthDates(): array
+    {
+        $d = array_values(array_unique(array_filter(array_map('intval', $this->month_dates ?? []), fn ($x) => $x >= 1 && $x <= 31)));
+        sort($d);
+
+        return $d;
+    }
+
     public function sendsOn(\DateTimeInterface $at): bool
     {
+        $dates = $this->monthDates();
+        if ($dates) {
+            // A date the month does not have (30 in February) goes on the month's last day.
+            $day = (int) $at->format('j');
+            $last = (int) $at->format('t');
+
+            return in_array($day, $dates, true) || ($day === $last && max($dates) > $last);
+        }
+
         return in_array((int) $at->format('N'), $this->days(), true);
+    }
+
+    /** "Every day" / "Mon, Wed" / "7th, 14th of every month" */
+    public function daysText(): string
+    {
+        if ($dates = $this->monthDates()) {
+            $ord = fn ($n) => $n . (($n % 100 >= 11 && $n % 100 <= 13) ? 'th' : ([1 => 'st', 2 => 'nd', 3 => 'rd'][$n % 10] ?? 'th'));
+
+            return implode(', ', array_map($ord, $dates)) . ' of every month';
+        }
+        $days = $this->days();
+
+        return count($days) === 7 ? 'Every day' : implode(', ', array_map(fn ($d) => self::DAYS[$d], $days));
     }
 
     /** @return string[] own send times, or the default ones (alert report and offline report go out together) */
@@ -145,7 +177,7 @@ class AlertMailRecipient extends Model
 
     public function hasOwnSchedule(): bool
     {
-        return !empty($this->days) || !empty($this->report_times) || !empty($this->report_period);
+        return !empty($this->days) || !empty($this->month_dates) || !empty($this->report_times) || !empty($this->report_period);
     }
 
     /** @return string[] alert report sheets this recipient gets: all of them when "Alert Report" is on */
@@ -157,10 +189,7 @@ class AlertMailRecipient extends Model
     /** Short text for the list page, e.g. "Mon, Tue · 10:00, 15:00". */
     public function scheduleSummary(): string
     {
-        $days = $this->days();
-        $dayText = count($days) === 7 ? 'Every day' : implode(', ', array_map(fn ($d) => self::DAYS[$d], $days));
-
-        return $dayText . ' · ' . (implode(', ', $this->reportTimes()) ?: 'no time') . ' · ' . $this->periodText();
+        return $this->daysText() . ' · ' . (implode(', ', $this->reportTimes()) ?: 'no time') . ' · ' . $this->periodText();
     }
 
     /** How much data the alert report covers, e.g. "last 7 days" or "since previous send". */

@@ -84,6 +84,12 @@
 </style>
 
 @include('partials.comm-style')
+<style>
+.rf-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px; background:#f8fafc; border:1px solid #e8edf3; border-radius:10px; }
+.rf-bar .rf-search { width:260px; } .rf-bar select { width:auto; min-width:150px; text-transform:none !important; }
+.rf-bar .rf-bulk { margin-left:auto; display:flex; align-items:center; gap:6px; }
+.rf-role { display:inline-block; font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:20px; background:#eef2ff; color:#3730a3; }
+.am-get{padding-left:12px;position:relative}.am-get:before{content:"";position:absolute;left:2px;top:7px;width:5px;height:5px;border-radius:50%;background:#34c38f}</style>
 <div class="cm-page">
 {{-- Header --}}
 <div class="cm-head mail">
@@ -233,34 +239,61 @@
 
         {{-- ============ VIEW ============ --}}
         <div class="tab-pane fade show active" id="tab-view">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                        <h6 class="mb-0">Recipients <span class="text-muted fw-normal small">· changes save instantly</span></h6>
-                        <div class="input-group input-group-sm" style="max-width: 240px;">
-                            <span class="input-group-text bg-transparent"><i class="ri-search-line"></i></span>
-                            <input type="search" class="form-control" id="recipientSearch" placeholder="Search e-mail or name">
+                        @php
+                            $rcpRoles = app(\App\Http\Controllers\ScheduleController::class)->recipientRoles()['mail'];
+                            $roleOf = fn ($r) => $rcpRoles[$r->id] ?? ($r->seesAll() ? 'Other' : ($r->scope === 'region' ? 'Regional Manager' : 'Warehouse Manager'));
+                            $instantMap = \App\Http\Controllers\ScheduleController::MAIL_INSTANT;
+                            $reportMap = \App\Http\Controllers\ScheduleController::MAIL_REPORTS;
+                            $roleList = $recipients->map($roleOf)->unique()->sort()->values();
+                        @endphp
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <h6 class="mb-0">Recipients <span class="text-muted fw-normal small">· {{ $recipients->count() }} total · changes save instantly</span></h6>
+                    </div>
+                    <div class="rf-bar mb-3">
+                        <div class="input-group input-group-sm rf-search">
+                            <span class="input-group-text bg-white"><i class="ri-search-line"></i></span>
+                            <input type="search" class="form-control" id="recipientSearch" placeholder="Search e-mail, name, place">
+                        </div>
+                        <select class="form-select form-select-sm js-rf" data-f="role">
+                            <option value="">All roles</option>@foreach ($roleList as $rl)<option value="{{ strtolower($rl) }}">{{ $rl }}</option>@endforeach
+                        </select>
+                        <select class="form-select form-select-sm js-rf" data-f="gets">
+                            <option value="">Gets anything</option><option value="instant">Instant mails</option><option value="scheduled">Scheduled reports</option><option value="none">Gets nothing</option>
+                        </select>
+                        <select class="form-select form-select-sm js-rf" data-f="status">
+                            <option value="">Active + inactive</option><option value="1">Active</option><option value="0">Inactive</option>
+                        </select>
+                        <div class="rf-bulk js-bulk-bar">
+                            <span class="small text-muted"><span class="js-bulk-count">0</span> selected</span>
+                            <button type="button" class="btn btn-sm btn-outline-success js-bulk" data-action="activate" disabled><i class="ri-checkbox-circle-line"></i> Activate</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary js-bulk" data-action="deactivate" disabled><i class="ri-forbid-line"></i> Deactivate</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger js-bulk" data-action="delete" disabled><i class="ri-delete-bin-line"></i> Delete</button>
                         </div>
                     </div>
                     <form id="bulkForm" action="{{ route('alert-mail.recipients.bulk') }}" method="POST" class="d-none">@csrf<input type="hidden" name="action"></form>
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2 js-bulk-bar">
-                        <span class="small text-muted"><span class="js-bulk-count">0</span> selected</span>
-                        <button type="button" class="btn btn-sm btn-outline-success js-bulk" data-action="activate" disabled><i class="ri-checkbox-circle-line"></i> Activate</button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary js-bulk" data-action="deactivate" disabled><i class="ri-forbid-line"></i> Deactivate</button>
-                        <button type="button" class="btn btn-sm btn-outline-danger js-bulk" data-action="delete" disabled><i class="ri-delete-bin-line"></i> Delete</button>
-                    </div>
                     <div class="table-responsive border rounded">
                         <table class="table am-table align-middle mb-0">
                             <thead class="table-light">
                                 <tr>
                                     <th class="ps-3" style="width:1%"><input type="checkbox" class="form-check-input js-check-all" title="Select all"></th>
                                     <th style="min-width:220px">Recipient</th>
-                                    <th>Type</th>
+                                    <th>Role / place</th>
+                                    <th style="min-width:300px">What they get</th>
                                     <th class="text-center">Active</th>
                                     <th></th>
                                 </tr>
                             </thead>
                             <tbody>
                             @forelse ($recipients as $r)
-                                <tr class="{{ $r->active ? '' : 'am-inactive' }}" data-search="{{ strtolower($r->email . ' ' . $r->name) }}">
+                                @php
+                                    $inst = array_values(array_filter($instantMap, fn ($k) => (bool) $r->$k, ARRAY_FILTER_USE_KEY));
+                                    $reps = array_values(array_filter($reportMap, fn ($k) => (bool) $r->$k, ARRAY_FILTER_USE_KEY));
+                                    $whNames = $r->scope === 'warehouse' ? $r->warehouseNames() : [];
+                                    $placeTxt = $r->seesAll() ? 'All warehouses' : ($r->scope === 'region' ? implode(', ', $r->region_names ?? []) : implode(', ', $whNames));
+                                    $gets = trim(($inst ? 'instant ' : '') . ($reps ? 'scheduled' : '')) ?: 'none';
+                                @endphp
+                                <tr class="{{ $r->active ? '' : 'am-inactive' }}" data-search="{{ strtolower($r->email . ' ' . $r->name . ' ' . $placeTxt) }}"
+                                    data-role="{{ strtolower($roleOf($r)) }}" data-gets="{{ $gets }}" data-status="{{ $r->active ? 1 : 0 }}">
                                     <td class="ps-3"><input type="checkbox" class="form-check-input js-check" value="{{ $r->id }}"></td>
                                     <td>
                                         <form id="r{{ $r->id }}" action="{{ route('alert-mail.recipients.update', $r) }}" method="POST">@csrf</form>
@@ -273,21 +306,24 @@
                                         </div>
                                     </td>
                                     <td class="small">
-                                        @if ($r->seesAll())
-                                            <span class="badge bg-primary-subtle text-primary">All Data</span>
-                                        @elseif ($r->scope === 'region')
-                                            <span class="badge bg-info-subtle text-info-emphasis">Regional Manager</span>
-                                            <div class="text-muted mt-1">{{ $r->region_names ? implode(', ', $r->region_names) : 'No region — gets no mail' }}</div>
-                                        @else
-                                            @php $whNames = $r->warehouseNames(); @endphp
-                                            <span class="badge bg-warning-subtle text-warning-emphasis">Warehouse Manager</span>
-                                            <div class="text-muted mt-1">{{ $whNames ? implode(', ', $whNames) : 'No warehouse — gets no mail' }}</div>
-                                        @endif
+                                        <span class="rf-role">{{ $roleOf($r) }}</span>
+                                        <div class="text-muted mt-1">{{ $placeTxt !== '' ? \Illuminate\Support\Str::limit($placeTxt, 60) : 'No place — gets no mail' }}</div>
                                         <button type="button" class="btn btn-link btn-sm p-0 js-edit-scope"
                                                 data-action="{{ route('alert-mail.recipients.update', $r) }}"
                                                 data-email="{{ $r->email }}" data-scope="{{ $r->scope ?? 'all' }}"
                                                 data-warehouses='@json($r->warehouse_ids ?? [])'
-                                                data-regions='@json($r->region_names ?? [])'>Edit</button>
+                                                data-regions='@json($r->region_names ?? [])'>Edit place</button>
+                                    </td>
+                                    <td class="small">
+                                        @if ($inst)
+                                            <div class="mb-1"><span class="badge bg-success-subtle text-success">Instant</span> <span class="text-muted">as soon as the alert comes</span>
+                                                @foreach ($inst as $d)<div class="am-get">{{ $d }}</div>@endforeach</div>
+                                        @endif
+                                        @if ($reps)
+                                            <div><span class="badge bg-primary-subtle text-primary">Scheduled</span> <span class="text-muted">{{ $r->scheduleSummary() }}</span>
+                                                @foreach ($reps as $d)<div class="am-get">{{ $d }}</div>@endforeach</div>
+                                        @endif
+                                        @unless ($inst || $reps)<span class="text-muted">Nothing — set it on Schedule → What actually goes</span>@endunless
                                     </td>
                                     <td class="text-center">
                                         <div class="form-check form-switch">
@@ -302,11 +338,11 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="5" class="text-center text-muted py-5">
+                                <tr><td colspan="6" class="text-center text-muted py-5">
                                     <i class="ri-mail-add-line fs-2 d-block mb-2"></i>No recipients yet. Add them on Schedule → What actually goes (Add row).
                                 </td></tr>
                             @endforelse
-                            <tr id="noMatch" hidden><td colspan="{{ count($groups) + 5 }}" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
+                            <tr id="noMatch" hidden><td colspan="6" class="text-center text-muted py-4">No recipient matches your search.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -519,17 +555,23 @@
 
     // ----- recipients search
     var search = document.getElementById('recipientSearch');
-    search && search.addEventListener('input', function () {
-        var q = search.value.trim().toLowerCase(), shown = 0;
+    function filterRecipients() {
+        var q = search ? search.value.trim().toLowerCase() : '', shown = 0, f = {};
+        document.querySelectorAll('.js-rf').forEach(function (s) { f[s.dataset.f] = s.value; });
         document.querySelectorAll('tr[data-search]').forEach(function (tr) {
-            var ok = tr.dataset.search.indexOf(q) !== -1;
+            var ok = tr.dataset.search.indexOf(q) !== -1
+                && (!f.role || tr.dataset.role === f.role)
+                && (!f.status || tr.dataset.status === f.status)
+                && (!f.gets || (f.gets === 'none' ? tr.dataset.gets === 'none' : tr.dataset.gets.indexOf(f.gets) !== -1));
             tr.hidden = !ok; if (ok) shown++;
         });
         document.getElementById('noMatch').hidden = shown > 0 || !document.querySelector('tr[data-search]');
-        // Rows hidden by the search are unselected, so a bulk action only touches what is shown.
+        // Rows hidden by the filter are unselected, so a bulk action only touches what is shown.
         document.querySelectorAll('tr[data-search][hidden] .js-check').forEach(function (cb) { cb.checked = false; });
         syncBulk();
-    });
+    }
+    search && search.addEventListener('input', filterRecipients);
+    document.querySelectorAll('.js-rf').forEach(function (s) { s.addEventListener('change', filterRecipients); });
 
     // ----- bulk select: activate / deactivate / delete
     var checkAll = document.querySelector('.js-check-all');
