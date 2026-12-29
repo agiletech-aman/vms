@@ -39,8 +39,9 @@ Route::get('/warehouses', [DashboardApiController::class, 'getWarehouses']);
 
 
 /**
- * Alert Management counts, warehouse-wise: open / closed per type
- * (fire, rodent, smoke, co2, ph3, nvr, bts, workstation, co2_sensor, ph3_sensor). Optional ?cwc_code=1721; each warehouse row carries its cwc_code
+ * Alert Management counts, warehouse-wise: pending / open / closed per type
+ * (fire, rodent, smoke, frs, co2, ph3, nvr, bts, workstation, co2_sensor, ph3_sensor).
+ * Optional: ?type=fire,co2 &start_date=YYYY-MM-DD &end_date=YYYY-MM-DD &region=NAME &warehouse=WH070|name &cwc_code=1721
  */
 Route::get('/alert-management/counts', [\App\Http\Controllers\AlertManagementController::class, 'counts']);
 

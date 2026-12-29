@@ -69,6 +69,7 @@ return [
             'view_am_frs'             => ['View FRS (unknown face) alerts', $all],
             'view_am_co2'             => ['View CO2 alerts', $all],
             'view_am_ph3'             => ['View PH3 alerts', $all],
+            'view_am_devices'         => ['Open Device Alerts page (then the device types below)', $all],
             'view_am_nvr'             => ['View NVR alerts', $all],
             'view_am_bts'             => ['View BTS alerts', $all],
             'view_am_workstation'     => ['View Workstation alerts', $all],
@@ -81,13 +82,11 @@ return [
             // The role only decides the style: Region Officer adds an RO remark, others the WO remark / action.
             'remark_camera_alerts'      => ['Remark on camera alert', []],
             'auto_close_camera_alerts'  => ['With remark auto close (camera alert)', []],
-            'bulk_remark_camera_alerts' => ['Remark multiple alerts at once (camera alert)', []],
+            'bulk_remark_alerts'        => ['Remark multiple alerts at once (every alert page where the user may remark)', []],
             'act_sensor_alerts'         => ['Remark on CO2 / PH3', []],
             'auto_close_sensor_alerts'  => ['Auto close after remark on CO2 / PH3', []],
-            'bulk_remark_sensor_alerts' => ['Remark multiple CO2 / PH3 alerts at once (RO remark)', []],
             'remark_device_alerts'      => ['Remark on NVR / BTS / Workstation / sensor device alert', []],
             'auto_close_device_alerts'  => ['With remark auto close (NVR / BTS / Workstation / sensor device)', []],
-            'bulk_remark_device_alerts' => ['Remark multiple alerts at once (NVR / BTS / Workstation / sensor device)', []],
         ],
     ],
 

@@ -74,7 +74,7 @@ class AlertManagementController extends Controller
     /**
      * Permission for a remark action on a camera_alerts type: device offline alerts
      * (NVR / BTS / Workstation) have their own set, fire / smoke / rodent the camera set.
-     * @param string $action remark | auto_close | bulk_remark
+     * @param string $action remark | auto_close
      */
     public static function permFor(?string $type, string $action): string
     {
@@ -97,6 +97,10 @@ class AlertManagementController extends Controller
     /** Device types this user may view (view_am_nvr, view_am_bts, ...). */
     public static function allowedDeviceTypes(): array
     {
+        if (!self::can('view_am_devices')) {
+            return []; // the Device Alerts page itself is switched off for this user
+        }
+
         return array_values(array_filter(self::DEVICE_TYPES, fn ($t) => self::can('view_am_' . $t)));
     }
 
@@ -239,12 +243,17 @@ class AlertManagementController extends Controller
             : collect();
 
         $summary = [];
+        $deviceTypes = self::allowedDeviceTypes();
         foreach (self::TYPES as $type => $config) {
             if (in_array($type, self::DEVICE_TYPES, true)) {
                 continue; // counted under "devices"
             }
+            // only the alert pages this user may open
+            if ($type === self::DEVICE_PAGE ? $deviceTypes === [] : !self::can('view_am_' . $type)) {
+                continue;
+            }
             $pending = $type === self::DEVICE_PAGE
-                ? array_sum(array_map(fn ($t) => (int) ($cameraPending[$t] ?? 0), self::DEVICE_TYPES))
+                ? array_sum(array_map(fn ($t) => (int) ($cameraPending[$t] ?? 0), $deviceTypes))
                 : (int) ($cameraPending[$type] ?? $sensorPending[$type] ?? 0);
             $summary[$type] = $config + ['pending' => $pending];
         }
@@ -271,13 +280,62 @@ class AlertManagementController extends Controller
     }
 
     /**
-     * JSON: alert counts warehouse-wise (open / closed per type), like the Alert Management pages.
-     * Open = not closed yet (camera / device: Pending; CO2 / PH3: open or action taken). No "acknowledged".
-     * API (routes/api.php, no login): every warehouse, or ?cwc_code=1721 for one.
+     * JSON: alert counts warehouse-wise per type, like the Alert Management pages.
+     *   pending = no action yet (camera / device: Pending; CO2 / PH3: open)
+     *   open    = not closed yet (pending + acknowledged / action taken)
+     *   closed  = closed;  total = open + closed
+     * API (routes/api.php, no login). Optional filters, all combinable:
+     *   ?type=fire,co2          one or more types (comma separated)
+     *   ?start_date=2026-12-01  alerts created on / after this date (IST, YYYY-MM-DD)
+     *   ?end_date=2026-12-29    alerts created on / before this date (IST, YYYY-MM-DD)
+     *   ?region=AHMEDABAD       warehouses of this region
+     *   ?warehouse=WH070        one warehouse: WH code or warehouse name
+     *   ?cwc_code=1721          one warehouse by its CWC code
      */
     public function counts(Request $request): JsonResponse
     {
+        $types = array_values(array_diff(array_keys(self::TYPES), [self::DEVICE_PAGE]));
+        $v = \Illuminate\Support\Facades\Validator::make($request->query(), [
+            'type'       => ['nullable', 'string', 'max:300'],
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date'   => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+            'region'     => ['nullable', 'string', 'max:100'],
+            'warehouse'  => ['nullable', 'string', 'max:150'],
+            'cwc_code'   => ['nullable', 'string', 'max:30'],
+        ]);
+        if ($v->fails()) {
+            return response()->json(['status' => false, 'message' => $v->errors()->first()], 422);
+        }
+
+        $want = $types;
+        if ($request->filled('type')) {
+            $want = array_values(array_unique(array_filter(array_map('trim', explode(',', strtolower($request->query('type')))))));
+            if ($bad = array_diff($want, $types)) {
+                return response()->json(['status' => false, 'message' => 'Unknown type: ' . implode(', ', $bad) . '. Use: ' . implode(', ', $types)], 422);
+            }
+        }
+        $camTypes = array_values(array_diff($want, ['co2', 'ph3']));
+        $senTypes = array_values(array_intersect($want, ['co2', 'ph3']));
+
+        // Region -> its warehouses' WH codes (same map as the RO pages).
         $codes = null;
+        $region = trim((string) $request->query('region', ''));
+        if ($region !== '') {
+            $codes = DB::table('warehouse_id_maps')->whereRaw('UPPER(TRIM(region_name)) = ?', [strtoupper($region)])
+                ->whereNotNull('location_id')->pluck('location_id')->map(fn ($l) => self::warehouseCode($l))->unique()->values()->all();
+        }
+        $warehouse = trim((string) $request->query('warehouse', ''));
+
+        $tz = 'Asia/Kolkata';
+        $from = $request->filled('start_date') ? \Carbon\Carbon::parse($request->query('start_date'), $tz)->startOfDay()->utc() : null;
+        $to   = $request->filled('end_date') ? \Carbon\Carbon::parse($request->query('end_date'), $tz)->endOfDay()->utc() : null;
+        $filter = function ($q) use ($codes, $warehouse, $from, $to) {
+            $q = self::scoped($q, $codes);
+            if ($warehouse !== '') {
+                $q->where(fn ($w) => $w->where('warehouse_code', $warehouse)->orWhereRaw('UPPER(TRIM(warehouse_name)) = ?', [strtoupper($warehouse)]));
+            }
+            return $q->when($from, fn ($x) => $x->where('created_at', '>=', $from))->when($to, fn ($x) => $x->where('created_at', '<=', $to));
+        };
 
         // Alerts store the WH code. CWC code: WH code map (sensor feed / NMS + warehouse_id_maps), then an
         // unmapped sensor device alert's own "CWC-<code>", then the warehouse name in the NMS list.
@@ -291,23 +349,24 @@ class AlertManagementController extends Controller
         $cwc = $request->query('cwc_code');
         $cwc = is_string($cwc) && trim($cwc) !== '' ? strtoupper(trim($cwc)) : null;
 
-        $camera = self::scoped(CameraAlert::query(), $codes)
-            ->whereIn('type', ['fire', 'smoke', 'rodent', 'frs', ...self::DEVICE_TYPES])
+        $camera = $camTypes === [] || $codes === [] ? collect() : $filter(CameraAlert::query())
+            ->whereIn('type', $camTypes)
             ->groupBy('warehouse_code', 'type')
             ->selectRaw('warehouse_code, max(warehouse_name) as warehouse_name, type,
-                sum(status <> ?) as open, sum(status = ?) as closed', [CameraAlert::STATUS_CLOSED, CameraAlert::STATUS_CLOSED])
+                sum(status = ?) as pending, sum(status <> ?) as open, sum(status = ?) as closed',
+                [CameraAlert::STATUS_PENDING, CameraAlert::STATUS_CLOSED, CameraAlert::STATUS_CLOSED])
             ->get();
 
-        $sensor = self::scoped(SensorAlert::query(), $codes)
-            ->whereIn('device_type', [SensorAlert::TYPE_CO2, SensorAlert::TYPE_PH3])
+        $sensor = $senTypes === [] || $codes === [] ? collect() : $filter(SensorAlert::query())
+            ->whereIn('device_type', $senTypes)
             ->groupBy('warehouse_code', 'device_type')
             ->selectRaw('warehouse_code, max(warehouse_name) as warehouse_name, device_type as type,
-                sum(status <> ?) as open, sum(status = ?) as closed', [SensorAlert::STATUS_CLOSED, SensorAlert::STATUS_CLOSED])
+                sum(status = ?) as pending, sum(status <> ?) as open, sum(status = ?) as closed',
+                [SensorAlert::STATUS_OPEN, SensorAlert::STATUS_CLOSED, SensorAlert::STATUS_CLOSED])
             ->get();
 
-        $zero = fn () => ['open' => 0, 'closed' => 0, 'total' => 0];
-        $types = array_values(array_diff(array_keys(self::TYPES), [self::DEVICE_PAGE]));
-        $byType = array_fill_keys($types, $zero());
+        $zero = fn () => ['pending' => 0, 'open' => 0, 'closed' => 0, 'total' => 0];
+        $byType = array_fill_keys($want, $zero());
         $total = $zero();
         $warehouses = [];
 
@@ -316,16 +375,16 @@ class AlertManagementController extends Controller
             if ($cwc !== null && strtoupper((string) $rowCwc) !== $cwc) {
                 continue;
             }
-            $c = ['open' => (int) $row->open, 'closed' => (int) $row->closed];
+            $c = ['pending' => (int) $row->pending, 'open' => (int) $row->open, 'closed' => (int) $row->closed];
             $c['total'] = $c['open'] + $c['closed'];
             $wh = &$warehouses[$row->warehouse_code];
-            $wh ??= ['cwc_code' => $rowCwc, 'warehouse_name' => null, 'total' => $zero(), 'types' => []];
+            $wh ??= ['cwc_code' => $rowCwc, 'warehouse_code' => $row->warehouse_code, 'warehouse_name' => null, 'total' => $zero(), 'types' => []];
             $wh['warehouse_name'] ??= $row->warehouse_name;
             $wh['types'][$row->type] = $c;
-            foreach ($c as $k => $v) {
-                $wh['total'][$k] += $v;
-                $byType[$row->type][$k] += $v;
-                $total[$k] += $v;
+            foreach ($c as $k => $n) {
+                $wh['total'][$k] += $n;
+                $byType[$row->type][$k] += $n;
+                $total[$k] += $n;
             }
             unset($wh);
         }
@@ -340,12 +399,20 @@ class AlertManagementController extends Controller
             ->values();
 
         return response()->json([
-            'status'         => true,
-            'cwc_code'       => $cwc,
-            'total'          => $total,
-            'by_type'        => $byType,
+            'status'          => true,
+            'filters'         => [
+                'type'       => $request->filled('type') ? $want : null,
+                'start_date' => $request->query('start_date'),
+                'end_date'   => $request->query('end_date'),
+                'region'     => $region !== '' ? $region : null,
+                'warehouse'  => $warehouse !== '' ? $warehouse : null,
+                'cwc_code'   => $cwc,
+            ],
+            'cwc_code'        => $cwc,
+            'total'           => $total,
+            'by_type'         => $byType,
             'warehouse_count' => $warehouses->count(),
-            'warehouses'     => $warehouses,
+            'warehouses'      => $warehouses,
         ]);
     }
 
@@ -720,7 +787,7 @@ class AlertManagementController extends Controller
             return response()->json(['message' => 'Use the Remark button on each CO2 / PH3 alert.'], 422);
         }
         $ids = array_values(array_unique($data['ids']));
-        if (count($ids) > 1 && !self::can($camera ? self::permFor($data['type'] ?? null, 'bulk_remark') : 'bulk_remark_sensor_alerts')) {
+        if (count($ids) > 1 && !self::can('bulk_remark_alerts')) {
             return response()->json(['message' => 'You are not allowed to remark on multiple alerts at once.'], 403);
         }
 
@@ -820,7 +887,7 @@ class AlertManagementController extends Controller
             'canAct'      => $can && !$ro,                         // WO remark (camera) / Take Action (sensor)
             'canRoRemark' => $can && $ro,                          // RO remark
             // CO2 / PH3: only the RO remark can go on many alerts at once (the WO one is Take Action per alert)
-            'canBulk'     => $can && ($camera ? self::can(self::permFor($type, 'bulk_remark')) : ($ro && self::can('bulk_remark_sensor_alerts'))),
+            'canBulk'     => $can && ($camera || $ro) && self::can('bulk_remark_alerts'),
             'remarkStyle' => $ro ? 'ro' : 'wo',
         ];
     }

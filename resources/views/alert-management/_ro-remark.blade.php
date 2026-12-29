@@ -1,5 +1,5 @@
 {{--
-    Remark modal for one alert (RO) or many selected alerts (bulk, needs bulk_remark_camera_alerts).
+    Remark modal for one alert (RO) or many selected alerts (bulk, needs bulk_remark_alerts).
     Region Officer → RO remark options; others → the alert type's WO remark options (fire / smoke / rodent).
 --}}
 @if($canRoRemark || $canBulk)
