@@ -523,29 +523,22 @@ class AlertManagementController extends Controller
             return $s === 'closed' ? 'closed' : (in_array($s, ['pending', 'open'], true) ? 'pending' : 'open');
         };
 
+        // WH code -> regional office, one query
+        $regionOf = DB::table('warehouse_id_maps')->whereNotNull('location_id')->whereNotNull('region_name')
+            ->get(['location_id', 'region_name'])
+            ->mapWithKeys(fn ($m) => [self::warehouseCode($m->location_id) => ucwords(strtolower(trim($m->region_name)))])->all();
+
         $data = $rows->map(fn ($r) => [
-            'id'             => (int) $r->id,
-            'source'         => $r->src,
-            'type'           => $r->type,
-            'type_title'     => self::TYPES[$r->type]['title'] ?? $r->type,
-            'status'         => $state($r),
-            'raw_status'     => $r->status,
-            'cwc_code'       => $cwcOf($r->warehouse_code, $r->warehouse_name),
-            'warehouse_code' => $r->warehouse_code,
-            'warehouse_name' => $r->warehouse_name,
-            'device'         => $r->device_label,
-            'level'          => $r->level,
-            'reading'        => $r->src === 'sensor' ? ['start' => $r->start_reading, 'max' => $r->max_reading, 'last' => $r->last_reading] : null,
-            'confidence'     => $r->confidence,
-            'occurrences'    => $r->occurrences !== null ? (int) $r->occurrences : null,
-            'started_at'     => $iso($r->started_at),
-            'last_seen_at'   => $iso($r->last_seen_at),
-            'wm_remark'      => $r->remark,
-            'wm_remark_at'   => $iso($r->remark_at),
-            'ro_remark'      => $r->ro_remark,
-            'ro_remark_at'   => $iso($r->ro_remark_at),
-            'closed_at'      => $iso($r->closed_at),
-            'created_at'     => $iso($r->created_at),
+            'id'              => (int) $r->id,
+            'triggered_at'    => $iso($r->started_at ?: $r->created_at),
+            'warehouse'       => $r->warehouse_name,
+            'warehouse_code'  => $r->warehouse_code,
+            'cwc_code'        => $cwcOf($r->warehouse_code, $r->warehouse_name),
+            'regional_office' => $regionOf[strtoupper((string) $r->warehouse_code)] ?? null,
+            'type'            => $r->type,
+            'type_title'      => self::TYPES[$r->type]['title'] ?? $r->type,
+            'details'         => $r->device_label,
+            'status'          => $state($r),
         ])->values();
 
         return response()->json([
