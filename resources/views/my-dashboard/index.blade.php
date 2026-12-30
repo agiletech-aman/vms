@@ -55,9 +55,9 @@
     @if($alerts)
         <div class="am-stats">
             <div class="am-stat"><div class="label">Pending alerts</div><div class="value text-danger">{{ number_format($summary['open']) }}</div></div>
-            <div class="am-stat"><div class="label">New today</div><div class="value">{{ number_format($summary['today']) }}</div></div>
+            <div class="am-stat"><div class="label">Today's alerts</div><div class="value">{{ number_format($summary['today']) }}</div></div>
             <div class="am-stat"><div class="label">Closed</div><div class="value text-success">{{ number_format($summary['closed']) }}</div></div>
-            <div class="am-stat"><div class="label">Alert modules</div><div class="value">{{ count($alerts) }}</div></div>
+            <div class="am-stat"><div class="label">Total alerts</div><div class="value">{{ number_format($summary['open'] + $summary['closed']) }}</div></div>
         </div>
 
         <div class="md-sec"><i class="ri-alarm-warning-line"></i> Alert Management</div>
@@ -75,19 +75,6 @@
         </div>
     @endif
 
-    @if($modules)
-        <div class="md-sec"><i class="ri-apps-line"></i> Modules</div>
-        <div class="md-grid">
-            @foreach($modules as $m)
-            <a class="md-card" href="{{ $m['url'] }}" style="--c: {{ $m['color'] }}; animation-delay: {{ $loop->index * .04 }}s">
-                <div class="md-top mb-0">
-                    <div class="md-top-l"><span class="md-ic"><i class="{{ $m['icon'] }}"></i></span><span class="md-nm">{{ $m['label'] }}<small>{{ $m['desc'] ?? 'Open module' }}</small></span></div>
-                    <i class="ri-arrow-right-s-line md-arrow"></i>
-                </div>
-            </a>
-            @endforeach
-        </div>
-    @endif
 
     @if($latest->isNotEmpty())
         <div class="am-table-card">
