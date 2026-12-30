@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CameraAlert;
 use App\Models\SensorAlert;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -90,6 +91,38 @@ class MyDashboardController extends Controller
         $camTypes = array_values(array_diff($types, ['co2', 'ph3']));
         $senTypes = array_values(array_intersect($types, ['co2', 'ph3']));
         $counts = [];
+        $coverage = [];
+        $regionByWarehouse = [];
+        $accessibleRegions = [];
+
+        if ($codes === null) {
+            DB::table('warehouse_id_maps')
+                ->whereNotNull('location_id')
+                ->whereNotNull('region_name')
+                ->get(['location_id', 'region_name'])
+                ->each(function ($row) use (&$regionByWarehouse, &$accessibleRegions) {
+                    $warehouseCode = 'WH' . str_pad((string) $row->location_id, 3, '0', STR_PAD_LEFT);
+                    $regionName = trim($row->region_name);
+                    if ($regionName === '') {
+                        return;
+                    }
+                    $key = strtoupper($regionName);
+                    $regionByWarehouse[$warehouseCode][$key] = $regionName;
+                    $accessibleRegions[$key] = true;
+                });
+        }
+        $showRegionCoverage = count($accessibleRegions) > 1;
+
+        $recordCoverage = function ($rows) use (&$coverage, $regionByWarehouse, $showRegionCoverage) {
+            foreach ($rows as $row) {
+                $coverage[$row->type]['warehouses'][$row->warehouse_code] = true;
+                if ($showRegionCoverage) {
+                    foreach ($regionByWarehouse[$row->warehouse_code] ?? [] as $regionKey => $regionName) {
+                        $coverage[$row->type]['regions'][$regionKey] = $regionName;
+                    }
+                }
+            }
+        };
 
         if ($camTypes && $codes !== []) {
             $scope(CameraAlert::query())->whereIn('type', $camTypes)->groupBy('type')
@@ -97,6 +130,9 @@ class MyDashboardController extends Controller
                 ->selectRaw('type, sum(status <> ?) as open, sum(status = ?) as closed, count(*) as period_count',
                     [CameraAlert::STATUS_CLOSED, CameraAlert::STATUS_CLOSED])
                 ->get()->each(function ($r) use (&$counts) { $counts[$r->type] = $r->only(['open', 'closed', 'period_count']); });
+            $recordCoverage($scope(CameraAlert::query())->whereIn('type', $camTypes)
+                ->when($rangeStart, fn ($query) => $query->where('created_at', '>=', $rangeStart))
+                ->select('type', 'warehouse_code')->distinct()->get());
         }
         if ($senTypes && $codes !== []) {
             $scope(SensorAlert::query())->whereIn('device_type', $senTypes)->groupBy('device_type')
@@ -104,6 +140,9 @@ class MyDashboardController extends Controller
                 ->selectRaw('device_type as type, sum(status <> ?) as open, sum(status = ?) as closed, count(*) as period_count',
                     [SensorAlert::STATUS_CLOSED, SensorAlert::STATUS_CLOSED])
                 ->get()->each(function ($r) use (&$counts) { $counts[$r->type] = $r->only(['open', 'closed', 'period_count']); });
+            $recordCoverage($scope(SensorAlert::query())->whereIn('device_type', $senTypes)
+                ->when($rangeStart, fn ($query) => $query->where('created_at', '>=', $rangeStart))
+                ->selectRaw('device_type as type, warehouse_code')->distinct()->get());
         }
 
         $deviceTypes = AlertManagementController::DEVICE_TYPES;
@@ -111,9 +150,13 @@ class MyDashboardController extends Controller
         foreach ($types as $t) {
             [$label, $icon, $color] = self::ALERT_TYPES[$t];
             $c = $counts[$t] ?? [];
+            $coveredWarehouses = $coverage[$t]['warehouses'] ?? [];
+            $coveredRegions = $coverage[$t]['regions'] ?? [];
             $alerts[] = [
                 'type' => $t, 'label' => $label, 'icon' => $icon, 'color' => $color,
                 'open' => (int) ($c['open'] ?? 0), 'closed' => (int) ($c['closed'] ?? 0), 'period_count' => (int) ($c['period_count'] ?? 0),
+                'warehouse_count' => count($coveredWarehouses), 'region_count' => count($coveredRegions),
+                'region_names' => array_values($coveredRegions),
                 'url'  => $canOpenAm
                     ? (in_array($t, $deviceTypes, true)
                         ? route('alert.management', [AlertManagementController::DEVICE_PAGE, 'device' => $t])
@@ -150,6 +193,7 @@ class MyDashboardController extends Controller
             'period' => $period,
             'periodOptions' => $periodOptions,
             'periodDescription' => $periodDescription,
+            'showRegionCoverage' => $showRegionCoverage,
             'labels'  => array_map(fn ($v) => $v[0], self::ALERT_TYPES),
             'noScope' => $types && $codes === [],
         ]);

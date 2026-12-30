@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -532,6 +533,38 @@ class SensorAlertManagementTest extends TestCase
         $this->assertStringContainsString('REGION-A', $csv);
         $this->assertStringContainsString('REGION-B', $csv);
         $this->assertStringNotContainsString('OTHER-REGION', $csv);
+    }
+
+    public function test_alert_dashboard_shows_warehouse_and_region_coverage_for_selected_period(): void
+    {
+        config(['alerts.show_from' => null]);
+        DB::table('warehouse_id_maps')->insert([
+            ['nms_id' => 16, 'location_id' => '70', 'region_name' => 'North'],
+            ['nms_id' => 17, 'location_id' => '71', 'region_name' => 'North'],
+            ['nms_id' => 18, 'location_id' => '72', 'region_name' => 'South'],
+        ]);
+        $user = $this->viewer('admin');
+        $user->givePermissionTo(
+            Permission::findOrCreate('view_dashboard', 'web'),
+            Permission::findOrCreate('view_am_co2', 'web')
+        );
+
+        $this->alert('co2', ['sensor_device_id' => 'DASH-TODAY', 'created_at' => now()]);
+        $this->alert('co2', [
+            'sensor_device_id' => 'DASH-3D', 'warehouse_code' => 'WH071',
+            'created_at' => now()->subDays(3), 'status' => 'closed', 'open_key' => null,
+        ]);
+        $this->alert('co2', [
+            'sensor_device_id' => 'DASH-10D', 'warehouse_code' => 'WH072',
+            'created_at' => now()->subDays(10),
+        ]);
+
+        $this->get('/my-dashboard?period=7')->assertOk()
+            ->assertSee('>2</b> warehouses covered', false)
+            ->assertSee('>1</b> region', false);
+        $this->get('/my-dashboard?period=30')->assertOk()
+            ->assertSee('>3</b> warehouses covered', false)
+            ->assertSee('>2</b> regions', false);
     }
 
     public function test_corporate_office_sees_all_warehouses_read_only_and_can_export(): void
