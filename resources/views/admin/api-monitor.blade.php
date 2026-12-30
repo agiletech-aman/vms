@@ -95,7 +95,7 @@
                 <option value="failed">Failed</option><option value="timeout">Timeout</option><option value="none">No calls yet</option>
             </select>
             <input type="search" class="form-control form-control-sm" id="monSearch" placeholder="Search API…" style="width:200px">
-            <button type="button" class="btn btn-sm btn-primary text-nowrap" id="monCallAll" title="Calls every API in this list that has no calls yet, one by one"><i class="ri-play-list-2-line"></i> Call all not called <span class="badge bg-light text-dark" id="monCallAllN">0</span></button>
+            <button type="button" class="btn btn-sm btn-primary text-nowrap" id="monCallAll" title="Calls the APIs not called yet; when every API has been called, calls them all again"><i class="ri-play-list-2-line"></i> <span id="monCallAllT">Call all not called</span> <span class="badge bg-light text-dark" id="monCallAllN">0</span></button>
         </div>
     </div>
     <div class="table-responsive">
@@ -170,6 +170,11 @@
     function pendingList() {
         return rows.filter(r => r.callable && r.state === 'none' && inTab(r, tab));
     }
+    // Not called ones first; when none is left, every callable API in this tab (call again).
+    function callAllList() {
+        const p = pendingList();
+        return p.length ? p : rows.filter(r => r.callable && inTab(r, tab));
+    }
     async function callApi(r) {
         const k = keyOf(r);
         if (calling.has(k)) return;
@@ -187,8 +192,10 @@
 
     function renderRows() {
         ['all', 'dashboard', 'other', 'third'].forEach(t => $('tc-' + t).textContent = rows.filter(r => inTab(r, t)).length);
-        $('monCallAllN').textContent = pendingList().length;
-        $('monCallAll').disabled = callAllRunning || !pendingList().length;
+        const toCall = callAllList();
+        $('monCallAllT').textContent = pendingList().length ? 'Call all not called' : 'Call all again';
+        $('monCallAllN').textContent = toCall.length;
+        $('monCallAll').disabled = callAllRunning || !toCall.length;
         const q = $('monSearch').value.toLowerCase(), st = $('monState').value;
         let list = rows.filter(r => inTab(r, tab)
             && (!q || (r.api + ' ' + (r.service || '')).toLowerCase().includes(q))
@@ -304,7 +311,7 @@
         if (!paused) load();
     });
     $('monCallAll').addEventListener('click', async function () {
-        const list = pendingList();
+        const list = callAllList();
         if (!list.length || !confirm('Call ' + list.length + ' API(s) now? They run one by one (max 3 at a time).')) return;
         callAllRunning = true; renderRows();
         const queue = list.slice();
