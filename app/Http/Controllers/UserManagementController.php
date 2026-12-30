@@ -46,6 +46,34 @@ class UserManagementController extends Controller
         }
         session(['users_per_page' => $perPage]);
 
+        $query = $this->filteredUsers($search, $role, $roleNames, $warehouse, $regionId);
+
+        // Counts per role for the summary cards
+        $roleCounts = [];
+        foreach ($roleNames as $name) {
+            $roleCounts[$name] = User::role($name)->count();
+        }
+
+        return view('admin.users.index', [
+            'users'      => $query->paginate($perPage === 'all' ? max(1, $query->count()) : $perPage)->withQueryString(),
+            'totalUsers' => User::count(),
+            'roleCounts' => $roleCounts,
+            'roleNames'  => $roleNames,
+            'regions'    => Region::orderBy('name')->get(),
+            'filters'    => ['q' => $search, 'role' => $role, 'region_id' => $regionId, 'warehouse_id' => $warehouse?->id],
+            // The same warehouse can be stored twice: offer it once, but keep the selected row
+            'warehouses' => $warehouses->sortBy(fn ($w) => $w->id === $warehouse?->id ? 0 : 1)
+                ->unique(fn ($w) => $this->warehouseKey($w->warehouse) . '|' . $w->region_id)
+                ->sortBy('warehouse', SORT_NATURAL | SORT_FLAG_CASE)->values(),
+            'perPage'    => $perPage,
+            'perPageOptions' => self::PER_PAGE_OPTIONS,
+            'linkedWarehouseIds' => $this->linkedWarehouseIds(),
+        ]);
+    }
+
+    /** Users list with the page filters (search, role, region, warehouse). */
+    private function filteredUsers(string $search, ?string $role, $roleNames, $warehouse, $regionId)
+    {
         $query = User::with('roles', 'region', 'warehouse.region')->orderBy('name');
 
         if ($search !== '') {
@@ -69,27 +97,77 @@ class UserManagementController extends Controller
             });
         }
 
-        // Counts per role for the summary cards
-        $roleCounts = [];
-        foreach ($roleNames as $name) {
-            $roleCounts[$name] = User::role($name)->count();
-        }
+        return $query;
+    }
 
-        return view('admin.users.index', [
-            'users'      => $query->paginate($perPage === 'all' ? max(1, $query->count()) : $perPage)->withQueryString(),
-            'totalUsers' => User::count(),
-            'roleCounts' => $roleCounts,
-            'roleNames'  => $roleNames,
-            'regions'    => Region::orderBy('name')->get(),
-            'filters'    => ['q' => $search, 'role' => $role, 'region_id' => $regionId, 'warehouse_id' => $warehouse?->id],
-            // The same warehouse can be stored twice: offer it once, but keep the selected row
-            'warehouses' => $warehouses->sortBy(fn ($w) => $w->id === $warehouse?->id ? 0 : 1)
-                ->unique(fn ($w) => $this->warehouseKey($w->warehouse) . '|' . $w->region_id)
-                ->sortBy('warehouse', SORT_NATURAL | SORT_FLAG_CASE)->values(),
-            'perPage'    => $perPage,
-            'perPageOptions' => self::PER_PAGE_OPTIONS,
-            'linkedWarehouseIds' => $this->linkedWarehouseIds(),
-        ]);
+    /**
+     * Excel of the users shown with the current filters: one sheet per role.
+     * A user with two roles is on both sheets. No passwords.
+     */
+    public function export(Request $request)
+    {
+        $this->authorizeSuperAdmin();
+
+        $roleNames = Role::orderBy('name')->pluck('name');
+        $regionId  = $request->get('region_id');
+        $warehouse = Warehouse::find((int) $request->get('warehouse_id'));
+        if ($warehouse && $regionId && (string) $warehouse->region_id !== (string) $regionId) {
+            $warehouse = null;
+        }
+        $users = $this->filteredUsers(trim((string) $request->get('q', '')), $request->get('role'), $roleNames, $warehouse, $regionId)->get();
+
+        $labels = \App\Http\Controllers\ScheduleController::ROLE_NAMES ?? [];
+        $label  = fn ($r) => $labels[$r] ?? ucwords(str_replace('_', ' ', $r));
+
+        $groups = [];
+        foreach ($users as $u) {
+            $names = $u->roles->pluck('name')->all() ?: ['no_role'];
+            foreach ($names as $r) {
+                $groups[$r][] = $u;
+            }
+        }
+        ksort($groups);
+
+        $book = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $book->removeSheetByIndex(0);
+        $used = [];
+        foreach ($groups as $r => $list) {
+            $title = mb_substr(preg_replace('/[\\\\\/\?\*\[\]:]/', ' ', $r === 'no_role' ? 'No role' : $label($r)), 0, 31);
+            while (isset($used[strtolower($title)])) {
+                $title = mb_substr($title, 0, 28) . ' ' . count($used);
+            }
+            $used[strtolower($title)] = true;
+
+            $sheet = $book->createSheet()->setTitle($title);
+            $rows = [['#', 'Name', 'Email', 'Mobile', 'Role', 'Warehouse', 'Region', 'Created']];
+            foreach ($list as $i => $u) {
+                $wh = $u->warehouse->warehouse ?? null;
+                $rg = $u->warehouse->region->name ?? $u->region->name ?? null;
+                $rows[] = [
+                    $i + 1, $u->name, $u->email, (string) ($u->mobile ?? ''),
+                    $u->roles->pluck('name')->map($label)->implode(', ') ?: 'No role',
+                    $wh ?? ($u->hasRole('warehouse_officer') ? '' : ($rg ? '' : 'All warehouses')),
+                    $rg ?? '',
+                    $u->created_at?->timezone('Asia/Kolkata')->format('d M Y'),
+                ];
+            }
+            $sheet->fromArray($rows, null, 'A1', true);
+            $sheet->getStyle('D2:D' . count($rows))->getNumberFormat()->setFormatCode('@');
+            $sheet->getStyle('A1:H1')->getFont()->setBold(true);
+            $sheet->freezePane('A2');
+            foreach (range('A', 'H') as $c) {
+                $sheet->getColumnDimension($c)->setAutoSize(true);
+            }
+        }
+        if ($book->getSheetCount() === 0) {
+            $book->createSheet()->setTitle('Users')->fromArray([['No users for these filters']]);
+        }
+        $book->setActiveSheetIndex(0);
+
+        $file = 'users-' . now('Asia/Kolkata')->format('Y-m-d') . '.xlsx';
+        return response()->streamDownload(function () use ($book) {
+            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save('php://output');
+        }, $file, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
     /**
