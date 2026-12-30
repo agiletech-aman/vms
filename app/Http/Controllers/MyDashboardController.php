@@ -19,8 +19,8 @@ class MyDashboardController extends Controller
         'smoke'       => ['Smoke',       'ri-mist-line',          '#475569'],
         'rodent'      => ['Rodent',      'ri-bug-line',           '#d97706'],
         'frs'         => ['FRS (Unknown face)', 'ri-user-unfollow-line', '#0f766e'],
-        'co2'         => ['CO2',         'ri-cloud-line',         '#0891b2'],
-        'ph3'         => ['PH3',         'ri-flask-line',         '#7c3aed'],
+        'co2'         => ['CO2 Alert',   'ri-cloud-line',         '#0891b2'],
+        'ph3'         => ['PH3 Alert',   'ri-flask-line',         '#7c3aed'],
         'nvr'         => ['NVR offline', 'ri-hard-drive-2-line',  '#2563eb'],
         'bts'         => ['BTS offline', 'ri-base-station-line',  '#059669'],
         'workstation' => ['Workstation offline', 'ri-computer-line', '#9333ea'],
@@ -66,7 +66,26 @@ class MyDashboardController extends Controller
             AlertManagementController::sinceStartDate($query);
             return $codes === null ? $query : $query->whereIn('warehouse_code', $codes);
         };
-        $today = now('Asia/Kolkata')->startOfDay()->utc();
+        $periodOptions = [
+            'today' => 'Today',
+            '7' => '7 days',
+            '15' => '15 days',
+            '30' => '30 days',
+            'all' => 'All',
+        ];
+        $period = is_string(request()->query('period')) && isset($periodOptions[request()->query('period')])
+            ? request()->query('period')
+            : 'today';
+        $periodDescription = [
+            'today' => 'today',
+            '7' => 'last 7 days',
+            '15' => 'last 15 days',
+            '30' => 'last 30 days',
+            'all' => 'overall',
+        ][$period];
+        $rangeStart = $period === 'all'
+            ? null
+            : now('Asia/Kolkata')->startOfDay()->subDays(($period === 'today' ? 1 : (int) $period) - 1)->utc();
 
         $camTypes = array_values(array_diff($types, ['co2', 'ph3']));
         $senTypes = array_values(array_intersect($types, ['co2', 'ph3']));
@@ -74,15 +93,17 @@ class MyDashboardController extends Controller
 
         if ($camTypes && $codes !== []) {
             $scope(CameraAlert::query())->whereIn('type', $camTypes)->groupBy('type')
-                ->selectRaw('type, sum(status <> ?) as open, sum(status = ?) as closed, sum(created_at >= ?) as today',
-                    [CameraAlert::STATUS_CLOSED, CameraAlert::STATUS_CLOSED, $today])
-                ->get()->each(function ($r) use (&$counts) { $counts[$r->type] = $r->only(['open', 'closed', 'today']); });
+                ->when($rangeStart, fn ($query) => $query->where('created_at', '>=', $rangeStart))
+                ->selectRaw('type, sum(status <> ?) as open, sum(status = ?) as closed, count(*) as period_count',
+                    [CameraAlert::STATUS_CLOSED, CameraAlert::STATUS_CLOSED])
+                ->get()->each(function ($r) use (&$counts) { $counts[$r->type] = $r->only(['open', 'closed', 'period_count']); });
         }
         if ($senTypes && $codes !== []) {
             $scope(SensorAlert::query())->whereIn('device_type', $senTypes)->groupBy('device_type')
-                ->selectRaw('device_type as type, sum(status <> ?) as open, sum(status = ?) as closed, sum(created_at >= ?) as today',
-                    [SensorAlert::STATUS_CLOSED, SensorAlert::STATUS_CLOSED, $today])
-                ->get()->each(function ($r) use (&$counts) { $counts[$r->type] = $r->only(['open', 'closed', 'today']); });
+                ->when($rangeStart, fn ($query) => $query->where('created_at', '>=', $rangeStart))
+                ->selectRaw('device_type as type, sum(status <> ?) as open, sum(status = ?) as closed, count(*) as period_count',
+                    [SensorAlert::STATUS_CLOSED, SensorAlert::STATUS_CLOSED])
+                ->get()->each(function ($r) use (&$counts) { $counts[$r->type] = $r->only(['open', 'closed', 'period_count']); });
         }
 
         $deviceTypes = AlertManagementController::DEVICE_TYPES;
@@ -92,7 +113,7 @@ class MyDashboardController extends Controller
             $c = $counts[$t] ?? [];
             $alerts[] = [
                 'type' => $t, 'label' => $label, 'icon' => $icon, 'color' => $color,
-                'open' => (int) ($c['open'] ?? 0), 'closed' => (int) ($c['closed'] ?? 0), 'today' => (int) ($c['today'] ?? 0),
+                'open' => (int) ($c['open'] ?? 0), 'closed' => (int) ($c['closed'] ?? 0), 'period_count' => (int) ($c['period_count'] ?? 0),
                 'url'  => $canOpenAm
                     ? (in_array($t, $deviceTypes, true)
                         ? route('alert.management', [AlertManagementController::DEVICE_PAGE, 'device' => $t])
@@ -102,7 +123,9 @@ class MyDashboardController extends Controller
         }
 
         $latest = $camTypes && $codes !== []
-            ? $scope(CameraAlert::query())->whereIn('type', $camTypes)->latest('id')->limit(10)
+            ? $scope(CameraAlert::query())->whereIn('type', $camTypes)
+                ->when($rangeStart, fn ($query) => $query->where('created_at', '>=', $rangeStart))
+                ->latest('id')->limit(10)
                 ->get(['id', 'type', 'warehouse_name', 'warehouse_code', 'device_label', 'status', 'first_seen_at'])
             : collect();
 
@@ -115,7 +138,7 @@ class MyDashboardController extends Controller
 
         $summary = [
             'open'   => array_sum(array_column($alerts, 'open')),
-            'today'  => array_sum(array_column($alerts, 'today')),
+            'period' => array_sum(array_column($alerts, 'period_count')),
             'closed' => array_sum(array_column($alerts, 'closed')),
         ];
 
@@ -124,6 +147,9 @@ class MyDashboardController extends Controller
             'latest'  => $latest,
             'modules' => $modules,
             'summary' => $summary,
+            'period' => $period,
+            'periodOptions' => $periodOptions,
+            'periodDescription' => $periodDescription,
             'labels'  => array_map(fn ($v) => $v[0], self::ALERT_TYPES),
             'noScope' => $types && $codes === [],
         ]);
