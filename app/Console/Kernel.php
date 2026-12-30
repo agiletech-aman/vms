@@ -24,6 +24,7 @@ class Kernel extends ConsoleKernel
         Commands\SmsUnknownFaces::class,
         Commands\SmsFrsReport::class,
         Commands\SyncFrsAlerts::class,
+        Commands\BackfillCameraAlerts::class,
     ];
     
     protected function schedule(Schedule $schedule): void

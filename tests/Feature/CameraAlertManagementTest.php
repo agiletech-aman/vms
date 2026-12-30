@@ -6,6 +6,7 @@ use App\Http\Controllers\AlertManagementController;
 use App\Models\CameraAlert;
 use App\Models\User;
 use App\Services\AlertMail\AlertMailService;
+use App\Services\AlertFeedReader;
 use App\Services\CameraAlertSyncService;
 use App\Services\Sms\AlertSmsService;
 use Carbon\Carbon;
@@ -62,7 +63,15 @@ class CameraAlertManagementTest extends TestCase
             parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
             $rows = array_values(array_filter(
                 $this->rows,
-                fn ($row) => $row['detection_type'] === ($query['detection_type'] ?? '')
+                function ($row) use ($query) {
+                    if ($row['detection_type'] !== ($query['detection_type'] ?? '')) {
+                        return false;
+                    }
+                    $date = Carbon::parse($row['detected_at'], AlertFeedReader::FEED_TZ)->toDateString();
+
+                    return (!isset($query['from_date']) || $date >= $query['from_date'])
+                        && (!isset($query['to_date']) || $date <= $query['to_date']);
+                }
             ));
 
             return Http::response(['data' => $rows, 'pagination' => ['total' => count($rows), 'last_page' => 1]]);
@@ -109,6 +118,7 @@ class CameraAlertManagementTest extends TestCase
     public function test_sync_command_is_registered_so_the_scheduler_can_run_it(): void
     {
         $this->assertArrayHasKey('alerts:sync-camera', Artisan::all());
+        $this->assertArrayHasKey('alerts:backfill-camera', Artisan::all());
     }
 
     public function test_first_nms_device_offline_poll_creates_alerts_without_notifying_old_outages(): void
@@ -174,6 +184,31 @@ class CameraAlertManagementTest extends TestCase
         $fire = CameraAlert::where('type', 'fire')->sole();
         $this->assertSame('G3 CAM2 · Godown_3', $fire->device_label);
         $this->assertSame('2026-11-05 04:33:00', $fire->first_seen_at->utc()->toDateTimeString(), 'feed time is IST');
+    }
+
+    public function test_backfill_imports_since_date_sends_notifications_and_is_repeat_safe(): void
+    {
+        Carbon::setTestNow(Carbon::parse('17 Dec 2026 10:00:00', AlertFeedReader::FEED_TZ));
+        $this->rows = [
+            $this->row('old', '15 Dec 2026 10:00:00', 'fire'),
+            $this->row('f1', '16 Dec 2026 10:01:00', 'fire'),
+            $this->row('s1', '16 Dec 2026 10:02:00', 'smoke'),
+            $this->row('r1', '16 Dec 2026 10:03:00', 'rodent'),
+        ];
+
+        $mail = \Mockery::mock(AlertMailService::class);
+        $mail->shouldReceive('sendCameraAlert')->times(3);
+        $this->app->instance(AlertMailService::class, $mail);
+
+        $sms = \Mockery::mock(AlertSmsService::class);
+        $sms->shouldReceive('sendCameraAlert')->times(3);
+        $this->app->instance(AlertSmsService::class, $sms);
+
+        $this->assertSame(0, Artisan::call('alerts:backfill-camera', ['--from' => '2026-12-16', '--notify' => true]));
+        $this->assertEqualsCanonicalizing(['fire', 'smoke', 'rodent'], CameraAlert::pluck('type')->all());
+
+        $this->assertSame(0, Artisan::call('alerts:backfill-camera', ['--from' => '2026-12-16', '--notify' => true]));
+        $this->assertSame(3, CameraAlert::count());
     }
 
     public function test_repeats_group_until_acknowledged_and_are_not_double_counted(): void
