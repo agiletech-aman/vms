@@ -63,9 +63,9 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
     /* DASHBOARD */
     Route::get('/dashboard', [AdminController::class, 'Dashboard'])
         ->name('dashboard');
-    /* MY DASHBOARD — builds itself from the user's permissions */
+    /* ALERT DASHBOARD — builds itself from the user's permissions */
     Route::get('/my-dashboard', [\App\Http\Controllers\MyDashboardController::class, 'index'])
-        ->middleware('permission:view_my_dashboard|view_dashboard')
+        ->middleware('permission:view_my_dashboard|view_dashboard|view_alert_management')
         ->name('my-dashboard');
 
     Route::get('/admin/logout', [AdminController::class, 'destroy'])

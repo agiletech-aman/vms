@@ -14,7 +14,7 @@
         ? \App\Http\Controllers\AlertManagementController::allowedDeviceTypes() !== []
         : auth()->user()->can('view_am_' . $type), ARRAY_FILTER_USE_BOTH);
 @endphp
-@if(auth()->user()->canAny(['view_my_dashboard', 'view_dashboard']))
+@if(auth()->user()->canAny(['view_my_dashboard', 'view_dashboard', 'view_alert_management']))
 <li class="{{ $currentRoute === 'my-dashboard' ? 'sb-active mm-active' : '' }}">
     <a href="{{ route('my-dashboard') }}" class="waves-effect {{ $currentRoute === 'my-dashboard' ? 'active' : '' }}">
         <i class="ri-dashboard-line text-primary"></i>
