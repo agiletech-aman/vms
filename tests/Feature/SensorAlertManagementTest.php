@@ -560,11 +560,11 @@ class SensorAlertManagementTest extends TestCase
         ]);
 
         $this->get('/my-dashboard?period=7')->assertOk()
-            ->assertSee('>2</b> warehouses covered', false)
-            ->assertSee('>1</b> region', false);
+            ->assertSee('class="md-coverage-val">2</div>', false)
+            ->assertSee('title="Regions: North">1</div>', false);
         $this->get('/my-dashboard?period=30')->assertOk()
-            ->assertSee('>3</b> warehouses covered', false)
-            ->assertSee('>2</b> regions', false);
+            ->assertSee('class="md-coverage-val">3</div>', false)
+            ->assertSee('title="Regions: North, South">2</div>', false);
     }
 
     public function test_corporate_office_sees_all_warehouses_read_only_and_can_export(): void
