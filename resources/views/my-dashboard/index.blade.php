@@ -33,17 +33,6 @@
 </style>
 
 <div class="am-wrap">
-    <div class="am-header">
-        <div class="am-title">
-            <div class="am-icon"><i class="ri-layout-grid-line"></i></div>
-            <div>
-                <h4>My Dashboard</h4>
-                <div class="subtitle">Your modules and alerts, as per your permissions</div>
-            </div>
-        </div>
-        <div class="am-sub"><i class="ri-calendar-line"></i> {{ now('Asia/Kolkata')->format('d M Y, h:i A') }}</div>
-    </div>
-
     @if(!$alerts && !$modules)
         <div class="md-empty"><i class="ri-lock-2-line fs-2 d-block mb-2"></i>No module is assigned to you yet. Please contact the administrator.</div>
     @endif

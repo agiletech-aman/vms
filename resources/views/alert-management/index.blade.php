@@ -68,7 +68,7 @@
                 <option value="Pending" @selected($filters['status'] === 'Pending')>Pending</option>
                 <option value="Closed" @selected($filters['status'] === 'Closed')>Closed</option>
             </select>
-            @if($warehouses->count() > 1)
+            @if($warehouses->isNotEmpty())
             <select name="warehouse" class="am-filter" onchange="this.form.submit()" aria-label="Warehouse">
                 <option value="">All warehouses</option>
                 @foreach($warehouses as $code => $name)
