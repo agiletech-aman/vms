@@ -7,7 +7,7 @@ use App\Models\SensorAlert;
 use Illuminate\Support\Facades\Route;
 
 /**
- * "My Dashboard" (permission view_my_dashboard): builds itself from the user's permissions.
+ * "Alert Dashboard": builds itself from the user's alert and module permissions.
  * Every card is a module the user may open; alert counts come from the Alert Management
  * tables (two grouped queries), scoped to the user's warehouses like the alert pages.
  */
@@ -50,10 +50,6 @@ class MyDashboardController extends Controller
     public function index()
     {
         $user  = auth()->user();
-        // Main dashboard users use that one (super admin may open both).
-        if ($user->can('view_dashboard') && !$user->hasRole('superadmin')) {
-            return redirect()->route('dashboard');
-        }
         $types = array_values(array_filter(array_keys(self::ALERT_TYPES),
             fn ($t) => $user->can('view_am_' . $t)
                 && (!in_array($t, AlertManagementController::DEVICE_TYPES, true) || $user->can('view_am_devices'))));

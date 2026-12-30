@@ -1,6 +1,6 @@
 @extends('layout.master')
 
-@section('title', 'My Dashboard')
+@section('title', 'Alert Dashboard')
 
 @section('content')
 @include('alert-management._styles', ['config' => ['color' => '#2563eb']])
