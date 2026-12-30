@@ -271,10 +271,18 @@ Route::middleware(['auth', 'permission:remark_camera_alerts|auto_close_camera_al
             'newiot' => rtrim(config('external-apis.cctv_primary_url', 'https://cwcnewiot.in/newcctv'), '/'),
         ];
         if (!array_key_exists($target, $allowed)) abort(404);
+        $secret = config('services.sso.secret');
+        if (!is_string($secret) || trim($secret) === '') {
+            \Illuminate\Support\Facades\Log::error('CCTV SSO redirect blocked: SSO_SHARED_SECRET is not configured', [
+                'target' => $target,
+            ]);
+            abort(503, 'CCTV single sign-on is not configured on this server.');
+        }
+
         $email   = auth()->user()->email;
-        $payload = json_encode(['email' => $email, 'exp' => time() + 30]);
+        $payload = json_encode(['email' => $email, 'exp' => time() + 120]);
         $b64     = base64_encode($payload);
-        $sig     = hash_hmac('sha256', $b64, config('services.sso.secret'));
+        $sig     = hash_hmac('sha256', $b64, $secret);
         return redirect($allowed[$target] . '/sso-login?token=' . urlencode($b64 . '.' . $sig));
     })->name('sso.redirect');
 
