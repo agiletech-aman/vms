@@ -28,6 +28,10 @@
 .md-val { font-family:'IBM Plex Mono', monospace; font-size:30px; font-weight:800; line-height:1; color:#0f172a; }
 .md-subl { font-size:11.5px; color:#94a3b8; font-weight:600; margin-top:8px; }
 .md-subl b { font-weight:700; }
+.md-period-tabs { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 16px; }
+.md-period-tab { border:1px solid #dbe3ee; border-radius:8px; padding:7px 14px; background:#fff; color:#475569; font-size:12px; font-weight:700; text-decoration:none; transition:all .15s; }
+.md-period-tab:hover { border-color:#2563eb; color:#2563eb; }
+.md-period-tab.active { border-color:#2563eb; background:#2563eb; color:#fff; }
 .md-table { min-width:0 !important; }
 .md-empty { background:#fff; border:1px dashed #e2e8f0; border-radius:14px; padding:40px; text-align:center; color:#94a3b8; }
 </style>
@@ -42,11 +46,19 @@
     @endif
 
     @if($alerts)
+        <nav class="md-period-tabs" aria-label="Filter alerts by date range">
+            @foreach($periodOptions as $value => $label)
+                <a href="{{ route('my-dashboard', ['period' => $value]) }}"
+                   class="md-period-tab {{ $period === $value ? 'active' : '' }}"
+                   @if($period === $value) aria-current="page" @endif>{{ $label }}</a>
+            @endforeach
+        </nav>
+
         <div class="am-stats">
-            <div class="am-stat"><div class="label">Pending alerts</div><div class="value text-danger">{{ number_format($summary['open']) }}</div></div>
-            <div class="am-stat"><div class="label">Today's alerts</div><div class="value">{{ number_format($summary['today']) }}</div></div>
-            <div class="am-stat"><div class="label">Closed</div><div class="value text-success">{{ number_format($summary['closed']) }}</div></div>
-            <div class="am-stat"><div class="label">Total alerts</div><div class="value">{{ number_format($summary['open'] + $summary['closed']) }}</div></div>
+            <div class="am-stat"><div class="label">Pending alerts ({{ $periodDescription }})</div><div class="value text-danger">{{ number_format($summary['open']) }}</div></div>
+            <div class="am-stat"><div class="label">{{ $period === 'today' ? "Today's alerts" : ($period === 'all' ? 'All alerts' : 'Alerts (' . $periodDescription . ')') }}</div><div class="value">{{ number_format($summary['period']) }}</div></div>
+            <div class="am-stat"><div class="label">Closed ({{ $periodDescription }})</div><div class="value text-success">{{ number_format($summary['closed']) }}</div></div>
+            <div class="am-stat"><div class="label">Total ({{ $periodDescription }})</div><div class="value">{{ number_format($summary['open'] + $summary['closed']) }}</div></div>
         </div>
 
         <div class="md-sec"><i class="ri-alarm-warning-line"></i> Alert Management</div>
@@ -54,11 +66,11 @@
             @foreach($alerts as $a)
             <{{ $a['url'] ? 'a' : 'div' }} class="md-card" @if($a['url']) href="{{ $a['url'] }}" @endif style="--c: {{ $a['color'] }}; animation-delay: {{ $loop->index * .04 }}s">
                 <div class="md-top">
-                    <div class="md-top-l"><span class="md-ic"><i class="{{ $a['icon'] }}"></i></span><span class="md-nm">{{ $a['label'] }}<small>Pending alerts</small></span></div>
+                    <div class="md-top-l"><span class="md-ic"><i class="{{ $a['icon'] }}"></i></span><span class="md-nm">{{ $a['label'] }}<small>Pending ({{ $periodDescription }})</small></span></div>
                     @if($a['url'])<i class="ri-arrow-right-s-line md-arrow"></i>@endif
                 </div>
                 <div class="md-val">{{ number_format($a['open']) }}</div>
-                <div class="md-subl"><b class="text-primary">{{ number_format($a['today']) }}</b> today · <b class="text-success">{{ number_format($a['closed']) }}</b> closed</div>
+                <div class="md-subl"><b class="text-primary">{{ number_format($a['period_count']) }}</b> {{ $periodDescription }} · <b class="text-success">{{ number_format($a['closed']) }}</b> closed {{ $periodDescription }}</div>
             </{{ $a['url'] ? 'a' : 'div' }}>
             @endforeach
         </div>
