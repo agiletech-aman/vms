@@ -161,6 +161,8 @@ class CameraAlertSyncService
             'confidence'     => $detection['confidence'],
             'first_seen_at'  => $detection['at'],
             'last_seen_at'   => $detection['at'],
+            'created_at'     => $detection['at'],
+            'updated_at'     => $detection['at'],
         ]);
         $this->storeSnapshot($alert, $detection);
 
