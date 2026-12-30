@@ -6,6 +6,7 @@ use App\Http\Controllers\AlertManagementController;
 use App\Models\CameraAlert;
 use App\Models\User;
 use App\Services\AlertMail\AlertMailService;
+use App\Services\AlertFeedReader;
 use App\Services\CameraAlertSyncService;
 use App\Services\Sms\AlertSmsService;
 use Carbon\Carbon;
