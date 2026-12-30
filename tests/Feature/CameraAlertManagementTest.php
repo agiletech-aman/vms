@@ -184,6 +184,7 @@ class CameraAlertManagementTest extends TestCase
         $fire = CameraAlert::where('type', 'fire')->sole();
         $this->assertSame('G3 CAM2 · Godown_3', $fire->device_label);
         $this->assertSame('2026-11-05 04:33:00', $fire->first_seen_at->utc()->toDateTimeString(), 'feed time is IST');
+        $this->assertSame('2026-11-05 04:33:00', $fire->created_at->utc()->toDateTimeString());
     }
 
     public function test_backfill_imports_since_date_sends_notifications_and_is_repeat_safe(): void
