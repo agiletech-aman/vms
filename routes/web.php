@@ -74,6 +74,7 @@ Route::middleware(['auth', 'warehouse.officer'])->group(function () {
     /* Access comes from the Roles & Permissions module (super admin always passes). */
     Route::group([], function () {
         Route::get('/users',              [UserManagementController::class, 'index'])->middleware('permission:view_users|manage_users')->name('users.index');
+        Route::get('/users/export',       [UserManagementController::class, 'export'])->middleware('permission:view_users|manage_users')->name('users.export');
         Route::get('/users/create',       [UserManagementController::class, 'create'])->middleware('permission:create_users|manage_users')->name('users.create');
         Route::post('/users',             [UserManagementController::class, 'store'])->middleware('permission:create_users|manage_users')->name('users.store');
         Route::get('/users/{user}/edit',  [UserManagementController::class, 'edit'])->middleware('permission:edit_users|manage_users')->name('users.edit');

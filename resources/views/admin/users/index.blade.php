@@ -126,6 +126,7 @@
             </div>
             <div class="col-md-2 d-flex gap-2">
                 <button class="btn btn-primary flex-fill"><i class="ri-filter-3-line"></i> Filter</button>
+                <a href="{{ route('users.export', array_filter($filters)) }}" class="btn btn-success" title="Export to Excel, one sheet per role"><i class="ri-file-excel-2-line"></i> Export</a>
                 @if($filters['q'] || $filters['role'] || $filters['region_id'] || $filters['warehouse_id'])
                     <a href="{{ route('users.index') }}" class="btn btn-light" title="Clear filters"><i class="ri-close-line"></i></a>
                 @endif
