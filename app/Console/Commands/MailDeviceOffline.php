@@ -13,12 +13,13 @@ use Illuminate\Support\Facades\Log;
 /**
  * Polls the NMS offline list for NVR / BTS / Workstation and mails devices that
  * went offline since the previous run. A device that comes back online and drops
- * again is mailed again. The first run only remembers what is already offline.
+ * again is mailed again. The first run syncs existing outages into Alert Management
+ * without sending notifications for those pre-existing outages.
  */
 class MailDeviceOffline extends Command
 {
     protected $signature = 'alerts:mail-device-offline';
-    protected $description = 'E-mail NVR / BTS / Workstation devices that just went offline';
+    protected $description = 'Sync NMS device outages to Alert Management and e-mail new outages';
 
     private const CACHE_KEY = 'alert_mail_device_offline_seen';
 
@@ -70,8 +71,8 @@ class MailDeviceOffline extends Command
      * Alert Management: one alert per offline spell of a device (camera_alerts, type nvr|bts|workstation).
      * A newly offline device opens a Pending alert; while it stays offline last_seen_at moves on;
      * when it is back online the alert stays open until someone remarks / closes it (no auto close),
-     * and a device with an open alert does not open a second one. The first run only
-     * remembers what is already offline, like the mail.
+     * and a device with an open alert does not open a second one. The first run creates
+     * Alert Management rows for current outages but does not send an SMS for them.
      * @param array<string, array> $offline device id => NMS row
      */
     private function syncAlerts(string $type, array $offline, bool $firstRun): void
@@ -89,10 +90,6 @@ class MailDeviceOffline extends Command
             CameraAlert::where('type', $type)->where('status', '!=', CameraAlert::STATUS_CLOSED)
                 ->whereIn('device_key', array_map('strval', array_keys($still)))
                 ->update(['last_seen_at' => $now]);
-        }
-
-        if ($firstRun) {
-            return;
         }
 
         $new = array_diff_key($offline, $open->all());
@@ -124,7 +121,8 @@ class MailDeviceOffline extends Command
             ]);
         }
 
-        // Instant SMS: one per manager listing the devices that just went offline.
-        app(\App\Services\Sms\AlertSmsService::class)->sendDeviceOffline($created);
+        if (!$firstRun) {
+            app(\App\Services\Sms\AlertSmsService::class)->sendDeviceOffline($created);
+        }
     }
 }
