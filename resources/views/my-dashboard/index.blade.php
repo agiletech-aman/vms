@@ -83,7 +83,7 @@ a.md-card:focus-visible { outline:3px solid color-mix(in srgb,var(--c) 45%,#fff)
                 <label for="mdPeriod" class="visually-hidden">Alert date range</label>
                 <select id="mdPeriod" name="period" class="md-period-select" onchange="this.form.submit()" aria-label="Alert date range">
                     @foreach($periodOptions as $value => $label)
-                        <option value="{{ $value }}" @selected($period === $value)>{{ $label }}</option>
+                        <option value="{{ $value }}" @selected($period === (string) $value)>{{ $label }}</option>
                     @endforeach
                 </select>
             </form>
