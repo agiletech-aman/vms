@@ -561,7 +561,8 @@ class SensorAlertManagementTest extends TestCase
 
         $this->get('/my-dashboard?period=7')->assertOk()
             ->assertSee('class="md-coverage-val">2</div>', false)
-            ->assertSee('title="Regions: North">1</div>', false);
+            ->assertSee('title="Regions: North">1</div>', false)
+            ->assertSee('<option value="7" selected>7 days</option>', false);
         $this->get('/my-dashboard?period=30')->assertOk()
             ->assertSee('class="md-coverage-val">3</div>', false)
             ->assertSee('title="Regions: North, South">2</div>', false);
