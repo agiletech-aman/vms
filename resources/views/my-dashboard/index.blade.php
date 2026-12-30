@@ -11,7 +11,7 @@
 .md-sec { display:flex; align-items:center; gap:9px; margin:22px 0 14px; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.14em; color:#94a3b8; }
 .md-sec-line { flex:1; height:1px; background:#e2e8f0; }
 .md-sec i { font-size:12px; }
-.md-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:18px; }
+.md-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:18px; }
 @media (max-width:1200px) { .md-grid { grid-template-columns:repeat(2,1fr); } }
 @media (max-width:640px)  { .md-grid { grid-template-columns:1fr; } }
 .md-card { --bg: color-mix(in srgb, var(--c) 9%, #fff); background:linear-gradient(135deg,#fff 0%,var(--bg) 100%); border:1.5px solid var(--c);
