@@ -50,6 +50,7 @@ class SensorAlertManagementTest extends TestCase
             $table->unsignedInteger('nms_id')->primary();
             $table->string('location_id')->nullable();
             $table->string('region_name')->nullable();
+            $table->string('warehouse_name')->nullable();
         });
         foreach (['2026_11_05_000002_create_camera_alerts_tables', '2026_11_05_000003_create_sensor_alerts_tables', '2026_02_06_044206_create_permission_tables'] as $migration) {
             Artisan::call('migrate', ['--path' => "database/migrations/$migration.php", '--force' => true]);
@@ -503,9 +504,10 @@ class SensorAlertManagementTest extends TestCase
     public function test_region_officer_sees_only_their_regions_alerts_read_only(): void
     {
         DB::table('warehouse_id_maps')->insert([
-            ['nms_id' => 16, 'location_id' => '70', 'region_name' => 'CHANDIGARH'],
-            ['nms_id' => 17, 'location_id' => '71', 'region_name' => 'Chandigarh'],
-            ['nms_id' => 18, 'location_id' => '999', 'region_name' => 'DELHI'],
+            ['nms_id' => 16, 'location_id' => '70', 'region_name' => 'CHANDIGARH', 'warehouse_name' => 'Region warehouse A'],
+            ['nms_id' => 17, 'location_id' => '71', 'region_name' => 'Chandigarh', 'warehouse_name' => 'Region warehouse B'],
+            ['nms_id' => 18, 'location_id' => '72', 'region_name' => 'Chandigarh', 'warehouse_name' => 'Warehouse without alerts'],
+            ['nms_id' => 19, 'location_id' => '999', 'region_name' => 'DELHI', 'warehouse_name' => 'Other region warehouse'],
         ]);
         $this->viewer('region_officer', ['ro_region_id' => 5, 'ro_region_name' => 'Chandigarh']);
         $own   = $this->alert('co2', ['device_label' => 'REGION-A']);
@@ -514,6 +516,7 @@ class SensorAlertManagementTest extends TestCase
 
         $this->get('/alert-management/co2')->assertOk()
             ->assertSee('REGION-A')->assertSee('REGION-B')->assertDontSee('OTHER-REGION')
+            ->assertSee('value="WH072"', false)->assertSee('Warehouse without alerts')->assertDontSee('Other region warehouse')
             ->assertSee('View only')->assertDontSee('ri-tools-line')->assertDontSee('am-btn-close-alert js-close', false);
 
         $this->getJson("/alert-management/sensor-alerts/{$own->id}")->assertOk();

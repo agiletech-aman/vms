@@ -46,6 +46,8 @@ class CameraAlertManagementTest extends TestCase
         Schema::create('warehouse_id_maps', function (Blueprint $table) {
             $table->unsignedInteger('nms_id')->primary();
             $table->string('location_id')->nullable();
+            $table->string('warehouse_name')->nullable();
+            $table->string('region_name')->nullable();
         });
         Artisan::call('migrate', ['--path' => 'database/migrations/2026_11_05_000002_create_camera_alerts_tables.php', '--force' => true]);
         Artisan::call('migrate', ['--path' => 'database/migrations/2026_11_05_000003_create_sensor_alerts_tables.php', '--force' => true]);

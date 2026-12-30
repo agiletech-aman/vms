@@ -587,6 +587,10 @@ class AlertManagementController extends Controller
     {
         $deviceTypes = $type === self::DEVICE_PAGE ? self::allowedDeviceTypes() : [];
         $device = in_array($request->query('device'), $deviceTypes, true) ? $request->query('device') : null;
+        $showRegionFilter = $codes === null;
+        $regions = $showRegionFilter ? self::regionOptions() : collect();
+        $region = $showRegionFilter ? self::selectedRegion($request->query('region'), $regions) : null;
+        $regionCodes = $region ? self::warehouseCodesForRegion($region) : null;
         $scope = fn () => self::scoped(CameraAlert::query(), $codes)
             ->when($type === self::DEVICE_PAGE, fn ($q) => $q->whereIn('type', $device ? [$device] : $deviceTypes), fn ($q) => $q->where('type', $type));
 
@@ -599,6 +603,7 @@ class AlertManagementController extends Controller
         $filters = [
             'device'    => $device,
             'status'    => in_array($request->query('status'), ['Pending', 'Closed'], true) ? $request->query('status') : null,
+            'region'    => $region,
             'warehouse' => is_string($request->query('warehouse')) && $request->query('warehouse') !== '' ? $request->query('warehouse') : null,
             'remark'    => in_array($request->query('remark'), ['wo', 'ro', 'none'], true) ? $request->query('remark') : null,
             'from'      => self::dateParam($request->query('from')),
@@ -606,14 +611,11 @@ class AlertManagementController extends Controller
         ];
         $perPage = self::perPage($request);
 
-        $warehouses = $scope()
-            ->select('warehouse_code', DB::raw('max(warehouse_name) as warehouse_name'))
-            ->groupBy('warehouse_code')
-            ->orderBy('warehouse_name')
-            ->pluck('warehouse_name', 'warehouse_code');
+        $warehouses = self::warehouseOptions($codes, $regionCodes);
 
         $alerts = $scope()
             ->with(['remarkAuthor:id,name', 'roRemarkAuthor:id,name'])
+            ->when($regionCodes !== null, fn ($q) => $q->whereIn('warehouse_code', $regionCodes))
             ->when($filters['status'], fn ($q, $v) => $q->where('status', $v))
             ->when($filters['warehouse'], fn ($q, $v) => $q->where('warehouse_code', $v))
             ->when($filters['remark'] === 'wo', fn ($q) => $q->whereNotNull('remark'))
@@ -629,11 +631,15 @@ class AlertManagementController extends Controller
 
         $deviceOptions = array_intersect_key(self::DEVICE_LABELS, array_flip($deviceTypes));
 
-        return view('alert-management.index', compact('config', 'alerts', 'stats', 'canAct', 'filters', 'perPage', 'warehouses', 'deviceOptions'));
+        return view('alert-management.index', compact('config', 'alerts', 'stats', 'canAct', 'filters', 'perPage', 'warehouses', 'deviceOptions', 'showRegionFilter', 'regions'));
     }
 
     private function showSensor(Request $request, ?array $codes, string $type, array $config, bool $canAct)
     {
+        $showRegionFilter = $codes === null;
+        $regions = $showRegionFilter ? self::regionOptions() : collect();
+        $region = $showRegionFilter ? self::selectedRegion($request->query('region'), $regions) : null;
+        $regionCodes = $region ? self::warehouseCodesForRegion($region) : null;
         $scope = fn () => self::scoped(SensorAlert::query(), $codes)->where('device_type', $type);
 
         $stats = [
@@ -652,19 +658,17 @@ class AlertManagementController extends Controller
 
         // Same filters as the camera / device pages (stats cards above stay unfiltered).
         $filters = [
+            'region'    => $region,
             'warehouse' => is_string($request->query('warehouse')) && $request->query('warehouse') !== '' ? $request->query('warehouse') : null,
             'remark'    => in_array($request->query('remark'), ['wo', 'ro', 'none'], true) ? $request->query('remark') : null,
             'from'      => self::dateParam($request->query('from')),
             'to'        => self::dateParam($request->query('to')),
         ];
-        $warehouses = $scope()
-            ->select('warehouse_code', DB::raw('max(warehouse_name) as warehouse_name'))
-            ->groupBy('warehouse_code')
-            ->orderBy('warehouse_name')
-            ->pluck('warehouse_name', 'warehouse_code');
+        $warehouses = self::warehouseOptions($codes, $regionCodes);
 
         $alerts = $scope()
             ->with(['actions.author:id,name', 'roRemarkAuthor:id,name'])
+            ->when($regionCodes !== null, fn ($q) => $q->whereIn('warehouse_code', $regionCodes))
             ->when($filters['warehouse'], fn ($q, $v) => $q->where('warehouse_code', $v))
             // WM remark on CO2 / PH3 = an action recorded on the alert
             ->when($filters['remark'] === 'wo', fn ($q) => $q->whereHas('actions'))
@@ -682,7 +686,7 @@ class AlertManagementController extends Controller
             ->withQueryString()
             ->through(fn (SensorAlert $alert) => $this->presentSensor($alert, $config, $service));
 
-        return view('alert-management.sensor', compact('config', 'alerts', 'stats', 'level', 'status', 'canAct', 'perPage', 'filters', 'warehouses'));
+        return view('alert-management.sensor', compact('config', 'alerts', 'stats', 'level', 'status', 'canAct', 'perPage', 'filters', 'warehouses', 'showRegionFilter', 'regions'));
     }
 
     /** CSV export of every alert of this type the user can see. */
@@ -1206,9 +1210,62 @@ class AlertManagementController extends Controller
             return [];
         }
 
-        return DB::table('warehouse_id_maps')
-            ->whereRaw('UPPER(TRIM(region_name)) = ?', [strtoupper(trim($regionName))])
+        return self::warehouseCodesForRegion($regionName);
+    }
+
+    /** Warehouse filter choices, including accessible warehouses with no alerts yet. */
+    private static function warehouseOptions(?array $codes, ?array $regionCodes = null)
+    {
+        $options = DB::table('warehouse_id_maps')
             ->whereNotNull('location_id')
+            ->where('location_id', '<>', '')
+            ->select('location_id', DB::raw('max(warehouse_name) as warehouse_name'))
+            ->groupBy('location_id')
+            ->get()
+            ->mapWithKeys(function ($row) {
+                $code = self::warehouseCode($row->location_id);
+
+                return [$code => $row->warehouse_name ?: $code];
+            });
+
+        if ($codes !== null) {
+            $options = $options->filter(fn ($name, $code) => in_array($code, $codes, true));
+        }
+        if ($regionCodes !== null) {
+            $options = $options->filter(fn ($name, $code) => in_array($code, $regionCodes, true));
+        }
+
+        return $options->sortBy(fn ($name) => strtolower($name));
+    }
+
+    private static function regionOptions()
+    {
+        return DB::table('warehouse_id_maps')
+            ->whereNotNull('region_name')
+            ->whereRaw("TRIM(region_name) <> ''")
+            ->pluck('region_name')
+            ->map(fn ($name) => trim($name))
+            ->unique(fn ($name) => strtoupper($name))
+            ->sort()
+            ->values();
+    }
+
+    private static function selectedRegion($requestedRegion, $regions): ?string
+    {
+        if (!is_string($requestedRegion) || trim($requestedRegion) === '') {
+            return null;
+        }
+
+        return $regions->first(fn ($region) => strtoupper($region) === strtoupper(trim($requestedRegion)));
+    }
+
+    /** WH-codes assigned to one region, whether or not alerts exist for them. */
+    private static function warehouseCodesForRegion(string $region): array
+    {
+        return DB::table('warehouse_id_maps')
+            ->whereRaw('UPPER(TRIM(region_name)) = ?', [strtoupper(trim($region))])
+            ->whereNotNull('location_id')
+            ->where('location_id', '<>', '')
             ->pluck('location_id')
             ->map(fn ($locationId) => self::warehouseCode($locationId))
             ->unique()

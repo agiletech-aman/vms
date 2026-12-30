@@ -68,6 +68,14 @@
                 <option value="Pending" @selected($filters['status'] === 'Pending')>Pending</option>
                 <option value="Closed" @selected($filters['status'] === 'Closed')>Closed</option>
             </select>
+            @if($showRegionFilter)
+            <select name="region" class="am-filter" onchange="if (this.form.elements['warehouse']) this.form.elements['warehouse'].value = ''; this.form.submit()" aria-label="Region">
+                <option value="">All regions</option>
+                @foreach($regions as $regionName)
+                    <option value="{{ $regionName }}" @selected($filters['region'] === $regionName)>{{ $regionName }}</option>
+                @endforeach
+            </select>
+            @endif
             @if($warehouses->isNotEmpty())
             <select name="warehouse" class="am-filter" onchange="this.form.submit()" aria-label="Warehouse">
                 <option value="">All warehouses</option>
