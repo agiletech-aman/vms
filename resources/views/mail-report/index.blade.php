@@ -27,14 +27,6 @@
     .sc-edit .dropdown-item { font-weight: 600; padding: 9px 16px; }
     .sc-edit .dropdown-item i { width: 20px; }
 
-    .sc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 18px; }
-    .sc-kpi { background: #fff; border: 1px solid #e8edf3; border-radius: 14px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; }
-    .sc-kpi .ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 21px; }
-    .sc-kpi .n { font-size: 22px; font-weight: 800; line-height: 1; }
-    .sc-kpi .l { font-size: 12px; color: #74788d; font-weight: 600; margin-top: 4px; }
-    .sc-on { font-size: 11px; font-weight: 700; border-radius: 20px; padding: 2px 8px; }
-    .sc-on.y { background: #e7f8f0; color: #1f9d63; } .sc-on.n { background: #fdecec; color: #d63939; }
-
     .sc-bar { background: #fff; border: 1px solid #e8edf3; border-radius: 14px; padding: 10px 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
     .sc-chip { border: 1.5px solid #e3e8ef; background: #fff; border-radius: 20px; padding: 5px 14px; font-size: 13px; font-weight: 600; color: #475569; cursor: pointer; }
     .sc-chip.active { background: #556ee6; border-color: #556ee6; color: #fff; }
@@ -83,17 +75,6 @@
         <button type="button" class="btn" id="scEditToggle"><i class="ri-edit-2-line me-1"></i> <span>Edit</span></button>
     </div>
     @endif
-</div>
-
-<div class="sc-kpis">
-    <div class="sc-kpi"><div class="ic" style="background:#eef1fd;color:#3b4fd8"><i class="ri-mail-line"></i></div>
-        <div><div class="n">{{ $stats['mail'] }}</div><div class="l">Mail recipients <span class="sc-on {{ $status['mail'] ? 'y' : 'n' }}">{{ $status['mail'] ? 'ON' : 'OFF' }}</span></div></div></div>
-    <div class="sc-kpi"><div class="ic" style="background:#e7f8f0;color:#1f9d63"><i class="ri-message-2-line"></i></div>
-        <div><div class="n">{{ $stats['sms'] }}</div><div class="l">SMS recipients <span class="sc-on {{ $status['sms'] ? 'y' : 'n' }}">{{ $status['sms'] ? 'ON' : 'OFF' }}</span></div></div></div>
-    <div class="sc-kpi"><div class="ic" style="background:#fff4e5;color:#c2410c"><i class="ri-flashlight-line"></i></div>
-        <div><div class="n">{{ $stats['instant'] }}</div><div class="l">Instant (as alert comes)</div></div></div>
-    <div class="sc-kpi"><div class="ic" style="background:#e0f2fe;color:#0369a1"><i class="ri-time-line"></i></div>
-        <div><div class="n">{{ $stats['scheduled'] }}</div><div class="l">Scheduled reports</div></div></div>
 </div>
 
 @if(session('success'))<div class="alert alert-success py-2">{{ session('success') }}</div>@endif
