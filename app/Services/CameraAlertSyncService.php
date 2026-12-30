@@ -6,6 +6,7 @@ use App\Models\CameraAlert;
 use App\Services\Fns\FnsDetectionService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
@@ -57,10 +58,99 @@ class CameraAlertSyncService
     }
 
     /**
+     * Imports every detection from the given feed-local date through today.
+     *
+     * @return array<string, array{added: int, skipped: int}>
+     */
+    public function backfillFromDate(string $fromDate, bool $notify): array
+    {
+        try {
+            $start = Carbon::createFromFormat('!Y-m-d', $fromDate, AlertFeedReader::FEED_TZ);
+        } catch (\Throwable $e) {
+            throw new \InvalidArgumentException('--from must be a valid Y-m-d date', 0, $e);
+        }
+
+        if (!$start || $start->toDateString() !== $fromDate) {
+            throw new \InvalidArgumentException('--from must be a valid Y-m-d date');
+        }
+
+        $today = now(AlertFeedReader::FEED_TZ)->startOfDay();
+        if ($start->gt($today)) {
+            throw new \InvalidArgumentException('--from cannot be a future date');
+        }
+
+        $results = [];
+
+        foreach (self::TYPES as $type) {
+            $added = 0;
+            $skipped = 0;
+
+            for ($day = $start->copy(); $day->lte($today); $day->addDay()) {
+                $date = $day->toDateString();
+                $dayStart = $day->copy()->startOfDay()->utc();
+                $dayEnd = $day->copy()->endOfDay()->utc();
+                $existing = DB::table('camera_alerts')
+                    ->where('type', $type)
+                    ->whereBetween('first_seen_at', [$dayStart, $dayEnd])
+                    ->get(['warehouse_code', 'device_key', 'first_seen_at'])
+                    ->mapWithKeys(fn ($row) => [
+                        $this->identity($type, $row->warehouse_code, $row->device_key, Carbon::parse($row->first_seen_at, 'UTC')) => true,
+                    ])
+                    ->all();
+                $seenIds = [];
+                $page = 1;
+                $lastPage = 1;
+
+                do {
+                    $payload = $this->detections->fetchPage($type, $page, null, $date, $date);
+                    if (($payload['failed'] ?? false) || !is_array($payload['data'] ?? null)
+                        || !is_numeric($payload['pagination']['last_page'] ?? null)) {
+                        throw new \RuntimeException("Detection API response invalid for {$type} on {$date}, page {$page}");
+                    }
+
+                    $lastPage = max(1, (int) $payload['pagination']['last_page']);
+                    if ($payload['data'] === [] && $page < $lastPage) {
+                        throw new \RuntimeException("Detection API returned an empty page before the end for {$type} on {$date}");
+                    }
+
+                    foreach ($payload['data'] as $row) {
+                        try {
+                            $detection = $this->normalize($row, $type);
+                        } catch (\Throwable $e) {
+                            throw new \RuntimeException("Invalid {$type} detection on {$date}: " . $e->getMessage(), 0, $e);
+                        }
+
+                        if (!$detection || $detection['at']->copy()->timezone(AlertFeedReader::FEED_TZ)->toDateString() !== $date) {
+                            continue;
+                        }
+
+                        $key = $this->identity($type, $detection['warehouse_code'], $detection['device_key'], $detection['at']);
+                        if (isset($existing[$key]) || isset($seenIds[$detection['id']])) {
+                            $skipped++;
+                            continue;
+                        }
+
+                        $this->apply($detection, $notify);
+                        $existing[$key] = true;
+                        $seenIds[$detection['id']] = true;
+                        $added++;
+                    }
+
+                    $page++;
+                } while ($page <= $lastPage);
+            }
+
+            $results[$type] = ['added' => $added, 'skipped' => $skipped];
+        }
+
+        return $results;
+    }
+
+    /**
      * Every detection is its own alert (no grouping of repeat detections from the same camera).
      * AlertFeedReader passes each feed row once (it remembers row ids), so no duplicates.
      */
-    private function apply(array $detection): void
+    private function apply(array $detection, bool $notify = true): void
     {
         $alert = CameraAlert::create([
             'type'           => $detection['type'],
@@ -74,10 +164,19 @@ class CameraAlertSyncService
         ]);
         $this->storeSnapshot($alert, $detection);
 
+        if (!$notify) {
+            return;
+        }
+
         // Instant mail for every new fire/smoke/rodent alert, i.e. for every detection.
         $this->mail->sendCameraAlert($alert);
         // Instant SMS to the managers who chose this type (SMS page), within its send hours.
         app(\App\Services\Sms\AlertSmsService::class)->sendCameraAlert($alert);
+    }
+
+    private function identity(string $type, string $warehouseCode, string $deviceKey, Carbon $at): string
+    {
+        return implode('|', [$type, $warehouseCode, $deviceKey, $at->copy()->utc()->toDateTimeString()]);
     }
 
     private function normalize(array $row, string $type): ?array

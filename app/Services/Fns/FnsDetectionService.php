@@ -38,16 +38,21 @@ class FnsDetectionService
 
             if (!$response->successful()) {
                 Log::error('FNS detections API failed', ['params' => $params, 'status' => $response->status()]);
-                return ['data' => [], 'pagination' => ['total' => 0, 'last_page' => 1]];
+                return ['data' => [], 'pagination' => ['total' => 0, 'last_page' => 1], 'failed' => true];
             }
 
             $json = $response->json();
+
+            if (!is_array($json)) {
+                Log::error('FNS detections API returned an invalid response', ['params' => $params]);
+                return ['data' => [], 'pagination' => ['total' => 0, 'last_page' => 1], 'failed' => true];
+            }
 
             return $json;
 
         } catch (\Exception $e) {
             Log::error('FNS detections API error', ['params' => $params, 'message' => $e->getMessage()]);
-            return ['data' => [], 'pagination' => ['total' => 0, 'last_page' => 1]];
+            return ['data' => [], 'pagination' => ['total' => 0, 'last_page' => 1], 'failed' => true];
         }
     }
 }
