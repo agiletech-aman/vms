@@ -97,15 +97,6 @@
         <div id="sidebar-menu">
             <ul class="metismenu list-unstyled" id="side-menu">
 
-                @if($user->can('view_my_dashboard') && ($isSuperAdmin || !$user->can('view_dashboard'))) {{-- main dashboard users don't need it, super admin sees both --}}
-                <li class="{{ $isActive('my-dashboard') ? 'sb-active' : '' }}">
-                    <a href="{{ route('my-dashboard') }}" class="waves-effect">
-                        <i class="ri-layout-grid-line text-primary"></i>
-                        <span>My Dashboard</span>
-                    </a>
-                </li>
-                @endif
-
                 @if($isWarehouseOfficer)
                 {{-- ══ WO MENU ══ --}}
                 <li class="menu-title">My Warehouse</li>
@@ -373,7 +364,7 @@
                     </a>
                 </li>@endcan
 
-                @can('view_alert_management')<li class="menu-title">Alert Management</li>@endcan
+                @if($user->canAny(['view_alert_management', 'view_dashboard', 'view_my_dashboard']))<li class="menu-title">Alert Management</li>@endif
                 @include('layout.sidebar-alert-management')
                 @include('layout.sidebar-communication')
 

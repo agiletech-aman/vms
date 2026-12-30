@@ -14,6 +14,14 @@
         ? \App\Http\Controllers\AlertManagementController::allowedDeviceTypes() !== []
         : auth()->user()->can('view_am_' . $type), ARRAY_FILTER_USE_BOTH);
 @endphp
+@if(auth()->user()->canAny(['view_my_dashboard', 'view_dashboard']))
+<li class="{{ $currentRoute === 'my-dashboard' ? 'sb-active mm-active' : '' }}">
+    <a href="{{ route('my-dashboard') }}" class="waves-effect {{ $currentRoute === 'my-dashboard' ? 'active' : '' }}">
+        <i class="ri-dashboard-line text-primary"></i>
+        <span>Alert Dashboard</span>
+    </a>
+</li>
+@endif
 @if($amItems && auth()->user()->can('view_alert_management'))
 {{-- Alert Management modules listed directly (no dropdown) --}}
 @foreach($amItems as $type => [$label, $icon, $color])
