@@ -77,8 +77,9 @@ class FrsSmsService
         foreach (SmsRecipient::for('unknown_face') as $r) {
             $mine = array_values(array_filter($logs, fn ($l) => $r->allowsWarehouse($l['warehouse'] ?? null)
                 && self::inUnknownFaceWindow(self::time($l['timestamp'] ?? null) ?? CarbonImmutable::now(self::TZ))));
-            if ($mine !== []) {
-                $text = self::unknownFaceText($mine);
+            // One SMS per detection (each one is its own alert), not one combined "N unknown faces" SMS.
+            foreach ($mine as $log) {
+                $text = self::unknownFaceText([$log]);
                 foreach ($r->phones() as $phone) {
                     $sent += $this->sms->send($phone, $text, 'unknown_face', $r->id)['ok'] ? 1 : 0;
                 }

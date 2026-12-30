@@ -300,7 +300,7 @@
     async function load() {
         const mine = token;
         more.classList.add('d-none');
-        status.textContent = 'Loading images…';
+        status.textContent = '';
         try {
             const res = await fetch(`${url}?page=${nextPage}`, { headers: { Accept: 'application/json' } });
             if (!res.ok) throw new Error();
@@ -340,10 +340,13 @@
         grid.classList.add('d-none');
         viewer.classList.add('d-none');
         document.getElementById('amGalleryAlertId').textContent = thumb.dataset.alertId;
-        // Show the stored snapshot straight away while the full set loads.
-        if (thumb.getAttribute('src')) show({ image: thumb.src, at: 'Latest snapshot', confidence: null });
+        status.textContent = '';
+        more.classList.add('d-none');
+        // One image per alert: show the stored snapshot only. The feed is asked only when there is no snapshot.
+        const hasSnap = !!thumb.getAttribute('src');
+        if (hasSnap) show({ image: thumb.src, at: 'Latest snapshot', confidence: null });
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
-        load();
+        if (!hasSnap) load();
     });
 })();
 </script>
