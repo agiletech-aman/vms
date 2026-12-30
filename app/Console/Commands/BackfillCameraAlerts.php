@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 class BackfillCameraAlerts extends Command
 {
     protected $signature = 'alerts:backfill-camera {--from= : First detection date to import (Y-m-d)} {--notify : Send email and SMS for newly created alerts}';
+
     protected $description = 'Backfill fire, smoke and rodent alerts from the detection feed';
 
     public function handle(CameraAlertSyncService $sync): int
@@ -15,6 +16,7 @@ class BackfillCameraAlerts extends Command
         $from = (string) $this->option('from');
         if ($from === '') {
             $this->error('Provide --from=YYYY-MM-DD');
+
             return self::FAILURE;
         }
 
@@ -22,6 +24,7 @@ class BackfillCameraAlerts extends Command
             $results = $sync->backfillFromDate($from, (bool) $this->option('notify'));
         } catch (\Throwable $e) {
             $this->error($e->getMessage());
+
             return self::FAILURE;
         }
 

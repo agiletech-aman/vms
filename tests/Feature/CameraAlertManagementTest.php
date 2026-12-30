@@ -118,6 +118,7 @@ class CameraAlertManagementTest extends TestCase
     public function test_sync_command_is_registered_so_the_scheduler_can_run_it(): void
     {
         $this->assertArrayHasKey('alerts:sync-camera', Artisan::all());
+        $this->assertArrayHasKey('alerts:backfill-camera', Artisan::all());
     }
 
     public function test_first_nms_device_offline_poll_creates_alerts_without_notifying_old_outages(): void
