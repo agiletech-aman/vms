@@ -568,6 +568,18 @@ class SensorAlertManagementTest extends TestCase
             ->assertSee('title="Regions: North, South">2</div>', false);
     }
 
+    public function test_alert_dashboard_period_dropdown_keeps_the_requested_numeric_period_selected(): void
+    {
+        $user = $this->viewer('admin');
+        $user->givePermissionTo(
+            Permission::findOrCreate('view_dashboard', 'web'),
+            Permission::findOrCreate('view_am_co2', 'web')
+        );
+
+        $this->get('/my-dashboard?period=7')->assertOk()
+            ->assertSee('<option value="7" selected>7 days</option>', false);
+    }
+
     public function test_corporate_office_sees_all_warehouses_read_only_and_can_export(): void
     {
         DB::table('warehouse_id_maps')->insert([
