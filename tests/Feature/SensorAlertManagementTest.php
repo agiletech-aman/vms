@@ -536,12 +536,23 @@ class SensorAlertManagementTest extends TestCase
 
     public function test_corporate_office_sees_all_warehouses_read_only_and_can_export(): void
     {
+        DB::table('warehouse_id_maps')->insert([
+            ['nms_id' => 16, 'location_id' => '70', 'region_name' => 'North', 'warehouse_name' => 'North warehouse'],
+            ['nms_id' => 17, 'location_id' => '999', 'region_name' => 'South', 'warehouse_name' => 'South warehouse'],
+        ]);
         $this->viewer('admin');
         $alert = $this->alert('ph3', ['device_label' => 'WH-A-SENSOR', 'level' => 'critical']);
         $this->alert('ph3', ['device_label' => 'WH-B-SENSOR', 'warehouse_code' => 'WH999']);
 
         $this->get('/alert-management/ph3')->assertOk()
-            ->assertSee('WH-A-SENSOR')->assertSee('WH-B-SENSOR')->assertSee('View only')->assertDontSee('ri-tools-line');
+            ->assertSee('WH-A-SENSOR')->assertSee('WH-B-SENSOR')->assertSee('All regions')
+            ->assertSee('North warehouse')->assertSee('South warehouse')
+            ->assertSee('View only')->assertDontSee('ri-tools-line');
+
+        $this->get('/alert-management/ph3?region=North')->assertOk()
+            ->assertSee('WH-A-SENSOR')->assertDontSee('WH-B-SENSOR')
+            ->assertSee('value="North" selected', false)
+            ->assertSee('North warehouse')->assertDontSee('South warehouse');
 
         $this->act($alert, ['action_codes' => ['aeration_done']])->assertForbidden();
 
