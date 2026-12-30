@@ -73,6 +73,12 @@
                 </div>
                 <div class="md-val">{{ number_format($a['open']) }}</div>
                 <div class="md-subl"><b class="text-primary">{{ number_format($a['period_count']) }}</b> {{ $periodDescription }} · <b class="text-success">{{ number_format($a['closed']) }}</b> closed {{ $periodDescription }}</div>
+                <div class="md-subl">
+                    <b>{{ number_format($a['warehouse_count']) }}</b> {{ $a['warehouse_count'] === 1 ? 'warehouse' : 'warehouses' }} covered
+                    @if($showRegionCoverage)
+                        · <b title="Regions: {{ implode(', ', $a['region_names']) }}">{{ number_format($a['region_count']) }}</b> {{ $a['region_count'] === 1 ? 'region' : 'regions' }}
+                    @endif
+                </div>
             </{{ $a['url'] ? 'a' : 'div' }}>
             @endforeach
         </div>
