@@ -9,7 +9,8 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@600;700;800&display=swap');
 .am-wrap, .am-wrap * { font-family: 'DM Sans', -apple-system, sans-serif; }
 .md-sec { display:flex; align-items:center; gap:9px; margin:22px 0 14px; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.14em; color:#94a3b8; }
-.md-sec::after { content:''; flex:1; height:1px; background:#e2e8f0; } .md-sec i { font-size:12px; }
+.md-sec-line { flex:1; height:1px; background:#e2e8f0; }
+.md-sec i { font-size:12px; }
 .md-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:18px; }
 @media (max-width:1200px) { .md-grid { grid-template-columns:repeat(2,1fr); } }
 @media (max-width:640px)  { .md-grid { grid-template-columns:1fr; } }
@@ -28,10 +29,8 @@
 .md-val { font-family:'IBM Plex Mono', monospace; font-size:30px; font-weight:800; line-height:1; color:#0f172a; }
 .md-subl { font-size:11.5px; color:#94a3b8; font-weight:600; margin-top:8px; }
 .md-subl b { font-weight:700; }
-.md-period-tabs { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 16px; }
-.md-period-tab { border:1px solid #dbe3ee; border-radius:8px; padding:7px 14px; background:#fff; color:#475569; font-size:12px; font-weight:700; text-decoration:none; transition:all .15s; }
-.md-period-tab:hover { border-color:#2563eb; color:#2563eb; }
-.md-period-tab.active { border-color:#2563eb; background:#2563eb; color:#fff; }
+.md-period-filter { margin:0; flex-shrink:0; }
+.md-period-select { height:32px; border:1px solid #dbe3ee; border-radius:7px; padding:0 10px; background:#fff; color:#475569; font-size:12px; font-weight:700; letter-spacing:0; text-transform:none; }
 .md-table { min-width:0 !important; }
 .md-empty { background:#fff; border:1px dashed #e2e8f0; border-radius:14px; padding:40px; text-align:center; color:#94a3b8; }
 </style>
@@ -46,14 +45,6 @@
     @endif
 
     @if($alerts)
-        <nav class="md-period-tabs" aria-label="Filter alerts by date range">
-            @foreach($periodOptions as $value => $label)
-                <a href="{{ route('my-dashboard', ['period' => $value]) }}"
-                   class="md-period-tab {{ $period === $value ? 'active' : '' }}"
-                   @if($period === $value) aria-current="page" @endif>{{ $label }}</a>
-            @endforeach
-        </nav>
-
         <div class="am-stats">
             <div class="am-stat"><div class="label">Pending alerts ({{ $periodDescription }})</div><div class="value text-danger">{{ number_format($summary['open']) }}</div></div>
             <div class="am-stat"><div class="label">{{ $period === 'today' ? "Today's alerts" : ($period === 'all' ? 'All alerts' : 'Alerts (' . $periodDescription . ')') }}</div><div class="value">{{ number_format($summary['period']) }}</div></div>
@@ -61,7 +52,18 @@
             <div class="am-stat"><div class="label">Total ({{ $periodDescription }})</div><div class="value">{{ number_format($summary['open'] + $summary['closed']) }}</div></div>
         </div>
 
-        <div class="md-sec"><i class="ri-alarm-warning-line"></i> Alert Management</div>
+        <div class="md-sec">
+            <i class="ri-alarm-warning-line"></i> Alert Management
+            <span class="md-sec-line"></span>
+            <form method="GET" class="md-period-filter">
+                <label for="mdPeriod" class="visually-hidden">Alert date range</label>
+                <select id="mdPeriod" name="period" class="md-period-select" onchange="this.form.submit()" aria-label="Alert date range">
+                    @foreach($periodOptions as $value => $label)
+                        <option value="{{ $value }}" @selected($period === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </form>
+        </div>
         <div class="md-grid">
             @foreach($alerts as $a)
             <{{ $a['url'] ? 'a' : 'div' }} class="md-card" @if($a['url']) href="{{ $a['url'] }}" @endif style="--c: {{ $a['color'] }}; animation-delay: {{ $loop->index * .04 }}s">
