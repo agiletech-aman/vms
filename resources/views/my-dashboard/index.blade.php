@@ -6,44 +6,45 @@
 @include('alert-management._styles', ['config' => ['color' => '#2563eb']])
 <style>
 /* Cards in the same style as the main dashboard KPI cards. */
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
 .am-wrap, .am-wrap * { font-family: 'DM Sans', -apple-system, sans-serif; }
-.md-sec { display:flex; align-items:center; gap:9px; margin:22px 0 14px; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.14em; color:#94a3b8; }
+.md-sec { display:flex; align-items:center; gap:9px; margin:22px 0 14px; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:#64748b; }
 .md-sec-line { flex:1; height:1px; background:#e2e8f0; }
-.md-sec i { font-size:12px; }
-.md-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:18px; }
-@media (max-width:1200px) { .md-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media (max-width:640px) { .md-grid { grid-template-columns:1fr; } }
-.md-card { --bg: color-mix(in srgb, var(--c) 9%, #fff); background:#fff; border:1.5px solid var(--c);
-    border-radius:12px; padding:14px; display:grid; grid-template-columns:minmax(0,1.1fr) minmax(112px,.9fr); align-items:stretch;
-    box-shadow:0 1px 3px rgba(0,0,0,.04); color:inherit; text-decoration:none;
-    transition:transform .15s, box-shadow .15s; animation:mdUp .38s ease both; min-width:0; }
-.md-card:hover { transform:translateY(-2px); box-shadow:0 8px 20px rgba(0,0,0,.09); color:inherit; }
+.md-sec i { font-size:15px; }
+/* Summary cards */
+.md-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:20px; }
+.md-kpi { display:flex; align-items:center; gap:14px; min-width:0; background:linear-gradient(135deg,color-mix(in srgb,var(--c) 19%,#fff) 0%,color-mix(in srgb,var(--c) 9%,#fff) 55%,color-mix(in srgb,var(--c) 3%,#fff) 100%); border:1px solid color-mix(in srgb,var(--c) 30%,#fff); border-radius:12px; padding:13px 16px; box-shadow:0 1px 3px rgba(15,23,42,.05); }
+.md-kpi .md-ic { width:40px; height:40px; font-size:20px; }
+.md-kpi-label { font-size:12px; font-weight:600; color:#475569; }
+.md-kpi-val { font-size:29px; font-weight:800; line-height:1.15; color:#0f172a; font-variant-numeric:tabular-nums; }
+/* Alert cards: 3 per row */
+.md-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:20px; }
+.md-card { display:flex; flex-direction:column; min-width:0; overflow:hidden;
+    background:linear-gradient(135deg,color-mix(in srgb,var(--c) 19%,#fff) 0%,color-mix(in srgb,var(--c) 9%,#fff) 55%,color-mix(in srgb,var(--c) 3%,#fff) 100%); border:1px solid color-mix(in srgb,var(--c) 30%,#fff); border-radius:12px; color:inherit; text-decoration:none;
+    box-shadow:0 1px 3px rgba(15,23,42,.05); transition:transform .15s, box-shadow .15s, border-color .15s; animation:mdUp .38s ease both; }
+a.md-card:hover { transform:translateY(-2px); box-shadow:0 10px 24px rgba(15,23,42,.1); border-color:var(--c); color:inherit; }
+a.md-card:focus-visible { outline:3px solid color-mix(in srgb,var(--c) 45%,#fff); outline-offset:2px; }
 @keyframes mdUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
-.md-main { display:flex; flex-direction:column; justify-content:center; min-width:0; }
-.md-top { display:flex; align-items:flex-start; justify-content:space-between; gap:5px; margin-bottom:12px; }
-.md-top-l { display:flex; align-items:center; gap:7px; min-width:0; flex:1; }
-.md-ic { width:34px; height:34px; border-radius:9px; display:flex; align-items:center; justify-content:center; font-size:17px; flex-shrink:0; background:var(--bg); color:var(--c); }
-.md-nm { font-size:12px; font-weight:800; color:#0f172a; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.md-nm small { display:block; font-weight:600; font-size:8px; text-transform:none; letter-spacing:0; color:#94a3b8; margin-top:1px; }
-.md-arrow { font-size:13px; color:#cbd5e1; transition:transform .15s, color .15s; margin-top:2px; }
-.md-card:hover .md-arrow { transform:translateX(2px); color:var(--c); }
-.md-val { font-family:'IBM Plex Mono', monospace; font-size:36px; font-weight:800; line-height:1; color:#0f172a; }
-.md-subl { font-size:10px; color:#7c8798; font-weight:600; margin-top:7px; }
-.md-subl b { font-weight:700; }
-.md-coverage { background:linear-gradient(135deg,#fff 0%,var(--bg) 100%); border-left:1px solid color-mix(in srgb,var(--c) 35%,#fff);
-    margin-left:12px; padding-left:12px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center; }
+.md-main { flex:1; padding:14px 16px; }
+.md-top { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+.md-ic { width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; background:linear-gradient(135deg,color-mix(in srgb,var(--c) 65%,#fff),color-mix(in srgb,var(--c) 88%,#fff)); color:#fff; }
+.md-nm { flex:1; min-width:0; font-size:14px; font-weight:700; color:#0f172a; line-height:1.3; overflow-wrap:anywhere; }
+.md-arrow { font-size:20px; color:#94a3b8; transition:transform .15s, color .15s; }
+.md-card:hover .md-arrow { transform:translateX(3px); color:var(--c); }
+.md-figures { display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+.md-val { font-size:36px; font-weight:800; line-height:1; color:#0f172a; font-variant-numeric:tabular-nums; }
+.md-val-label { font-size:12px; font-weight:600; color:#475569; margin-top:4px; }
+.md-subl { font-size:12px; color:#475569; font-weight:600; text-align:right; line-height:1.7; }
+.md-subl b { font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; }
+.md-coverage { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); background:linear-gradient(90deg,color-mix(in srgb,var(--c) 18%,#fff),color-mix(in srgb,var(--c) 7%,#fff)); border-top:1px solid color-mix(in srgb,var(--c) 18%,#fff); padding:8px 0; }
 .md-coverage.single { grid-template-columns:1fr; }
-.md-coverage-stat { min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4px; }
-.md-coverage-stat + .md-coverage-stat { border-left:1px solid color-mix(in srgb,var(--c) 35%,#fff); }
-.md-coverage-val { color:var(--c); font-size:30px; font-weight:800; line-height:1; }
-.md-coverage-label { color:#707b8c; font-size:10px; font-weight:700; margin-top:5px; }
-@media (max-width:640px) {
-    .md-card { grid-template-columns:1fr; padding:18px; }
-    .md-val { font-size:40px; }
-    .md-coverage { border-left:0; border-top:1px solid color-mix(in srgb,var(--c) 35%,#fff); margin:18px 0 0; padding:12px 0 0; min-height:105px; }
-    .md-coverage-val { font-size:38px; }
-}
+.md-coverage-stat { min-width:0; display:flex; align-items:baseline; justify-content:center; flex-wrap:wrap; gap:0 7px; padding:0 10px; }
+.md-coverage-stat + .md-coverage-stat { border-left:1px solid color-mix(in srgb,var(--c) 25%,#fff); }
+.md-coverage-val { color:#0f172a; font-size:21px; font-weight:800; line-height:1.2; font-variant-numeric:tabular-nums; }
+.md-coverage-label { color:#475569; font-size:12px; font-weight:600; }
+@media (max-width:1100px) { .md-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:680px) { .md-grid, .md-kpis { grid-template-columns:1fr; gap:12px; } }
+@media (prefers-reduced-motion:reduce) { .md-card { animation:none; transition:none; } }
 .md-period-filter { margin:0; flex-shrink:0; }
 .md-period-select { height:32px; border:1px solid #dbe3ee; border-radius:7px; padding:0 10px; background:#fff; color:#475569; font-size:12px; font-weight:700; letter-spacing:0; text-transform:none; }
 .md-table { min-width:0 !important; }
@@ -60,11 +61,19 @@
     @endif
 
     @if($alerts)
-        <div class="am-stats">
-            <div class="am-stat"><div class="label">Pending alerts ({{ $periodDescription }})</div><div class="value text-danger">{{ number_format($summary['open']) }}</div></div>
-            <div class="am-stat"><div class="label">{{ $period === 'today' ? "Today's alerts" : ($period === 'all' ? 'All alerts' : 'Alerts (' . $periodDescription . ')') }}</div><div class="value">{{ number_format($summary['period']) }}</div></div>
-            <div class="am-stat"><div class="label">Closed ({{ $periodDescription }})</div><div class="value text-success">{{ number_format($summary['closed']) }}</div></div>
-            <div class="am-stat"><div class="label">Total ({{ $periodDescription }})</div><div class="value">{{ number_format($summary['open'] + $summary['closed']) }}</div></div>
+        <div class="md-kpis">
+            <div class="md-kpi" style="--c: #2563eb">
+                <span class="md-ic"><i class="ri-notification-3-line"></i></span>
+                <div><div class="md-kpi-label">Total alerts ({{ $periodDescription }})</div><div class="md-kpi-val">{{ number_format($summary['open'] + $summary['closed']) }}</div></div>
+            </div>
+            <div class="md-kpi" style="--c: #dc2626">
+                <span class="md-ic"><i class="ri-time-line"></i></span>
+                <div><div class="md-kpi-label">Pending alerts ({{ $periodDescription }})</div><div class="md-kpi-val">{{ number_format($summary['open']) }}</div></div>
+            </div>
+            <div class="md-kpi" style="--c: #16a34a">
+                <span class="md-ic"><i class="ri-checkbox-circle-line"></i></span>
+                <div><div class="md-kpi-label">Closed alerts ({{ $periodDescription }})</div><div class="md-kpi-val">{{ number_format($summary['closed']) }}</div></div>
+            </div>
         </div>
 
         <div class="md-sec">
@@ -84,23 +93,32 @@
             <{{ $a['url'] ? 'a' : 'div' }} class="md-card" @if($a['url']) href="{{ $a['url'] }}" @endif style="--c: {{ $a['color'] }}; animation-delay: {{ $loop->index * .04 }}s">
                 <div class="md-main">
                     <div class="md-top">
-                        <div class="md-top-l"><span class="md-ic"><i class="{{ $a['icon'] }}"></i></span><span class="md-nm">{{ $a['label'] }}<small>Pending ({{ $periodDescription }})</small></span></div>
+                        <span class="md-ic"><i class="{{ $a['icon'] }}"></i></span>
+                        <span class="md-nm">{{ $a['label'] }}</span>
                         @if($a['url'])<i class="ri-arrow-right-s-line md-arrow"></i>@endif
                     </div>
-                    <div class="md-val">{{ number_format($a['open']) }}</div>
-                    <div class="md-subl"><b class="text-primary">{{ number_format($a['period_count']) }}</b> {{ $periodDescription }} · <b class="text-success">{{ number_format($a['closed']) }}</b> closed {{ $periodDescription }}</div>
+                    <div class="md-figures">
+                        <div>
+                            <div class="md-val">{{ number_format($a['open']) }}</div>
+                            <div class="md-val-label">Pending ({{ $periodDescription }})</div>
+                        </div>
+                        <div class="md-subl">
+                            <div><b class="text-primary">{{ number_format($a['period_count']) }}</b> {{ $periodDescription }}</div>
+                            <div><b class="text-success">{{ number_format($a['closed']) }}</b> closed</div>
+                        </div>
+                    </div>
                 </div>
                 <div class="md-coverage {{ $showRegionCoverage ? '' : 'single' }}">
+                    @if($showRegionCoverage)
+                    <div class="md-coverage-stat" title="Regions: {{ implode(', ', $a['region_names']) }}">
+                        <div class="md-coverage-val">{{ number_format($a['region_count']) }}</div>
+                        <div class="md-coverage-label">{{ $a['region_count'] === 1 ? 'Region' : 'Regions' }}</div>
+                    </div>
+                    @endif
                     <div class="md-coverage-stat">
                         <div class="md-coverage-val">{{ number_format($a['warehouse_count']) }}</div>
                         <div class="md-coverage-label">{{ $a['warehouse_count'] === 1 ? 'Warehouse' : 'Warehouses' }}</div>
                     </div>
-                    @if($showRegionCoverage)
-                    <div class="md-coverage-stat">
-                        <div class="md-coverage-val" title="Regions: {{ implode(', ', $a['region_names']) }}">{{ number_format($a['region_count']) }}</div>
-                        <div class="md-coverage-label">{{ $a['region_count'] === 1 ? 'Region' : 'Regions' }}</div>
-                    </div>
-                    @endif
                 </div>
             </{{ $a['url'] ? 'a' : 'div' }}>
             @endforeach
