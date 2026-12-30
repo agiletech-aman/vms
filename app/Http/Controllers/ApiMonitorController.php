@@ -154,6 +154,9 @@ class ApiMonitorController extends Controller
                 if ($type === 'external') {
                     // A call from the browser to a third party: counted with the other third-party calls.
                     $url = 'https://' . $api;
+                    if (Recorder::expected404($url, $status)) {
+                        continue;
+                    }
                     // Same grouping as server calls: /warehouses/97 and /warehouses/184 share one row (host:port kept).
                     $api = $api ? preg_replace('#/(\d+|[0-9a-f]{16,}|[0-9a-f-]{36})(?=/|$)#i', '/{id}', $api) : $api;
                     $failed = !$status || $status >= 400;

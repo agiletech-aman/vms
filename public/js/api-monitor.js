@@ -95,6 +95,8 @@
     function done(method, url, status, ms, errMsg, timeout) {
         var info = strip(url);
         if (ignored(info)) return;
+        // Primary NMS doesn't have every warehouse; a 404 there means "read the fallback NMS", not an error.
+        if (status === 404 && /^cwcnms\.in(:\d+)?\/api\/nms\/v1\/warehouses\/[^\/]+$/i.test(info.full)) return;
         if (info.external) {
             push({ type: 'external', method: method, api: info.full, status: status, ms: Math.round(ms), message: errMsg, timeout: !!timeout });
         }
