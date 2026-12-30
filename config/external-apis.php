@@ -78,9 +78,9 @@ return [
     */
     'fns' => [
     'base_url' => env('FNS_BASE_URL', 'https://co2ph3master.agiletech.net.in'),
-    'detections_ai_path' => '/api/fns/detections02/ai',
+    'detections_ai_path' => '/api/fns/detections03/ai',
     'detections_ai_path_by_type' => [
-        'rodent' => '/api/fns/detections02/ai',
+        'rodent' => '/api/fns/detections03/ai',
     ],
     ],
 
