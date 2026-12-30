@@ -5,10 +5,13 @@ namespace Tests\Feature;
 use App\Http\Controllers\AlertManagementController;
 use App\Models\CameraAlert;
 use App\Models\User;
+use App\Services\AlertMail\AlertMailService;
 use App\Services\CameraAlertSyncService;
+use App\Services\Sms\AlertSmsService;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -106,6 +109,43 @@ class CameraAlertManagementTest extends TestCase
     public function test_sync_command_is_registered_so_the_scheduler_can_run_it(): void
     {
         $this->assertArrayHasKey('alerts:sync-camera', Artisan::all());
+    }
+
+    public function test_first_nms_device_offline_poll_creates_alerts_without_notifying_old_outages(): void
+    {
+        Schema::create('alert_mail_settings', function (Blueprint $table) {
+            $table->id();
+        });
+        DB::table('warehouse_id_maps')->insert([
+            'nms_id' => 16, 'location_id' => '70', 'warehouse_name' => 'MOHALI',
+        ]);
+        config(['cache.default' => 'array']);
+        Cache::flush();
+
+        $devices = [
+            'NVR' => [['device_id' => 'nvr-1', 'warehouse_id' => 16, 'name' => 'NVR 1']],
+            'BTS' => [['device_id' => 'bts-1', 'warehouse_id' => 16, 'name' => 'BTS 1']],
+            'Workstation' => [['device_id' => 'workstation-1', 'warehouse_id' => 16, 'name' => 'Workstation 1']],
+        ];
+        $mail = \Mockery::mock(AlertMailService::class);
+        foreach ($devices as $type => $offline) {
+            $mail->shouldReceive('offlineDevicesOf')->twice()->with($type)->andReturn($offline);
+        }
+        $mail->shouldReceive('sendDeviceOffline')->twice()->with([]);
+        $this->app->instance(AlertMailService::class, $mail);
+
+        $sms = \Mockery::mock(AlertSmsService::class);
+        $sms->shouldNotReceive('sendDeviceOffline');
+        $this->app->instance(AlertSmsService::class, $sms);
+
+        $this->assertSame(0, Artisan::call('alerts:mail-device-offline'));
+        $this->assertEqualsCanonicalizing(
+            ['nvr', 'bts', 'workstation'],
+            CameraAlert::pluck('type')->all()
+        );
+        $this->assertSame(['WH070'], CameraAlert::pluck('warehouse_code')->unique()->all());
+        $this->assertSame(0, Artisan::call('alerts:mail-device-offline'));
+        $this->assertSame(3, CameraAlert::count());
     }
 
     public function test_first_sync_imports_no_history(): void

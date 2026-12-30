@@ -49,7 +49,7 @@ class Kernel extends ConsoleKernel
         // (alerts:mail-scheduled checks every minute). Fire/smoke/rodent mails also go out instantly
         // from alerts:sync-camera.
         $schedule->command('alerts:mail-scheduled')->everyMinute()->withoutOverlapping(30)->runInBackground();
-        // Instant mail when an NVR / BTS / Workstation goes offline (Alert Mail module toggles + "device" recipients).
+        // Sync NVR / BTS / Workstation outages to Alert Management and send instant mail for new outages.
         $schedule->command('alerts:mail-device-offline')->everyMinute()->withoutOverlapping(10)->runInBackground();
         // Alert Management: CO2 / PH3 sensor devices offline (per warehouse), opened / closed automatically.
         $schedule->command('alerts:sync-sensor-devices')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
