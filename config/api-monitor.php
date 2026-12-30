@@ -57,6 +57,13 @@ return [
         ['GET', 'api.leewayapi.in/xml-transconnect-api'],
     ],
 
+    // A 404 here is expected, not an error: the primary NMS (cwcnms.in:82) does not have every
+    // warehouse, and the page then reads it from nms.cwcnewcctv.in. Such 404s are not logged.
+    // (The same pattern is in public/js/api-monitor.js for calls made from the browser.)
+    'expected_404' => [
+        '#^cwcnms\.in(:\d+)?/api/nms/v1/warehouses/[^/]+$#i',
+    ],
+
     // Need query parameters (e.g. a warehouse), so a plain call from the monitor page only gives 422.
     'not_callable' => [
         'new.cwcnewcctv.in/api/v1/cameras/search/warehouse',

@@ -80,6 +80,23 @@ class Recorder
         return self::cut(($p['host'] ?? '') . $path, 255);
     }
 
+    /** A 404 that only means "not in this source, read the fallback" (config api-monitor.expected_404). */
+    public static function expected404(string $url, ?int $status): bool
+    {
+        if ($status !== 404) {
+            return false;
+        }
+        $p = parse_url(str_contains($url, '://') ? $url : 'https://' . $url) ?: [];
+        $hostPath = strtolower($p['host'] ?? '') . (isset($p['port']) ? ':' . $p['port'] : '') . ($p['path'] ?? '');
+        foreach (config('api-monitor.expected_404', []) as $re) {
+            if (@preg_match($re, $hostPath)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static function serviceFor(string $url): ?string
     {
         $host = strtolower((string) parse_url($url, PHP_URL_HOST));

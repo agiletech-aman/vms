@@ -52,6 +52,9 @@ class ApiMonitorServiceProvider extends ServiceProvider
                 $url = $e->request->url();
                 $status = $e->response->status();
                 $ms = self::elapsed($e->request->method(), $url, $e->response->transferStats?->getTransferTime());
+                if (Recorder::expected404($url, $status)) {
+                    return; // not in the primary NMS: the fallback source is read, nothing failed
+                }
                 $body = $e->response->body();
                 $bad = $e->response->successful() ? Recorder::badReason($url, $body) : null;
 
