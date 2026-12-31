@@ -76,7 +76,7 @@ class IotDropdownController extends Controller
             $data = $response->json();
             $warehouses = is_array($data) ? $data : ($data['warehouses'] ?? []);
 
-            if (!$user->hasRole('superadmin') && !$user->hasRole('admin')) {
+            if (!$user->seesAllWarehouses()) {
                 $warehouses = collect($warehouses)
                     ->filter(function ($wh) use ($warehouseNames) {
                         $whName = is_array($wh) ? ($wh['warehouse_name'] ?? $wh['name'] ?? '') : $wh;
@@ -163,7 +163,7 @@ class IotDropdownController extends Controller
             $data = $response->json();
             $warehouses = $data['warehouses'] ?? [];
 
-            if (!$user->hasRole('superadmin') && !$user->hasRole('admin')) {
+            if (!$user->seesAllWarehouses()) {
                 $warehouses = collect($warehouses)
                     ->filter(function ($wh) use ($warehouseNames) {
                         $whName = $wh['warehouse_name'] ?? '';

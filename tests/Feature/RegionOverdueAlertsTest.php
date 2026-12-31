@@ -155,6 +155,27 @@ class RegionOverdueAlertsTest extends TestCase
         $this->postJson('/alert-management/ro-remark', $body + ['ids' => [$alerts['old']->id]])->assertOk()->assertJson(['saved' => 1]);
     }
 
+    public function test_corporate_role_works_like_ro_over_every_warehouse(): void
+    {
+        $this->seedAlerts();
+        $this->camera('CAM-FAR', 30, ['warehouse_code' => 'WH999']);
+        $this->login('co_engineer', null, []);
+
+        $this->get('/alert-management/fire')->assertOk()
+            ->assertSee('CAM-OLD')->assertSee('CAM-FAR')->assertDontSee('CAM-NEW')->assertDontSee('CAM-REMARKED');
+        $this->assertSame('ro', AlertManagementController::remarkStyle());
+        $this->get('/my-dashboard')->assertOk()->assertSee('CAM-FAR');
+    }
+
+    public function test_plain_user_role_does_not_get_every_warehouse(): void
+    {
+        $this->seedAlerts();
+        $this->login('user', null, []);
+
+        $this->assertSame([], AlertManagementController::visibleWarehouseCodes());
+        $this->get('/alert-management/fire')->assertForbidden();
+    }
+
     public function test_warehouse_officer_and_admin_still_see_every_alert(): void
     {
         $this->seedAlerts();

@@ -108,7 +108,7 @@ class CameraAlertController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->hasRole('superadmin') || $user->hasRole('admin')) {
+        if ($user->seesAllWarehouses()) {
             return $data;
         }
 

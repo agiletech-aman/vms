@@ -1021,10 +1021,12 @@ class AlertManagementController extends Controller
         }
     }
 
-    /** Region Officers add the RO remark; everyone else the WO remark / action. */
+    /** Region Officers and corporate office roles add the RO remark; everyone else the WO remark / action. */
     public static function remarkStyle(): string
     {
-        return auth()->user()?->isRegionOfficer() ? 'ro' : 'wo';
+        $user = auth()->user();
+
+        return $user && ($user->isRegionOfficer() || $user->isCorporateOfficer()) ? 'ro' : 'wo';
     }
 
     /** What the alert page may show for remarks, from the user's permissions. */
@@ -1147,7 +1149,7 @@ class AlertManagementController extends Controller
         if ($user->isRegionOfficer()) {
             return self::regionWarehouseCodes();
         }
-        if ($user->hasAnyRole(['superadmin', 'admin'])) {
+        if ($user->seesAllWarehouses()) {
             return null;
         }
 
@@ -1198,12 +1200,12 @@ class AlertManagementController extends Controller
     /** Region-level roles only see alerts left without action for this many hours. */
     public const REGION_OVERDUE_HOURS = 24;
 
-    /** Region-level user (Regional Manager, RO Business / Engineer / Technical): limited to overdue alerts. */
+    /** Region-level (Regional Manager, RO Business / Engineer / Technical) and corporate office roles: limited to overdue alerts. */
     public static function seesOnlyOverdue(): bool
     {
         $user = auth()->user();
 
-        return $user && !$user->hasRole('warehouse_officer') && $user->isRegionOfficer();
+        return $user && !$user->hasRole('warehouse_officer') && ($user->isRegionOfficer() || $user->isCorporateOfficer());
     }
 
     /**

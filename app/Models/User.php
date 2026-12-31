@@ -66,6 +66,23 @@ class User extends Authenticatable
         return $this->dataScope() === 'region';
     }
 
+    /**
+     * Corporate office user (HOD Engineering / Technical / Business ...): a custom role with no
+     * warehouse / region level. Works like the RO roles, but over every warehouse.
+     */
+    public function isCorporateOfficer(): bool
+    {
+        return !$this->hasAnyRole(['superadmin', 'admin', 'warehouse_officer', 'region_officer'])
+            && $this->dataScope() === null
+            && $this->roles->pluck('name')->diff(['user'])->isNotEmpty();
+    }
+
+    /** Not limited to one warehouse / region: superadmin, admin and corporate office roles. */
+    public function seesAllWarehouses(): bool
+    {
+        return $this->hasAnyRole(['superadmin', 'admin']) || $this->isCorporateOfficer();
+    }
+
     /** "warehouse" | "region" | null (all warehouses), from the user's role setting. */
     public function dataScope(): ?string
     {
@@ -107,7 +124,7 @@ class User extends Authenticatable
     public function getAccessibleWarehouses()
     {
         // SuperAdmin and Admin: Full access to all warehouses
-        if ($this->hasRole('superadmin') || $this->hasRole('admin')) {
+        if ($this->seesAllWarehouses()) {
             return Warehouse::with('region')->get();
         }
 
