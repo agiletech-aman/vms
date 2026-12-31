@@ -15,7 +15,7 @@
             <div class="am-icon"><i class="{{ $config['icon'] }}"></i></div>
             <div>
                 <h4>{{ $config['title'] }}</h4>
-                <div class="subtitle">Alert Management &middot; {{ $config['source'] }} alerts</div>
+                <div class="subtitle">Alert Management &middot; {{ $config['source'] }} alerts{{ \App\Http\Controllers\AlertManagementController::seesOnlyOverdue() ? ' · No action for 24+ hours' : '' }}</div>
             </div>
         </div>
         @include('alert-management._header-tools')
@@ -87,7 +87,7 @@
             <select name="remark" class="am-filter" onchange="this.form.submit()" aria-label="Remark">
                 <option value="">Remarks</option>
                 <option value="wo" @selected($filters['remark'] === 'wo')>WM Remarks</option>
-                <option value="ro" @selected($filters['remark'] === 'ro')>RM Remarks</option>
+                <option value="ro" @selected($filters['remark'] === 'ro')>RO Remarks</option>
                 <option value="none" @selected($filters['remark'] === 'none')>No Remarks</option>
             </select>
             <label class="am-filter-label">From <input type="date" name="from" class="am-filter" value="{{ $filters['from'] }}" onchange="this.form.submit()"></label>
@@ -154,7 +154,7 @@
                             <div class="am-actions">
                                 @if($canRoRemark && !$alert['ro_remark'] && $alert['status'] !== 'Closed')
                                     <button type="button" class="am-btn am-btn-remark js-ro-one">
-                                        <i class="ri-chat-3-line"></i> RM Remark
+                                        <i class="ri-chat-3-line"></i> RO Remark
                                     </button>
                                 @endif
                                 @if($hasRemark)
@@ -394,7 +394,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function showRemark(row) {
         const items = [
             ['Warehouse Manager Remark', JSON.parse(row.dataset.remark || 'null')],
-            ['Regional Manager Remark', JSON.parse(row.dataset.roRemark || 'null')],
+            ['RO Remark', JSON.parse(row.dataset.roRemark || 'null')],
         ].filter(([, r]) => r).map(([title, r]) => {
             const item = document.createElement('div');
             item.className = 'am-remark-item mb-3';

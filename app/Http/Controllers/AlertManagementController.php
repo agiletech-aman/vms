@@ -729,7 +729,7 @@ class AlertManagementController extends Controller
     private function writeCameraRows($handle, ?array $codes, array $types, array $config): int
     {
         fputcsv($handle, ['Alert ID', 'Warehouse', 'Warehouse Code', 'Camera', 'Confidence', 'Detections',
-            'First Seen', 'Last Seen', 'Status', 'Acknowledged At', 'Remark', 'Remark By', 'Remark At', 'RM Remark', 'RM Remark By', 'RM Remark At', 'Closed At']);
+            'First Seen', 'Last Seen', 'Status', 'Acknowledged At', 'Remark', 'Remark By', 'Remark At', 'RO Remark', 'RO Remark By', 'RO Remark At', 'Closed At']);
 
         $count = 0;
         self::scoped(CameraAlert::query(), $codes)
@@ -774,7 +774,7 @@ class AlertManagementController extends Controller
 
         fputcsv($handle, ['Alert ID', 'Warehouse', 'Warehouse Code', 'Sensor', 'Severity', 'Status', 'Start Time',
             'Max Reading', 'Max Reading At', 'Last Reading', 'Last Reading At', 'Latest Action', 'Remarks',
-            'Action By', 'Action At', 'Closed At', 'RM Remark', 'RM Remark By', 'RM Remark At']);
+            'Action By', 'Action At', 'Closed At', 'RO Remark', 'RO Remark By', 'RO Remark At']);
 
         $count = 0;
         self::scoped(SensorAlert::query(), $codes)
@@ -967,6 +967,7 @@ class AlertManagementController extends Controller
             ->whereIn('id', $ids)
             ->when($codes !== null, fn ($q) => $q->whereIn('warehouse_code', $codes))
             ->whereNull($column)
+            ->tap(fn ($q) => self::overdueForRegion($q))
             ->when($camera, fn ($q) => $q->where('status', '!=', CameraAlert::STATUS_CLOSED))
             ->when($camera, fn ($q) => ($data['type'] ?? '') === self::DEVICE_PAGE
                 ? $q->whereIn('type', self::allowedDeviceTypes())
@@ -1173,6 +1174,7 @@ class AlertManagementController extends Controller
     private static function scoped($query, ?array $codes)
     {
         self::sinceStartDate($query);
+        self::overdueForRegion($query);
 
         return $codes === null ? $query : $query->whereIn('warehouse_code', $codes);
     }
@@ -1191,6 +1193,34 @@ class AlertManagementController extends Controller
         $column = $query->getModel() instanceof SensorAlert ? 'last_reading_at' : 'last_seen_at';
 
         return $query->where($column, '>=', Carbon::parse($from, CameraAlert::DISPLAY_TZ)->startOfDay()->utc());
+    }
+
+    /** Region-level roles only see alerts left without action for this many hours. */
+    public const REGION_OVERDUE_HOURS = 24;
+
+    /** Region-level user (Regional Manager, RO Business / Engineer / Technical): limited to overdue alerts. */
+    public static function seesOnlyOverdue(): bool
+    {
+        $user = auth()->user();
+
+        return $user && !$user->hasRole('warehouse_officer') && $user->isRegionOfficer();
+    }
+
+    /**
+     * For region-level users, keeps only alerts that started 24+ hours ago and still have no
+     * warehouse action: not closed, no WM remark (camera / device) or action (CO2 / PH3).
+     * An RO remark alone does not hide the alert. Other users: query unchanged.
+     */
+    public static function overdueForRegion($query)
+    {
+        if (!self::seesOnlyOverdue()) {
+            return $query;
+        }
+        $cutoff = now()->subHours(self::REGION_OVERDUE_HOURS);
+
+        return $query->getModel() instanceof SensorAlert
+            ? $query->where('status', SensorAlert::STATUS_OPEN)->where('start_time', '<=', $cutoff)
+            : $query->where('status', CameraAlert::STATUS_PENDING)->whereNull('remark')->where('first_seen_at', '<=', $cutoff);
     }
 
     /** WH-codes of every warehouse in the region officer's region. */
