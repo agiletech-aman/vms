@@ -209,7 +209,7 @@ class AlertManagementController extends Controller
             'unit'   => '',
         ],
         'devices' => [
-            'title'  => 'Device Alerts',
+            'title'  => 'Device Offline Alerts',
             'icon'   => 'ri-router-fill',
             'color'  => '#2563eb',
             'source' => 'Device',

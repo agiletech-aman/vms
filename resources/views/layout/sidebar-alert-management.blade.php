@@ -8,7 +8,7 @@
         'frs'     => ['FRS Alerts',     'ri-user-unfollow-line', 'text-success'],
         'co2'     => ['CO2 Alerts',     'ri-cloud-line',  'text-info'],
         'ph3'     => ['PH3 Alerts',     'ri-flask-line',  'text-purple'],
-        'devices' => ['Device Alerts',  'ri-router-line', 'text-primary'],
+        'devices' => ['Device Offline Alerts', 'ri-router-line', 'text-primary'],
     ];
     $amItems = array_filter($amItems, fn ($i, $type) => $type === 'devices'
         ? \App\Http\Controllers\AlertManagementController::allowedDeviceTypes() !== []
