@@ -69,7 +69,7 @@ return [
             'view_am_frs'             => ['View FRS (unknown face) alerts', $all],
             'view_am_co2'             => ['View CO2 alerts', $all],
             'view_am_ph3'             => ['View PH3 alerts', $all],
-            'view_am_devices'         => ['Open Device Alerts page (then the device types below)', $all],
+            'view_am_devices'         => ['Open Device Offline Alerts page (then the device types below)', $all],
             'view_am_nvr'             => ['View NVR alerts', $all],
             'view_am_bts'             => ['View BTS alerts', $all],
             'view_am_workstation'     => ['View Workstation alerts', $all],
