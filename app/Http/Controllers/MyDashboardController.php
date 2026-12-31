@@ -65,6 +65,7 @@ class MyDashboardController extends Controller
         $codes = $types ? AlertManagementController::visibleWarehouseCodes() : [];
         $scope = function ($query) use ($codes) {
             AlertManagementController::sinceStartDate($query);
+            AlertManagementController::overdueForRegion($query);
             return $codes === null ? $query : $query->whereIn('warehouse_code', $codes);
         };
         $periodOptions = [
@@ -76,7 +77,8 @@ class MyDashboardController extends Controller
         ];
         $period = is_string(request()->query('period')) && isset($periodOptions[request()->query('period')])
             ? request()->query('period')
-            : 'today';
+            // region-level users only see alerts 24+ hours old, so "today" would always be empty
+            : (AlertManagementController::seesOnlyOverdue() ? 'all' : 'today');
         $periodDescription = [
             'today' => 'today',
             '7' => 'last 7 days',

@@ -44,7 +44,7 @@
             <div class="am-icon"><i class="{{ $config['icon'] }}"></i></div>
             <div>
                 <h4>{{ $config['title'] }}</h4>
-                <div class="subtitle">Alert Management &middot; Severe and Critical readings</div>
+                <div class="subtitle">Alert Management &middot; Severe and Critical readings{{ \App\Http\Controllers\AlertManagementController::seesOnlyOverdue() ? ' · No action for 24+ hours' : '' }}</div>
             </div>
         </div>
         @include('alert-management._header-tools')
@@ -113,7 +113,7 @@
             <select name="remark" class="am-filter" onchange="this.form.submit()" aria-label="Remark">
                 <option value="">Remarks</option>
                 <option value="wo" @selected($filters['remark'] === 'wo')>WM Remarks</option>
-                <option value="ro" @selected($filters['remark'] === 'ro')>RM Remarks</option>
+                <option value="ro" @selected($filters['remark'] === 'ro')>RO Remarks</option>
                 <option value="none" @selected($filters['remark'] === 'none')>No Remarks</option>
             </select>
             <label class="am-filter-label">From <input type="date" name="from" class="am-filter" value="{{ $filters['from'] }}" onchange="this.form.submit()"></label>
@@ -192,7 +192,7 @@
                             <div class="am-actions">
                                 @if($canRoRemark && !$alert['ro_remark'])
                                     <button type="button" class="am-btn am-btn-remark js-ro-one">
-                                        <i class="ri-chat-3-line"></i> RM Remark
+                                        <i class="ri-chat-3-line"></i> RO Remark
                                     </button>
                                 @endif
                                 @if($alert['status'] === 'closed' || !$canAct || $alert['ro_remark'])
@@ -256,7 +256,7 @@
                 <div class="am-form-error d-none" id="amFormError" role="alert"></div>
                 <div id="amHistory"></div>
                 <div class="am-remark-item mt-3 d-none" id="amRoRemarkBox">
-                    <div class="fw-semibold mb-1">Regional Manager Remark</div>
+                    <div class="fw-semibold mb-1">RO Remark</div>
                     <p class="mb-1" id="amRoRemarkText"></p>
                     <div class="am-sub" id="amRoRemarkMeta"></div>
                 </div>
