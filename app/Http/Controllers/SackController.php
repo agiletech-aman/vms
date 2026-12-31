@@ -18,7 +18,7 @@ class SackController extends Controller
         $isWO         = $user->hasRole('warehouse_officer');
         $isRO         = $user->isRegionOfficer();
         if ($isRO) { $user->ensureRegionSession(); }
-        $isSuperAdmin = $user->hasRole('superadmin') || $user->hasRole('admin');
+        $isSuperAdmin = $user->seesAllWarehouses();
 
         $regionId    = $request->get('region_id');
         $warehouseId = $request->get('warehouse_id');
