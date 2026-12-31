@@ -86,7 +86,10 @@
             @endif
             <select name="remark" class="am-filter" onchange="this.form.submit()" aria-label="Remark">
                 <option value="">Remarks</option>
+                {{-- RM / RO / CO roles never see alerts with a WM remark --}}
+                @unless(\App\Http\Controllers\AlertManagementController::seesOnlyOverdue())
                 <option value="wo" @selected($filters['remark'] === 'wo')>WM Remarks</option>
+                @endunless
                 <option value="ro" @selected($filters['remark'] === 'ro')>RO Remarks</option>
                 <option value="none" @selected($filters['remark'] === 'none')>No Remarks</option>
             </select>

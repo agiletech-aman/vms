@@ -128,10 +128,10 @@ class RegionOverdueAlertsTest extends TestCase
         $this->login($role, 'region', ['ro_region_id' => 5, 'ro_region_name' => 'Chandigarh']);
 
         $this->get('/alert-management/fire')->assertOk()
-            ->assertSee('CAM-OLD')->assertSee('CAM-ROREMARK')->assertSee('RO Remark')->assertDontSee('RM Remark')
+            ->assertSee('CAM-OLD')->assertSee('CAM-ROREMARK')->assertSee('RO Remark')->assertDontSee('RM Remark')->assertDontSee('WM Remarks')
             ->assertDontSee('CAM-NEW')->assertDontSee('CAM-REMARKED')->assertDontSee('CAM-CLOSED');
         $this->get('/alert-management/co2')->assertOk()
-            ->assertSee('GAS-OLD')->assertDontSee('GAS-NEW')->assertDontSee('GAS-ACTED');
+            ->assertDontSee('WM Remarks')->assertSee('GAS-OLD')->assertDontSee('GAS-NEW')->assertDontSee('GAS-ACTED');
 
         $csv = $this->get('/alert-management/fire/export')->assertOk()->streamedContent();
         $this->assertStringContainsString('CAM-OLD', $csv);
@@ -182,7 +182,7 @@ class RegionOverdueAlertsTest extends TestCase
         foreach ([['warehouse_officer', 'warehouse', ['wo_location_id' => '70', 'wo_warehouse_id' => 16]], ['admin', null, []]] as [$role, $scope, $session]) {
             $this->login($role, $scope, $session);
             $this->get('/alert-management/fire')->assertOk()
-                ->assertSee('CAM-OLD')->assertSee('CAM-NEW')->assertSee('CAM-REMARKED')->assertSee('CAM-CLOSED');
+                ->assertSee('CAM-OLD')->assertSee('CAM-NEW')->assertSee('CAM-REMARKED')->assertSee('CAM-CLOSED')->assertSee('WM Remarks');
             $this->get('/alert-management/co2')->assertOk()->assertSee('GAS-NEW')->assertSee('GAS-ACTED');
         }
     }
