@@ -262,6 +262,16 @@
 .nms-cell-sub{font-size:11.5px;color:var(--muted);font-weight:600;min-height:15px;margin-bottom:10px;overflow-wrap:break-word}
 .nms-cell-bar-track{display:none!important;height:5px;background:#eef0f4;border-radius:3px;overflow:hidden;margin-top:auto}
 .nms-cell-bar-fill{height:100%;border-radius:3px;transition:width .6s ease;background:var(--cell-accent,#1a73e8)}
+/* Cameras card: Current | Max side by side */
+.cam-duo{display:flex;flex-wrap:wrap;gap:8px}
+.cam-duo-box{flex:1 1 96px;min-width:0;background:#fff;border:1px solid #e0e7ff;border-radius:9px;padding:8px 10px}
+.cam-duo-box.is-max{background:#eef2ff;border-color:#c7d2fe}
+.cam-duo-lbl{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin-bottom:4px}
+.cam-duo-box.is-max .cam-duo-lbl{color:#4338ca}
+.cam-duo-val{font-family:'IBM Plex Mono',monospace;font-size:21px;font-weight:800;line-height:1.1;color:var(--text)}
+.cam-duo-sub{display:flex;flex-wrap:wrap;gap:0 8px;font-size:11px;font-weight:600;color:#64748b;margin-top:4px}
+.cam-duo-sub.skel{display:inline-block;margin-bottom:0}
+.cam-duo-sub b{font-weight:700}
 /* shimmer skeleton */
 @keyframes shimmer{0%{background-position:-400px 0}100%{background-position:400px 0}}
 .skel{display:inline-block;border-radius:4px;background:linear-gradient(90deg,#f1f5f9 25%,#e2e8f0 50%,#f1f5f9 75%);background-size:400px 100%;animation:shimmer 1.4s infinite;color:transparent!important}
@@ -306,9 +316,18 @@
                 <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-camera-line"></i></div><div class="nms-cell-lbl">Cameras</div></div>
                 <i class="ri-arrow-right-s-line nms-cell-arrow"></i>
             </div>
-            <div class="nms-cell-val skel skel-num" id="sc-cam-total"></div>
-            <div class="nms-cell-sub skel skel-sub" id="sc-cam-on"></div>
-            <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-cam-total-bar" style="width:0%"></div></div>
+            <div class="cam-duo">
+                <div class="cam-duo-box">
+                    <div class="cam-duo-lbl">Current</div>
+                    <div class="cam-duo-val skel skel-num" id="sc-cam-cur"></div>
+                    <div class="cam-duo-sub skel skel-sub" id="sc-cam-cur-sub"></div>
+                </div>
+                <div class="cam-duo-box is-max">
+                    <div class="cam-duo-lbl">Max</div>
+                    <div class="cam-duo-val skel skel-num" id="sc-cam-max"></div>
+                    <div class="cam-duo-sub skel skel-sub" id="sc-cam-max-sub"></div>
+                </div>
+            </div>
         </div>
         {{-- BTS card hidden for now
         <div class="nms-cell" style="--cell-accent:#059669;--cell-bg:#ecfdf5" onclick="openKpiModal('bts')">
@@ -753,7 +772,8 @@ let lastUpdate = new Date(), mapInst = null;
 let dashAllPins = [], dashPinMarkers = [], dashFallbackMarkers = [], dashMapRef = null;
 const SACK_REGION_URL = '/api/sack/region-summary';
 const NMS_API     = 'https://new.cwcnewcctv.in/api/v1/cameras';
-const CAM_BY_WH   = 'https://new.cwcnewcctv.in/api/v1/cameras/by-warehouse';
+const CAM_BY_WH   = @json(rtrim(config('external-apis.nms_cam_base', 'https://new.cwcnewcctv.in'), '/') . '/api/v1/cameras/by-warehouse');
+const CAM_BY_WH_MAX = CAM_BY_WH + '-max';
 const NMS_BASE    = 'https://nms.cwcnewcctv.in/api/nms/v1';
 /* Warehouse list: primary NMS (cwcnms.in:82) first, old NMS as fallback — the same
    source the warehouse-detail page uses, so NVR / Workstation counts match it.
@@ -844,8 +864,60 @@ function tick() {
     const el = document.getElementById('lastUpdated');
     if (!el) return;
     el.textContent = s<60?'Live · just updated':s<3600?`Updated ${Math.floor(s/60)}m ago`:`Updated ${Math.floor(s/3600)}h ago`;
-}/* ── Summary Strip ── */
+}
+/* ── Cameras: Current (by-warehouse) + Max (by-warehouse-max) ──
+   One load feeds the card and the popup, so their numbers always match.
+   Resolves to { cur, max, rows }: cur / max = {tot,on,off}, or null when that API
+   failed; rows = one per warehouse: {wh, region, cur, max}. */
+let _camP = null, _camView = 0;
+function camLoad(fresh) {
+    if (_camP && !fresh) return _camP;
+    const get = url => {
+        const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
+        return fetch(url, { signal: ctl.signal })
+            .then(r => r.ok ? r.json() : null)
+            .then(j => Array.isArray(j?.data) && j.data.length ? j.data : null)
+            .catch(e => { console.warn('[CAM] ' + url + ' failed:', e); return null; })
+            .finally(() => clearTimeout(t));
+    };
+    const p = Promise.all([get(CAM_BY_WH), get(CAM_BY_WH_MAX)]).then(([cur, max]) => {
+        const map = new Map(), k = v => String(v ?? '').trim().toUpperCase();
+        const add = (list, side) => list && list.forEach(r => {
+            const key = k(r.region) + '|' + k(r.warehouse);
+            if (!map.has(key)) map.set(key, { wh: r.warehouse || '—', region: r.region || '—', cur: null, max: null });
+            const g = map.get(key)[side] ??= { tot: 0, on: 0, off: 0 };
+            g.tot += Number(r.total_cameras) || 0; g.on += Number(r.online_cameras) || 0; g.off += Number(r.offline_cameras) || 0;
+        });
+        add(cur, 'cur'); add(max, 'max');
+        const rows = [...map.values()];
+        if ((!cur || !max) && _camP === p) _camP = null;   // a failed load is not cached
+        return { cur: cur && camSum(rows, 'cur'), max: max && camSum(rows, 'max'), rows };
+    });
+    return _camP = p;
+}
+function camSum(rows, side) {
+    return rows.reduce((a, r) => {
+        const v = r[side]; if (!v) return a;
+        a = a || { tot: 0, on: 0, off: 0 };
+        a.tot += v.tot; a.on += v.on; a.off += v.off; return a;
+    }, null);
+}
+async function renderCamCard() {
+    const d = await camLoad(true);
+    ['cur', 'max'].forEach(side => {
+        const v = d[side], val = document.getElementById('sc-cam-' + side), sub = document.getElementById('sc-cam-' + side + '-sub');
+        if (!val || !sub) return;
+        val.classList.remove('skel', 'skel-num'); sub.classList.remove('skel', 'skel-sub');
+        val.textContent = v ? fmtN(v.tot) : '—';
+        sub.innerHTML = v
+            ? `<span><b style="color:#047857">${fmtN(v.on)}</b> on</span><span><b style="color:#dc2626">${fmtN(v.off)}</b> off</span>`
+            : 'No data';
+    });
+}
+
+/* ── Summary Strip ── */
 async function renderNmsStrip() {
+    renderCamCard();
     const sc = (id, val) => {
         const el = document.getElementById(id);
         if (!el) return;
@@ -890,38 +962,6 @@ async function renderNmsStrip() {
         setSub('sc-nvr-on', num(s.nvr_online) + lbl(' on · ') + num(s.nvr_offline) + lbl(' off'));
         sb('sc-nvr-total-bar', p(s.nvr_online, s.nvr_total));
 
-        /* Camera KPI — use cameras/by-warehouse-max API for accurate counts */
-        fetch('{{ config("external-apis.nms_cam_base", "https://new.cwcnewcctv.in") }}/api/v1/cameras/by-warehouse-max')
-            .then(r=>r.ok?r.json():null).catch(()=>null).then(camR=>{
-                if(!camR?.data) return;
-                const rows = camR.data;
-                const totCam = rows.reduce((s,r)=>s+(r.total_cameras||0),0);
-                const onCam  = rows.reduce((s,r)=>s+(r.online_cameras||0),0);
-                const offCam = rows.reduce((s,r)=>s+(r.offline_cameras||0),0);
-                sc('sc-cam-total', fn(totCam)||'—');
-                setSub('sc-cam-on', num(onCam)+lbl(' on · ')+num(offCam)+lbl(' off'));
-                sb('sc-cam-total-bar', p(onCam, totCam));
-            })
-          /*  fetch('{{ config("external-apis.nms_cam_base", "https://new.cwcnewcctv.in") }}/api/v1/cameras/by-warehouse')
-    .then(r => r.ok ? r.json() : null)
-    .catch(() => null)
-    .then(camR => {
-        if (!camR?.data) return;
-
-        const rows = camR.data;
-
-        const totCam = rows.reduce((s, r) => s + (r.total_cameras || 0), 0);
-
-        let onCam = rows.reduce((s, r) => s + (r.online_cameras || 0), 0) + 100;
-        let offCam = rows.reduce((s, r) => s + (r.offline_cameras || 0), 0) - 100;
-
-        // Prevent negative offline count
-        offCam = Math.max(0, offCam);
-
-        sc('sc-cam-total', fn(totCam) || '—');
-        setSub('sc-cam-on', num(onCam) + lbl(' on · ') + num(offCam) + lbl(' off'));
-        sb('sc-cam-total-bar', p(onCam, totCam));
-    }); */
         sc('sc-bts-total', s.bts_total ? fn(s.bts_total) : '—');
         setSub('sc-bts-on', num(s.bts_online) + lbl(' on · ') + num(s.bts_offline ?? 0) + lbl(' off'));
         sb('sc-bts-total-bar', p(s.bts_online, s.bts_total));
@@ -1771,10 +1811,51 @@ function openKpiModal(key) {
         modal.style.display='flex'; document.body.style.overflow='hidden'; return;
     }
 
+    /* ═══════════ CAMERAS (Current + Max) ═══════════ */
+    if (key==='cam') {
+        const view = ++_camView;
+        sumRow.innerHTML = '';
+        body.innerHTML = `<div id="_camTop" style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px"></div>
+            ${locCard('Camera by region','_kmList')}`;
+        const top = document.getElementById('_camTop'), list = document.getElementById('_kmList');
+        camLoad().then(c => {
+            if (!top.isConnected) return;                       // another popup was opened meanwhile
+            const num = (lbl, v, click) => `<div ${click?`onclick="${click}" style="cursor:pointer"`:''}>
+                <div style="font-size:9px;color:rgba(255,255,255,.75);font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px">${lbl}</div>
+                <div style="font-family:'IBM Plex Mono',monospace;font-size:19px;font-weight:800;color:#fff;line-height:1">${v}</div></div>`;
+            const sides = [['cur','Current','.12'],['max','Max','.24']];
+            sumRow.innerHTML = sides.map(([k,lbl,bg]) => {
+                const v = c[k];
+                return `<div style="flex:1 1 240px;background:rgba(255,255,255,${bg});border-radius:10px;padding:10px 14px">
+                    <div style="font-size:11px;font-weight:800;color:#fff;margin-bottom:8px">${lbl}</div>
+                    <div style="display:flex;justify-content:space-between;gap:12px">
+                        ${num('Total', v?fmt(v.tot):'—')}
+                        ${num('Online ›', v?fmt(v.on):'—', v?`camDrillStatus('online','${k}')`:'')}
+                        ${num('Offline ›', v?fmt(v.off):'—', v?`camDrillStatus('offline','${k}')`:'')}
+                    </div></div>`;
+            }).join('');
+            top.innerHTML = sides.map(([k,lbl],i) => {
+                const v = c[k];
+                return `<div style="flex:1 1 240px;min-width:0">${v
+                    ? donut('_km'+(i+1),['Online','Offline'],[v.on,v.off],[k==='max'?'#4338ca':'#6366f1','#f87171'],`${lbl} · ${pct(v.on,v.tot)}% online`,140,k==='max'?'cam-max':'cam')
+                    : `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:40px 14px;text-align:center;color:#64748b;font-size:12px">${lbl} camera data could not be loaded</div>`}</div>`;
+            }).join('');
+            if (view !== _camView) return;                      // a drill-down already replaced the list
+            const reg = new Map();
+            c.rows.forEach(r => {
+                const id = r.region.trim().toUpperCase();
+                if (!reg.has(id)) reg.set(id, { lbl: r.region, region: r.region, list: [] });
+                reg.get(id).list.push(r);
+            });
+            list.innerHTML = camTable([...reg.values()].map(g => ({ lbl: g.lbl, region: g.region, cur: camSum(g.list,'cur'), max: camSum(g.list,'max') }))
+                .sort((a,b) => ((b.cur||b.max).off) - ((a.cur||a.max).off)), 'Region');
+        });
+        modal.style.display='flex'; document.body.style.overflow='hidden'; return;
+    }
+
     /* ═══════════ DEVICE KPIs ═══════════ */
     const DC={
         nvr:{tot:s.nvr_total||0,on:s.nvr_online||0,off:s.nvr_offline||0,c1:'#3b82f6',type:'nvr',lbl:'NVR'},
-        cam:{tot:s.cam_total||0,on:s.cam_online||0,off:s.cam_offline||0,c1:'#6366f1',type:'camera',lbl:'camera'},
         bts:{tot:s.bts_total||0,on:s.bts_online||0,off:s.bts_offline||0,c1:'#22c55e',type:'bts',lbl:'BTS'},
         epc:{tot:s.epc_total||0,on:s.epc_online||0,off:s.epc_offline||0,c1:'#f59e0b',type:'embedded pc',lbl:'Embedded PC'},
         ws: {tot:s.ws_total||0, on:s.ws_online||0,  off:s.ws_offline||0, c1:'#a78bfa',type:'workstation',lbl:'Workstation'},
@@ -1820,27 +1901,7 @@ function openKpiModal(key) {
             });
         }
 
-        if (key==='cam') {
-            /* Use CAM_BY_WH for accurate per-region camera counts */
-            fetch(CAM_BY_WH).then(r=>r.ok?r.json():null).catch(()=>null).then(camJ=>{
-                const rows = camJ?.data||[];
-                /* Group by region */
-                const regMap={};
-                rows.forEach(row=>{
-                    const rn=row.region||'—';
-                    if(!regMap[rn]) regMap[rn]={region:rn,total:0,online:0,offline:0};
-                    regMap[rn].total   += row.total_cameras  ||0;
-                    regMap[rn].online  += row.online_cameras ||0;
-                    regMap[rn].offline += row.offline_cameras||0;
-                });
-                const regions=Object.values(regMap).sort((a,b)=>b.offline-a.offline);
-                const mx=Math.max(...regions.map(r=>r.offline),1);
-                if(!regions.length){fill('_kmList','<div style="padding:14px;text-align:center;color:#22c55e;font-size:12px">No camera data</div>');return;}
-                fill('_kmList', locTable(regions.map(r=>({
-                    lbl:r.region, tot:r.total, on:r.online, off:r.offline, regionId:r.region,
-                })),'cam'));
-            });
-        } else if (key==='ws') {
+        if (key==='ws') {
             dashWarehouses().then(data=>({data})).then(res=>{
                 const whs = res?.data||[];
                 const wsWhs = whs.filter(w=>(w.ws_total||0)>0);
@@ -2146,7 +2207,41 @@ function locTable(rows, deviceKey) {
     </table>`;
 }
 
+/* Camera rows with Current and Max side by side. A row with .region opens its warehouses. */
+function camTable(rows, firstCol) {
+    if (!rows.length) return '<div style="padding:14px;text-align:center;color:#64748b;font-size:12px">No camera data</div>';
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    const th = (t, max, left) => `<th style="position:sticky;top:0;background:${max?'#e0e7ff':'#f8fafc'};color:${max?'#3730a3':'#64748b'};font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;padding:8px 8px;border-bottom:1.5px solid #e2e8f0;text-align:${left?'left':'right'};white-space:nowrap">${t}</th>`;
+    const td = (v, col, max) => `<td style="padding:8px 8px;border-bottom:1px solid #f0f4f8;text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:700;color:${v==null?'#64748b':col};${max?'background:rgba(99,102,241,.06)':''}">${v==null?'—':fmtN(v)}</td>`;
+    const side = (v, max) => td(v?.tot, '#1e293b', max) + td(v?.on, '#047857', max) + td(v?.off, v?.off > 0 ? '#dc2626' : '#64748b', max);
+    return `<table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead><tr>${th(firstCol,false,true)}${['Total','Online','Offline'].map(t=>th(t)).join('')}${['Max Total','Max Online','Max Offline'].map(t=>th(t,true)).join('')}</tr></thead>
+        <tbody>${rows.map(r => `<tr ${r.region?`data-region="${esc(r.region)}" onclick="drillRegion(this.dataset.region,'cam')" onmouseover="this.style.background='#f0f6ff'" onmouseout="this.style.background=''" style="cursor:pointer"`:''}>
+            <td style="padding:8px 12px 8px 8px;border-bottom:1px solid #f0f4f8"><div style="font-weight:700">${esc(r.lbl)}${r.region?'<i class="ri-arrow-right-s-line" style="font-size:12px;color:#3b82f6;margin-left:3px;vertical-align:middle"></i>':''}</div>${r.sub?`<div style="font-size:10px;color:#64748b">${esc(r.sub)}</div>`:''}</td>
+            ${side(r.cur,false)}${side(r.max,true)}</tr>`).join('')}</tbody></table>`;
+}
+/* Warehouse rows for a drill-down; sorted by one side's online / offline count. */
+async function camDrill(title, keep, side, field) {
+    const view = ++_camView, list = document.getElementById('_kmList'), hdr = document.getElementById('_kmList_hdr');
+    if (!list) return;
+    if (hdr) {
+        hdr.innerHTML = `<div style="display:flex;align-items:center;gap:8px">
+            <button onclick="openKpiModal('cam')" style="display:inline-flex;align-items:center;gap:3px;padding:3px 9px;border:1.5px solid #e2e8f0;border-radius:6px;background:#fff;font-size:11px;font-weight:700;color:#475569;cursor:pointer"><i class="ri-arrow-left-s-line"></i> Back</button>
+            <span></span></div>`;
+        hdr.querySelector('span').textContent = title;
+    }
+    const c = await camLoad();
+    if (view !== _camView || !list.isConnected) return;
+    const n = r => (r[side] || (side === 'cur' ? r.max : r.cur))?.[field] || 0;
+    list.innerHTML = camTable(c.rows.filter(keep).sort((a,b) => n(b) - n(a)).map(r => ({ lbl: r.wh, sub: r.region, cur: r.cur, max: r.max })), 'Warehouse');
+}
+function camDrillStatus(status, side) {
+    const field = status === 'online' ? 'on' : 'off';
+    return camDrill((side === 'max' ? 'Max ' : 'Current ') + status + ' cameras', r => (r[side]?.[field] || 0) > 0, side, field);
+}
+
 async function drillStatus(deviceKey, status) {
+    if (deviceKey === 'cam' || deviceKey === 'cam-max') return camDrillStatus(status, deviceKey === 'cam' ? 'cur' : 'max');
     const listEl = document.getElementById('_kmList');
     if (!listEl) return;
     const label = status === 'online' ? 'Online' : 'Offline';
@@ -2160,26 +2255,7 @@ async function drillStatus(deviceKey, status) {
             + '</div>';
     }
     try {
-        /* For cameras use CAM_BY_WH + NMS list to get warehouse_id */
-        let whs = [];
-        if (deviceKey === 'cam') {
-            /* Use CAM_BY_WH — uuid field maps to NMS warehouse_id */
-            const camR  = await fetch(CAM_BY_WH);
-            const camRows = (await camR.json()).data || [];
-            const whMap={};
-            camRows.forEach(row=>{
-                const k=row.warehouse||'—';
-                if(!whMap[k]) whMap[k]={warehouse_name:k,region_name:row.region||'—',warehouse_id:row.uuid||null,total_cameras:0,online_cameras:0,offline_cameras:0,last_synced_at:null};
-                whMap[k].total_cameras   +=row.total_cameras  ||0;
-                whMap[k].online_cameras  +=row.online_cameras ||0;
-                whMap[k].offline_cameras +=row.offline_cameras||0;
-                if(row.last_synced_at&&(!whMap[k].last_synced_at||row.last_synced_at>whMap[k].last_synced_at))
-                    whMap[k].last_synced_at=row.last_synced_at;
-            });
-            whs=Object.values(whMap);
-        } else {
-            whs = await dashWarehouses();
-        }
+        const whs = await dashWarehouses();
         const fieldOn  = {nvr:'nvr_online',cam:'online_cameras',bts:'bts_online',epc:'epc_online',ws:'ws_online',cpe:'bts_online'}[deviceKey]||'nvr_online';
         const fieldTot = {nvr:'nvr_total', cam:'total_cameras', bts:'bts_total', epc:'epc_total', ws:'ws_total', cpe:'bts_total'}[deviceKey]||'nvr_total';
         const fieldOff = {nvr:'nvr_offline',cam:'offline_cameras',bts:'bts_offline',epc:'epc_offline',ws:'ws_offline',cpe:'bts_offline'}[deviceKey]||'nvr_offline';
@@ -2247,6 +2323,10 @@ async function drillStatus(deviceKey, status) {
 }
 
 async function drillRegion(regionName, deviceKey, regionId) {
+    if (deviceKey === 'cam') {
+        const want = String(regionName || '').trim().toUpperCase();
+        return camDrill(regionName, r => r.region.trim().toUpperCase() === want, 'cur', 'off');
+    }
     const listEl = document.getElementById('_kmList');
     if (!listEl) return;
     listEl.innerHTML = `<div style="padding:16px;text-align:center;color:#94a3b8;font-size:12px"><i class="ri-loader-4-line" style="animation:spin 1s linear infinite;margin-right:4px"></i>Loading warehouses in ${regionName}…</div>`;
@@ -2271,46 +2351,7 @@ async function drillRegion(regionName, deviceKey, regionId) {
         }
         if (!rid && deviceKey !== 'cam') { listEl.innerHTML=`<div style="padding:14px;text-align:center;color:#ef4444;font-size:12px">Could not resolve region ID for "${regionName}"</div>`; return; }
 
-        let whs = [];
-        if (deviceKey === 'cam') {
-            /* Camera drill uses CAM_BY_WH filtered by region */
-            const cr = await fetch(CAM_BY_WH);
-            const cj = await cr.json();
-            console.log('[CAM drill] regionName:', regionName, '| sample regions:', [...new Set((cj.data||[]).map(r=>r.region))].slice(0,5));
-            const camRows = (cj.data||[]).filter(row=>(row.region||'').toUpperCase().trim() === (regionName||'').toUpperCase().trim());
-            const whMap = {};
-            camRows.forEach(row=>{
-                const k=row.warehouse||'—';
-                if(!whMap[k]) whMap[k]={warehouse_name:k,region_name:row.region||'—',warehouse_id:k,total_cameras:0,online_cameras:0,offline_cameras:0,last_synced_at:row.last_synced_at||null};
-                whMap[k].total_cameras   +=row.total_cameras  ||0;
-                whMap[k].online_cameras  +=row.online_cameras ||0;
-                whMap[k].offline_cameras +=row.offline_cameras||0;
-                if(row.last_synced_at&&(!whMap[k].last_synced_at||row.last_synced_at>whMap[k].last_synced_at)) whMap[k].last_synced_at=row.last_synced_at;
-            });
-            whs = Object.values(whMap);
-            /* Camera — show non-navigating table and return early */
-            whs.sort((a,b)=>(b.offline_cameras||0)-(a.offline_cameras||0));
-            const thS='background:#f8fafc;color:#94a3b8;font-size:8.5px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;padding:8px 12px;border-bottom:1.5px solid #e2e8f0;text-align:';
-            listEl.innerHTML = whs.length
-                ? `<table style="width:100%;border-collapse:collapse;font-size:12px">
-                    <thead><tr>
-                        <th style="${thS}left">Warehouse</th>
-                        <th style="${thS}center">Total</th>
-                        <th style="${thS}center">Online</th>
-                        <th style="${thS}center">Offline</th>
-                    </tr></thead>
-                    <tbody>${whs.map(w=>`<tr>
-                        <td style="padding:8px 12px;border-bottom:1px solid #f0f4f8;font-weight:700">${w.warehouse_name}<div style="font-size:10px;color:#94a3b8">${w.region_name||'—'}</div></td>
-                        <td style="padding:8px 12px;border-bottom:1px solid #f0f4f8;text-align:center;font-family:'IBM Plex Mono',monospace;font-weight:700">${w.total_cameras}</td>
-                        <td style="padding:8px 12px;border-bottom:1px solid #f0f4f8;text-align:center;font-family:'IBM Plex Mono',monospace;font-weight:700;color:#059669">${w.online_cameras}</td>
-                        <td style="padding:8px 12px;border-bottom:1px solid #f0f4f8;text-align:center;font-family:'IBM Plex Mono',monospace;font-weight:700;color:${(w.offline_cameras||0)>0?'#dc2626':'#94a3b8'}">${w.offline_cameras}</td>
-                    </tr>`).join('')}</tbody>
-                </table>`
-                : `<div style="padding:14px;text-align:center;color:#94a3b8;font-size:12px">No camera data for ${regionName}</div>`;
-            return;
-        } else {
-            whs = (await dashWarehouses()).filter(w => String(w.region_id) === String(rid));
-        }
+        const whs = (await dashWarehouses()).filter(w => String(w.region_id) === String(rid));
         if (!whs.length) { listEl.innerHTML=`<div style="padding:14px;text-align:center;color:#94a3b8;font-size:12px">No warehouses found</div>`; return; }
 
         const noPerWhNote = '';

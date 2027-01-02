@@ -378,7 +378,7 @@ class AlertManagementController extends Controller
             $c = ['pending' => (int) $row->pending, 'open' => (int) $row->open, 'closed' => (int) $row->closed];
             $c['total'] = $c['open'] + $c['closed'];
             $wh = &$warehouses[$row->warehouse_code];
-            $wh ??= ['cwc_code' => $rowCwc, 'warehouse_code' => $row->warehouse_code, 'warehouse_name' => null, 'total' => $zero(), 'types' => []];
+            $wh ??= ['cwc_code' => $rowCwc, 'warehouse_name' => null, 'total' => $zero(), 'types' => []];
             $wh['warehouse_name'] ??= $row->warehouse_name;
             $wh['types'][$row->type] = $c;
             foreach ($c as $k => $n) {
@@ -400,6 +400,7 @@ class AlertManagementController extends Controller
 
         return response()->json([
             'status'          => true,
+            'urls'            => config('alerts.api_urls'),
             'filters'         => [
                 'type'       => $request->filled('type') ? $want : null,
                 'start_date' => $request->query('start_date'),

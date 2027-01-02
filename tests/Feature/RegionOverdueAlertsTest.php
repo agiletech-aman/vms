@@ -204,4 +204,19 @@ class RegionOverdueAlertsTest extends TestCase
             $this->assertArrayHasKey('cwc_code', $row);
         }
     }
+
+    public function test_counts_api_sends_urls_and_no_warehouse_code(): void
+    {
+        $this->camera('CAM-1', 2);
+        $this->sensor('SEN-1', 2);
+
+        $res = $this->getJson('/api/alert-management/counts')->assertOk()
+            ->assertJsonPath('urls.uat', 'https://unified.agiletech.net.in')
+            ->assertJsonPath('urls.production', 'https://vss.cwcnewiot.in')
+            ->assertJsonPath('total.total', 2)
+            ->assertJsonPath('warehouse_count', 1)
+            ->assertJsonPath('warehouses.0.warehouse_name', 'MOHALI');
+        $this->assertArrayNotHasKey('warehouse_code', $res->json('warehouses.0'));
+        $this->assertArrayHasKey('cwc_code', $res->json('warehouses.0'));
+    }
 }
