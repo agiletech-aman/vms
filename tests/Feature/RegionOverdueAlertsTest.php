@@ -56,6 +56,9 @@ class RegionOverdueAlertsTest extends TestCase
                 }
             }
         }
+        if (!Schema::hasColumn('sensor_alerts', 'start_reading')) {
+            Schema::table('sensor_alerts', fn (Blueprint $table) => $table->double('start_reading')->nullable());
+        }
         if (!Schema::hasColumn('roles', 'scope')) {
             Schema::table('roles', fn (Blueprint $table) => $table->string('scope')->nullable());
         }
@@ -184,6 +187,21 @@ class RegionOverdueAlertsTest extends TestCase
             $this->get('/alert-management/fire')->assertOk()
                 ->assertSee('CAM-OLD')->assertSee('CAM-NEW')->assertSee('CAM-REMARKED')->assertSee('CAM-CLOSED')->assertSee('WM Remarks');
             $this->get('/alert-management/co2')->assertOk()->assertSee('GAS-NEW')->assertSee('GAS-ACTED');
+        }
+    }
+
+    public function test_alerts_api_sends_urls_and_no_warehouse_code(): void
+    {
+        $this->camera('CAM-1', 2);
+        $this->sensor('SEN-1', 2);
+
+        $res = $this->getJson('/api/alert-management/alerts?warehouse=WH070')->assertOk()
+            ->assertJsonPath('urls.uat', 'https://unified.agiletech.net.in')
+            ->assertJsonPath('urls.production', 'https://vss.cwcnewiot.in')
+            ->assertJsonCount(2, 'data');
+        foreach ($res->json('data') as $row) {
+            $this->assertArrayNotHasKey('warehouse_code', $row);
+            $this->assertArrayHasKey('cwc_code', $row);
         }
     }
 }

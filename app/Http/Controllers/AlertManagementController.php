@@ -421,7 +421,7 @@ class AlertManagementController extends Controller
      *   ?type= &start_date= &end_date= &region= &warehouse= &cwc_code=
      *   ?status=pending|open|closed   (open = not closed yet)
      *   ?page=1 &per_page=100        (per_page max 500)
-     * Remark texts are sent, the names of who remarked / closed are not.
+     * The WH code is not sent (cwc_code identifies the warehouse); 'urls' = the app's UAT and production URLs.
      */
     public function alerts(Request $request): JsonResponse
     {
@@ -532,7 +532,6 @@ class AlertManagementController extends Controller
             'id'              => (int) $r->id,
             'triggered_at'    => $iso($r->started_at ?: $r->created_at),
             'warehouse'       => $r->warehouse_name,
-            'warehouse_code'  => $r->warehouse_code,
             'cwc_code'        => $cwcOf($r->warehouse_code, $r->warehouse_name),
             'regional_office' => $regionOf[strtoupper((string) $r->warehouse_code)] ?? null,
             'type'            => $r->type,
@@ -543,6 +542,7 @@ class AlertManagementController extends Controller
 
         return response()->json([
             'status'  => true,
+            'urls'    => config('alerts.api_urls'),
             'filters' => [
                 'type'       => $request->filled('type') ? $want : null,
                 'status'     => $status,
