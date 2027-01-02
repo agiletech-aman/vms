@@ -890,8 +890,8 @@ async function renderNmsStrip() {
         setSub('sc-nvr-on', num(s.nvr_online) + lbl(' on · ') + num(s.nvr_offline) + lbl(' off'));
         sb('sc-nvr-total-bar', p(s.nvr_online, s.nvr_total));
 
-        /* Camera KPI — use cameras/by-warehouse API for accurate counts */
-        fetch('{{ config("external-apis.nms_cam_base", "https://new.cwcnewcctv.in") }}/api/v1/cameras/by-warehouse')
+        /* Camera KPI — use cameras/by-warehouse-max API for accurate counts */
+        fetch('{{ config("external-apis.nms_cam_base", "https://new.cwcnewcctv.in") }}/api/v1/cameras/by-warehouse-max')
             .then(r=>r.ok?r.json():null).catch(()=>null).then(camR=>{
                 if(!camR?.data) return;
                 const rows = camR.data;
