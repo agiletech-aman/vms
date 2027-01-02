@@ -38,6 +38,9 @@ return [
 
 'sso' => ['secret' => env('SSO_SHARED_SECRET')],
 
+// X-API-Key for POST /api/dashboard-link
+'dashboard_link' => ['key' => env('DASHBOARD_LINK_KEY')],
+
 
 'leeway_sms' => [
     'url'        => env('LEEWAY_SMS_URL', 'https://api.leewayapi.in/xml-transconnect-api'),

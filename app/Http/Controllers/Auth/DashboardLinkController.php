@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\URL;
 
 /**
  * Direct dashboard link for warehouse officers and region officers.
- * POST /api/dashboard-link with email + password returns a signed, one-time link;
+ * POST /api/dashboard-link with the X-API-Key header + email (no password) returns a signed, one-time link;
  * opening it logs the user in and opens Alert Management (Fire, or the optional "type"),
  * scoped to their warehouse or region.
  */
@@ -26,27 +26,31 @@ class DashboardLinkController extends Controller
 
     public function create(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'email'    => ['required', 'string', 'email'],
-            'password' => ['required', 'string'],
-            'type'     => ['nullable', 'string', \Illuminate\Validation\Rule::in(self::ALERT_TYPES)],
-        ]);
-        $type = $data['type'] ?? self::ALERT_TYPES[0];
-        unset($data['type']);
-
-        if (!Auth::validate($data)) {
-            return response()->json(['status' => false, 'message' => 'Invalid email or password.'], 401);
+        $key = trim((string) config('services.dashboard_link.key'));
+        if ($key === '') {
+            return response()->json(['status' => false, 'message' => 'Dashboard link API key is not configured on this server.'], 503);
+        }
+        if (!hash_equals($key, (string) $request->header('X-API-Key'))) {
+            return response()->json(['status' => false, 'message' => 'Invalid API key.'], 401);
         }
 
+        $data = $request->validate([
+            'email' => ['required', 'string', 'email'],
+            'type'  => ['nullable', 'string', \Illuminate\Validation\Rule::in(self::ALERT_TYPES)],
+        ]);
+        $type = $data['type'] ?? self::ALERT_TYPES[0];
+
         $user = User::where('email', $data['email'])->first();
+        if (!$user) {
+            return response()->json(['status' => false, 'message' => 'No user found with this email.'], 404);
+        }
         if (!$user->hasAnyRole(self::ROLES)) {
             return response()->json(['status' => false, 'message' => 'Only warehouse and regional managers can use this link.'], 403);
         }
 
         $token = Str::random(48);
         $expires = now()->addMinutes(self::VALID_MINUTES);
-        // The password is kept (encrypted) only so Gate / Smart Lock links work, as after a normal login.
-        Cache::put('dashboard-link:' . $token, ['user' => $user->id, 'pwd' => encrypt($data['password']), 'type' => $type], $expires);
+        Cache::put('dashboard-link:' . $token, ['user' => $user->id, 'type' => $type], $expires);
 
         return response()->json([
             'status'     => true,
@@ -67,7 +71,9 @@ class DashboardLinkController extends Controller
 
         Auth::login($user);
         $request->session()->regenerate();
-        session(['lynkit_pwd' => $entry['pwd']]);
+        // No password here, so Gate / Smart Lock (Lynkit) links need a normal login;
+        // drop any password left in this browser by a previously logged-in user.
+        session()->forget('lynkit_pwd');
 
         // Same warehouse / region session as a normal login, then Alert Management, which shows
         // a Warehouse Manager their warehouse and a Regional Manager their region.

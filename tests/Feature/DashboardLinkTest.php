@@ -18,7 +18,8 @@ class DashboardLinkTest extends TestCase
     {
         parent::setUp();
 
-        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:', 'cache.default' => 'array']);
+        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:', 'cache.default' => 'array',
+            'services.dashboard_link.key' => 'test-key']);
         DB::purge('sqlite');
         DB::setDefaultConnection('sqlite');
 
@@ -54,19 +55,24 @@ class DashboardLinkTest extends TestCase
         return $user;
     }
 
+    private function ask(array $data, ?string $key = 'test-key')
+    {
+        return $this->postJson('/api/dashboard-link', $data, $key === null ? [] : ['X-API-Key' => $key]);
+    }
+
     public function test_regional_manager_gets_a_one_time_link_that_opens_their_dashboard(): void
     {
         $ro = $this->user('ro@example.com', 'region_officer');
 
-        $res = $this->postJson('/api/dashboard-link', ['email' => 'ro@example.com', 'password' => 'secret123'])
+        $res = $this->ask(['email' => 'ro@example.com'])
             ->assertOk()->assertJson(['status' => true, 'role' => 'region_officer']);
         $link = $res->json('link');
         $this->assertGuest();
 
-        $this->get($link)->assertRedirect(route('alert.management', 'fire'));
+        $this->withSession(['lynkit_pwd' => encrypt('someone-else')])->get($link)->assertRedirect(route('alert.management', 'fire'));
         $this->assertSame('BHOPAL', session('ro_region_name'));
         $this->assertAuthenticatedAs($ro);
-        $this->assertSame('secret123', decrypt(session('lynkit_pwd')));
+        $this->assertNull(session('lynkit_pwd'));
 
         auth()->logout();
         $this->get($link)->assertRedirect('/login');
@@ -77,25 +83,35 @@ class DashboardLinkTest extends TestCase
     {
         $this->user('ro@example.com', 'region_officer');
 
-        $link = $this->postJson('/api/dashboard-link', ['email' => 'ro@example.com', 'password' => 'secret123', 'type' => 'co2'])->json('link');
+        $link = $this->ask(['email' => 'ro@example.com', 'type' => 'co2'])->json('link');
         $this->get($link)->assertRedirect(route('alert.management', 'co2'));
 
-        $this->postJson('/api/dashboard-link', ['email' => 'ro@example.com', 'password' => 'secret123', 'type' => 'xyz'])->assertStatus(422);
+        $this->ask(['email' => 'ro@example.com', 'type' => 'xyz'])->assertStatus(422);
     }
 
-    public function test_wrong_password_other_roles_and_tampered_links_are_refused(): void
+    public function test_wrong_key_other_roles_and_tampered_links_are_refused(): void
     {
         $this->user('ro@example.com', 'region_officer');
         $this->user('admin@example.com', 'admin');
 
-        $this->postJson('/api/dashboard-link', ['email' => 'ro@example.com', 'password' => 'wrong'])->assertStatus(401);
-        $this->postJson('/api/dashboard-link', ['email' => 'nobody@example.com', 'password' => 'x'])->assertStatus(401);
-        $this->postJson('/api/dashboard-link', ['email' => 'admin@example.com', 'password' => 'secret123'])->assertStatus(403);
-        $this->postJson('/api/dashboard-link', [])->assertStatus(422);
+        $this->ask(['email' => 'ro@example.com'], 'wrong')->assertStatus(401);
+        $this->ask(['email' => 'ro@example.com', 'password' => 'secret123'], null)->assertStatus(401);
+        $this->ask(['email' => 'nobody@example.com'])->assertStatus(404);
+        $this->ask(['email' => 'admin@example.com'])->assertStatus(403);
+        $this->ask([])->assertStatus(422);
 
-        $link = $this->postJson('/api/dashboard-link', ['email' => 'ro@example.com', 'password' => 'secret123'])->json('link');
-        $this->get(preg_replace('/signature=\w/', 'signature=0', $link))->assertStatus(403);
+        $link = $this->ask(['email' => 'ro@example.com'])->json('link');
+        $this->get($link . 'x')->assertStatus(403);
         $this->assertGuest();
+    }
+
+    public function test_api_is_off_until_a_key_is_configured(): void
+    {
+        config(['services.dashboard_link.key' => null]);
+        $this->user('ro@example.com', 'region_officer');
+
+        $this->ask(['email' => 'ro@example.com'], '')->assertStatus(503);
+        $this->ask(['email' => 'ro@example.com'], null)->assertStatus(503);
     }
 
     public function test_login_form_still_sends_regional_manager_to_region_page(): void

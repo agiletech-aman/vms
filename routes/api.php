@@ -52,10 +52,11 @@ Route::get('/alert-management/counts', [\App\Http\Controllers\AlertManagementCon
 Route::get('/alert-management/alerts', [\App\Http\Controllers\AlertManagementController::class, 'alerts']);
 
 /**
- * Direct dashboard link for warehouse / regional managers: email + password -> one-time link (5 min).
+ * Direct dashboard link for warehouse / regional managers: X-API-Key header + email -> one-time link (5 min).
+ * The key is DASHBOARD_LINK_KEY in .env; no password is needed.
  */
 Route::post('/dashboard-link', [\App\Http\Controllers\Auth\DashboardLinkController::class, 'create'])
-    ->middleware('throttle:5,1');
+    ->middleware('throttle:30,1');
 
 /**
  * Warehouse-wise APIs (Sanctum bearer token: php artisan api:token <email>).
