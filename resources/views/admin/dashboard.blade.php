@@ -262,14 +262,27 @@
 .nms-cell-sub{font-size:11.5px;color:var(--muted);font-weight:600;min-height:15px;margin-bottom:10px;overflow-wrap:break-word}
 .nms-cell-bar-track{display:none!important;height:5px;background:#eef0f4;border-radius:3px;overflow:hidden;margin-top:auto}
 .nms-cell-bar-fill{height:100%;border-radius:3px;transition:width .6s ease;background:var(--cell-accent,#1a73e8)}
+/* Regions | Warehouses share one card; Cameras takes two columns */
+.nms-cell-split{container-type:inline-size;display:flex;flex-direction:row;padding:0;cursor:default;overflow:hidden}
+.nms-half{flex:1 1 0;min-width:0;padding:16px 8px 16px 12px;cursor:pointer;transition:background .15s}
+.nms-half + .nms-half{border-left:1px solid #dbe4f0}
+.nms-half:hover{background:var(--cell-bg)}
+.nms-half:focus-visible{outline:2px solid var(--cell-accent);outline-offset:-3px;border-radius:12px}
+.nms-half .nms-cell-top-l{gap:6px;min-height:32px}
+.nms-half .nms-cell-ico{width:26px;height:26px;font-size:14px;border-radius:8px}
+.nms-half .nms-cell-lbl{font-size:10.5px;letter-spacing:0}
+@container (max-width:250px){.nms-half .nms-cell-ico{display:none}}
+/* every card in the strip has the same height */
+@media(min-width:681px){.nms-strip-cells{grid-auto-rows:1fr}}
+.nms-cell-wide{grid-column:span 2}
 /* Cameras card: Current | Max side by side */
 .cam-duo{display:flex;flex-wrap:wrap;gap:8px}
-.cam-duo-box{flex:1 1 96px;min-width:0;background:#fff;border:1px solid #e0e7ff;border-radius:9px;padding:8px 10px}
+.cam-duo-box{flex:1 1 96px;min-width:0;background:#fff;border:1px solid #e0e7ff;border-radius:9px;padding:6px 10px}
 .cam-duo-box.is-max{background:#eef2ff;border-color:#c7d2fe}
-.cam-duo-lbl{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin-bottom:4px}
+.cam-duo-lbl{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin-bottom:2px}
 .cam-duo-box.is-max .cam-duo-lbl{color:#4338ca}
-.cam-duo-val{font-family:'IBM Plex Mono',monospace;font-size:21px;font-weight:800;line-height:1.1;color:var(--text)}
-.cam-duo-sub{display:flex;flex-wrap:wrap;gap:0 8px;font-size:11px;font-weight:600;color:#64748b;margin-top:4px}
+.cam-duo-val{font-family:'IBM Plex Mono',monospace;font-size:26px;font-weight:800;line-height:1.1;color:var(--text)}
+.cam-duo-sub{display:flex;flex-wrap:wrap;gap:0 8px;font-size:11px;font-weight:600;color:#64748b;margin-top:2px}
 .cam-duo-sub.skel{display:inline-block;margin-bottom:0}
 .cam-duo-sub b{font-weight:700}
 /* shimmer skeleton */
@@ -279,28 +292,28 @@
 .skel-sub{height:10px;width:90px;margin-bottom:10px}
 @media(max-width:1100px){.nms-strip-cells{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:680px){.nms-strip-cells{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:420px){.nms-strip-cells{grid-template-columns:1fr}}
+@media(max-width:680px){.nms-cell-split{flex-direction:column}.nms-half + .nms-half{border-left:0;border-top:1px solid #dbe4f0}}
+@media(max-width:420px){.nms-strip-cells{grid-template-columns:1fr}.nms-cell-wide{grid-column:auto}}
 </style>
 
 <div class="nms-strip">
     <div class="nms-strip-cells" id="nmsStripCells">
-        <div class="nms-cell" style="--cell-accent:#2563eb;--cell-bg:#eff6ff" onclick="openKpiModal('regions')">
-            <div class="nms-cell-top">
-                <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-map-pin-2-line"></i></div><div class="nms-cell-lbl">Regions</div></div>
-                <i class="ri-arrow-right-s-line nms-cell-arrow"></i>
+        {{-- Regions + Warehouses in one card; each half opens its own popup --}}
+        <div class="nms-cell nms-cell-split" style="--cell-accent:#2563eb;--cell-bg:#eff6ff">
+            <div class="nms-half" role="button" tabindex="0" style="--cell-accent:#2563eb;--cell-bg:#eff6ff" onclick="openKpiModal('regions')" onkeydown="if(event.key==='Enter')openKpiModal('regions')">
+                <div class="nms-cell-top">
+                    <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-map-pin-2-line"></i></div><div class="nms-cell-lbl">Regions</div></div>
+                </div>
+                <div class="nms-cell-val skel skel-num" id="sc-regions"></div>
+                <div class="nms-cell-sub skel skel-sub" id="sc-regions-sub"></div>
             </div>
-            <div class="nms-cell-val skel skel-num" id="sc-regions"></div>
-            <div class="nms-cell-sub skel skel-sub" id="sc-regions-sub"></div>
-
-        </div>
-        <div class="nms-cell" style="--cell-accent:#7c3aed;--cell-bg:#f5f3ff" onclick="openKpiModal('warehouses')">
-            <div class="nms-cell-top">
-                <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-building-4-line"></i></div><div class="nms-cell-lbl">Warehouses</div></div>
-                <i class="ri-arrow-right-s-line nms-cell-arrow"></i>
+            <div class="nms-half" role="button" tabindex="0" style="--cell-accent:#7c3aed;--cell-bg:#f5f3ff" onclick="openKpiModal('warehouses')" onkeydown="if(event.key==='Enter')openKpiModal('warehouses')">
+                <div class="nms-cell-top">
+                    <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-building-4-line"></i></div><div class="nms-cell-lbl">Warehouses</div></div>
+                </div>
+                <div class="nms-cell-val skel skel-num" id="sc-warehouses"></div>
+                <div class="nms-cell-sub skel skel-sub" id="sc-warehouses-sub"></div>
             </div>
-            <div class="nms-cell-val skel skel-num" id="sc-warehouses"></div>
-            <div class="nms-cell-sub skel skel-sub" id="sc-warehouses-sub"></div>
-
         </div>
         <div class="nms-cell" style="--cell-accent:#0d9488;--cell-bg:#f0fdfa" onclick="openKpiModal('nvr')">
             <div class="nms-cell-top">
@@ -311,7 +324,7 @@
             <div class="nms-cell-sub skel skel-sub" id="sc-nvr-on"></div>
             <div class="nms-cell-bar-track" style="display:none"><div class="nms-cell-bar-fill" id="sc-nvr-total-bar" style="width:0%"></div></div>
         </div>
-        <div class="nms-cell" style="--cell-accent:#4f46e5;--cell-bg:#eef2ff" onclick="openKpiModal('cam')">
+        <div class="nms-cell nms-cell-wide" style="--cell-accent:#4f46e5;--cell-bg:#eef2ff" onclick="openKpiModal('cam')">
             <div class="nms-cell-top">
                 <div class="nms-cell-top-l"><div class="nms-cell-ico"><i class="ri-camera-line"></i></div><div class="nms-cell-lbl">Cameras</div></div>
                 <i class="ri-arrow-right-s-line nms-cell-arrow"></i>
@@ -2207,18 +2220,18 @@ function locTable(rows, deviceKey) {
     </table>`;
 }
 
-/* Camera rows with Current and Max side by side. A row with .region opens its warehouses. */
+/* Camera rows with Current and Max side by side; one Total (Current's, or Max's if Current is missing). A row with .region opens its warehouses. */
 function camTable(rows, firstCol) {
     if (!rows.length) return '<div style="padding:14px;text-align:center;color:#64748b;font-size:12px">No camera data</div>';
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
     const th = (t, max, left) => `<th style="position:sticky;top:0;background:${max?'#e0e7ff':'#f8fafc'};color:${max?'#3730a3':'#64748b'};font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;padding:8px 8px;border-bottom:1.5px solid #e2e8f0;text-align:${left?'left':'right'};white-space:nowrap">${t}</th>`;
     const td = (v, col, max) => `<td style="padding:8px 8px;border-bottom:1px solid #f0f4f8;text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:700;color:${v==null?'#64748b':col};${max?'background:rgba(99,102,241,.06)':''}">${v==null?'—':fmtN(v)}</td>`;
-    const side = (v, max) => td(v?.tot, '#1e293b', max) + td(v?.on, '#047857', max) + td(v?.off, v?.off > 0 ? '#dc2626' : '#64748b', max);
+    const side = (v, max) => td(v?.on, '#047857', max) + td(v?.off, v?.off > 0 ? '#dc2626' : '#64748b', max);
     return `<table style="width:100%;border-collapse:collapse;font-size:12px">
-        <thead><tr>${th(firstCol,false,true)}${['Total','Online','Offline'].map(t=>th(t)).join('')}${['Max Total','Max Online','Max Offline'].map(t=>th(t,true)).join('')}</tr></thead>
+        <thead><tr>${th(firstCol,false,true)}${['Total','Online','Offline'].map(t=>th(t)).join('')}${['Max Online','Max Offline'].map(t=>th(t,true)).join('')}</tr></thead>
         <tbody>${rows.map(r => `<tr ${r.region?`data-region="${esc(r.region)}" onclick="drillRegion(this.dataset.region,'cam')" onmouseover="this.style.background='#f0f6ff'" onmouseout="this.style.background=''" style="cursor:pointer"`:''}>
             <td style="padding:8px 12px 8px 8px;border-bottom:1px solid #f0f4f8"><div style="font-weight:700">${esc(r.lbl)}${r.region?'<i class="ri-arrow-right-s-line" style="font-size:12px;color:#3b82f6;margin-left:3px;vertical-align:middle"></i>':''}</div>${r.sub?`<div style="font-size:10px;color:#64748b">${esc(r.sub)}</div>`:''}</td>
-            ${side(r.cur,false)}${side(r.max,true)}</tr>`).join('')}</tbody></table>`;
+            ${td((r.cur || r.max)?.tot, '#1e293b')}${side(r.cur,false)}${side(r.max,true)}</tr>`).join('')}</tbody></table>`;
 }
 /* Warehouse rows for a drill-down; sorted by one side's online / offline count. */
 async function camDrill(title, keep, side, field) {
